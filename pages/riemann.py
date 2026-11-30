@@ -149,13 +149,19 @@ else:
             c1, c2, c3 = st.columns(3)
             with c1:
                 left_d = comp.get("left", {})
-                st.metric("จุดปลายขอบซ้าย", f"{left_d.get('val', 0):.4f}", f"{left_d.get('error_pct', 0):+.2f}%")
+                err_pct = left_d.get("error_pct")
+                delta_str = f"{err_pct:+.2f}%" if err_pct is not None else None
+                st.metric("จุดปลายขอบซ้าย", f"{left_d.get('val', 0):.4f}", delta_str)
             with c2:
                 mid_d = comp.get("midpoint", {})
-                st.metric("จุดกึ่งกลาง", f"{mid_d.get('val', 0):.4f}", f"{mid_d.get('error_pct', 0):+.2f}%")
+                err_pct = mid_d.get("error_pct")
+                delta_str = f"{err_pct:+.2f}%" if err_pct is not None else None
+                st.metric("จุดกึ่งกลาง", f"{mid_d.get('val', 0):.4f}", delta_str)
             with c3:
                 right_d = comp.get("right", {})
-                st.metric("จุดปลายขอบขวา", f"{right_d.get('val', 0):.4f}", f"{right_d.get('error_pct', 0):+.2f}%")
+                err_pct = right_d.get("error_pct")
+                delta_str = f"{err_pct:+.2f}%" if err_pct is not None else None
+                st.metric("จุดปลายขอบขวา", f"{right_d.get('val', 0):.4f}", delta_str)
 
         st.markdown("### ผลลัพธ์การประมาณค่า")
         render_latex(res["latex"])

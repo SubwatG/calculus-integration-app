@@ -18,6 +18,9 @@ if "solver_expr" not in st.session_state:
 if "limit_point" not in st.session_state:
     st.session_state["limit_point"] = 0.0
 
+if "solver_custom_var" not in st.session_state:
+    st.session_state["solver_custom_var"] = "x"
+
 def _clear_input() -> None:
     st.session_state["solver_expr"] = ""
     st.session_state["solver_res"] = None
@@ -34,6 +37,9 @@ def _set_preset(val: str, pt: float | None = None) -> None:
 
 cur_expr_raw = st.session_state.get("solver_expr", "").strip()
 detected_var = detect_variable(cur_expr_raw) if cur_expr_raw else "x"
+if st.session_state.get("_prev_solver_expr") != cur_expr_raw:
+    st.session_state["_prev_solver_expr"] = cur_expr_raw
+    st.session_state["solver_custom_var"] = detected_var
 
 col_op, col_tools = st.columns([3, 2])
 with col_op:
@@ -66,7 +72,6 @@ with col_in:
 with col_var:
     var_override = st.text_input(
         "เทียบตัวแปร",
-        value=detected_var,
         key="solver_custom_var",
         help="ตัวแปรอิสระที่ต้องการคำนวณ (ระบบจะตรวจจับให้อัตโนมัติ หรือท่านสามารถพิมพ์เปลี่ยนเองได้ เช่น x, t, y, u)",
     )
