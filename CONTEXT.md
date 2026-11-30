@@ -10,8 +10,9 @@
 theory dict ใน `utils/theory.py`, solver ใน `utils/<topic>_solver.py`,
 plotter ใน `utils/plotter.py`, หน้า UI ใน `pages/<topic>.py` และ test ใน `tests/`
 
-บทเรียนทั้งหมด 7 โมดูล (tangent, limit, riemann, substitution, by_parts, area_between, improper, volume)
-ได้รับการพัฒนาอย่างสมบูรณ์แบบ interactive พร้อม solver, plotter, dynamic keypad, และผ่านชุดทดสอบอัตโนมัติครบถ้วน (100% test passing)
+ทุกโมดูล (tangent, limit, riemann, substitution, by_parts, area_between, improper, volume)
+ได้รับการพัฒนาเสร็จสมบูรณ์แบบ interactive พร้อม solver, plotter, dynamic keypad
+และผ่านชุดทดสอบทั้งหมด 365 ข้อเรียบร้อยแล้ว (100% test passing)
 
 ## Reference content
 
