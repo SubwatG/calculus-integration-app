@@ -81,6 +81,10 @@ st.divider()
 # ---------------------------------------------------------------------------
 st.markdown("### ลองเล่นกับผลรวมรีมันน์")
 
+if "riemann_expr" not in st.session_state:
+    st.session_state["riemann_expr"] = "x^2"
+
+
 def _set_riemann_preset(expr_val: str) -> None:
     st.session_state["riemann_expr"] = expr_val
 
@@ -99,7 +103,6 @@ col_f, col_m = st.columns([2, 1])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("riemann_expr", "x^2"),
         placeholder="เช่น x^2, sin(x), x^3 - 2x",
         key="riemann_expr",
     )

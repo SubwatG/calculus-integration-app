@@ -84,6 +84,10 @@ st.markdown("### ลองคำนวณ")
 
 st.markdown("**ตัวอย่างโจทย์ยอดนิยม:**")
 
+if "volume_expr" not in st.session_state:
+    st.session_state["volume_expr"] = "x"
+
+
 def _set_vol_preset(r_val: str, a_val: float, b_val: float, method: str, inner_val: str | None = None) -> None:
     st.session_state["volume_expr"] = r_val
     st.session_state["volume_a"] = a_val
@@ -104,7 +108,6 @@ with p_cols[3]:
 
 expr_input = st.text_input(
     "ฟังก์ชันรัศมี R(x) (หรือรัศมีนอกสำหรับ Washer)",
-    value=st.session_state.get("volume_expr", "x"),
     placeholder="เช่น x, sqrt(x), x**2",
     key="volume_expr",
 )

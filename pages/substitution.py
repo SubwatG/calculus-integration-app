@@ -177,6 +177,10 @@ st.divider()
 # =============================================================================
 st.markdown("### คำนวณและทดลองเลือกตัวแปร u")
 
+if "substitution_expr" not in st.session_state:
+    st.session_state["substitution_expr"] = "2x*sqrt(x^2+1)"
+
+
 def _set_sub_preset(val: str) -> None:
     st.session_state["substitution_expr"] = val
 
@@ -201,7 +205,6 @@ with p_cols2[2]:
 
 expr_input = st.text_input(
     "ใส่นิพจน์อินทิกรัลที่ต้องการคำนวณ",
-    value=st.session_state.get("substitution_expr", "2x*sqrt(x^2+1)"),
     placeholder="เช่น 2x*sqrt(x^2+1), ln(x)/x, x*sqrt(x+1)",
     key="substitution_expr",
 )

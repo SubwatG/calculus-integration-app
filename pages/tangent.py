@@ -27,6 +27,11 @@ from utils.theme import render_hero
 
 render_hero("เส้นสัมผัสและอนุพันธ์", "สำรวจความชันเส้นสัมผัสและอนุพันธ์แบบโต้ตอบ")
 
+if "tangent_expr" not in st.session_state:
+    st.session_state["tangent_expr"] = "x^2"
+if "tangent_a" not in st.session_state:
+    st.session_state["tangent_a"] = 1.0
+
 
 def _set_tangent_preset(expr_val: str, a_val: float) -> None:
     st.session_state["tangent_expr"] = expr_val
@@ -152,7 +157,6 @@ col_f, col_a = st.columns([2, 1])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("tangent_expr", "x^2"),
         placeholder="เช่น x^2, sin(x), x^3 - 3*x",
         key="tangent_expr",
     )
@@ -165,7 +169,6 @@ with col_a:
         "จุดสัมผัส a",
         min_value=-5.0,
         max_value=5.0,
-        value=float(st.session_state.get("tangent_a", 1.0)),
         step=0.1,
         key="tangent_a",
     )

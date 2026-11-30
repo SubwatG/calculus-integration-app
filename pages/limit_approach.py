@@ -28,6 +28,11 @@ render_hero("ลิมิตเข้าใกล้จุด", "สำรวจ
 
 theory = THEORY_CONTENT["limit"]
 
+if "limit_expr" not in st.session_state:
+    st.session_state["limit_expr"] = "(x**2 - 4)/(x - 2)"
+if "limit_a_str" not in st.session_state:
+    st.session_state["limit_a_str"] = "2"
+
 
 def _set_target_point(val: str) -> None:
     st.session_state["limit_a_str"] = val
@@ -299,7 +304,6 @@ col_f, col_a = st.columns([2.4, 1.6])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("limit_expr", "(x**2 - 4)/(x - 2)"),
         placeholder="เช่น 3*x+1, (x**2-4)/(x-2), sin(x)/x, 1/x, abs(x)/x",
         key="limit_expr",
     )
@@ -309,7 +313,6 @@ with col_f:
 with col_a:
     a_input = st.text_input(
         "จุดที่ x เข้าใกล้ a",
-        value=st.session_state.get("limit_a_str", "2"),
         placeholder="เช่น 2, 0, pi/2, e, inf, -inf",
         key="limit_a_str",
     )

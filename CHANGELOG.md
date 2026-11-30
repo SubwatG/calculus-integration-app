@@ -9,8 +9,10 @@
 * ปรับปรุง `utils/area_solver.py` (Close roots, Small amplitude, Overlapping identities)
 * ปรับปรุง `utils/improper_solver.py` และ `pages/improper_integrals.py` (4-state discrimination, preset buttons ตามรายงาน)
 * แก้ไข `utils/math_render.py` รองรับ KaTeX สำหรับสมการที่มี `\text{บน}` และ `\text{ล่าง}`
-* ปรับแก้คำศัพท์ "จุดเอกฐาน" ใน `data/quizzes/improper_integrals.json` เป็น "จุดไม่ต่อเนื่อง" ตามข้อกำหนดอาจารย์
+* ปรับแก้คำศัพท์ "จุดเอกฐาน" ใน `data/quizzes/improper_integrals.json` และการตรวจสอบใน `tests/test_riemann_solver.py` เป็น "จุดไม่ต่อเนื่อง" ตามข้อกำหนดอาจารย์
 * ปรับปรุงฟังก์ชัน `render_steps` ใน `utils/math_render.py` ให้แสดงขั้นตอนวิธีทำและสรุปผลลัพธ์โดยตรงอย่างประณีตและต่อเนื่อง
+* ปรับปรุงการจัดการ Session State ในหน้าบทเรียน (`pages/*.py`) ให้ประกาศค่าเริ่มต้นก่อนเรียกใช้วิดเจ็ต และยกเลิกการส่งค่า default ซ้ำซ้อนเข้าวิดเจ็ตที่มี key ป้องกันคำเตือน Streamlit API
+* ปรับปรุง `utils/plotter.py` ให้ครอบคลุม `np.errstate(all="ignore")` ขณะประเมินจุดเข้าใกล้ลิมิต $x \pm \delta$ ป้องกัน RuntimeWarning เมื่อฟังก์ชันอยู่นอกโดเมนจริง เช่น $\ln(x)$ ที่ $x \le 0$
 * จัดทำเอกสารรายงานผลประเมินความถูกต้อง 50 ข้อมาตรฐานใน `docs/ACCURACY-BENCHMARK-50.md` (Accuracy 100%)
 
 ---

@@ -1290,33 +1290,34 @@ def plot_limit_plotly(
     # Approaching points: left x_l and right x_r
     x_l = a_num - delta
     x_r = a_num + delta
-    try:
-        y_l = float(f(x_l))
-        if np.isfinite(y_l):
-            fig.add_trace(go.Scatter(
-                x=[x_l],
-                y=[y_l],
-                mode="markers",
-                marker=dict(color="#2563EB", size=8),
-                name=f"ซ้าย x = a - d ({x_l:.3f})",
-                hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
-            ))
-    except Exception:
-        pass
+    with np.errstate(all="ignore"):
+        try:
+            y_l = float(f(x_l))
+            if np.isfinite(y_l):
+                fig.add_trace(go.Scatter(
+                    x=[x_l],
+                    y=[y_l],
+                    mode="markers",
+                    marker=dict(color="#2563EB", size=8),
+                    name=f"ซ้าย x = a - d ({x_l:.3f})",
+                    hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
+                ))
+        except Exception:
+            pass
 
-    try:
-        y_r = float(f(x_r))
-        if np.isfinite(y_r):
-            fig.add_trace(go.Scatter(
-                x=[x_r],
-                y=[y_r],
-                mode="markers",
-                marker=dict(color="#059669", size=8),
-                name=f"ขวา x = a + d ({x_r:.3f})",
-                hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
-            ))
-    except Exception:
-        pass
+        try:
+            y_r = float(f(x_r))
+            if np.isfinite(y_r):
+                fig.add_trace(go.Scatter(
+                    x=[x_r],
+                    y=[y_r],
+                    mode="markers",
+                    marker=dict(color="#059669", size=8),
+                    name=f"ขวา x = a + d ({x_r:.3f})",
+                    hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
+                ))
+        except Exception:
+            pass
 
     return _apply_default_layout(
         fig,
