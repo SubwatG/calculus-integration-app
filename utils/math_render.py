@@ -135,6 +135,77 @@ def render_latex(expr: str, *, label: Optional[str] = None) -> None:
         st.markdown(f"$${core}$$")
 
 
+def _render_single_step(i: int, step) -> None:
+    """Render an individual step item."""
+    if isinstance(step, dict):
+        raw_title = step.get("title", f"ขั้นตอนที่ {i}")
+        clean_title = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", raw_title).strip() or raw_title
+        latex_expr = step.get("latex", "")
+        desc = step.get("desc", "")
+        st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(clean_title)}**")
+        if desc:
+            st.markdown(format_math_spacing(desc))
+        if latex_expr:
+            core_lex = strip_math_delimiters(latex_expr)
+            if is_pure_latex(core_lex):
+                st.latex(core_lex)
+            else:
+                st.markdown(format_math_spacing(latex_expr))
+        return
+
+    s = str(step).strip()
+    if not s:
+        return
+
+    # Strip step prefix to avoid redundant numbering like "Step 2: Step 1"
+    clean_s = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", s).strip()
+
+    # Check format "Thai description: LaTeX equation"
+    if ":" in clean_s:
+        parts = clean_s.split(":", 1)
+        title_text = parts[0].strip()
+        math_part = parts[1].strip()
+
+        st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(title_text)}**")
+
+        # If multi-line, separate markdown explanations from LaTeX equations
+        if "\n" in math_part:
+            sub_lines = [line.strip() for line in math_part.split("\n") if line.strip()]
+            for sub_line in sub_lines:
+                core_sub = strip_math_delimiters(sub_line)
+                if has_thai(core_sub, ignore_latex_text=True) or not is_pure_latex(core_sub):
+                    st.markdown(format_math_spacing(sub_line))
+                elif core_sub:
+                    try:
+                        st.latex(core_sub)
+                    except Exception:
+                        st.markdown(f"$${core_sub}$$")
+        else:
+            core_math = strip_math_delimiters(math_part)
+
+            # If containing Thai outside \text{} or not pure LaTeX, always render as markdown
+            if has_thai(core_math, ignore_latex_text=True) or not is_pure_latex(core_math):
+                st.markdown(format_math_spacing(math_part))
+            elif core_math:
+                try:
+                    st.latex(core_math)
+                except Exception:
+                    st.markdown(f"$${core_math}$$")
+    else:
+        # Case without colon (:)
+        if "$" in clean_s:
+            st.markdown(f"**ขั้นที่ {i}**")
+            st.markdown(format_math_spacing(clean_s))
+        elif is_pure_latex(clean_s) or ("\\" in clean_s) or ("=" in clean_s):
+            st.markdown(f"**ขั้นที่ {i}**")
+            try:
+                st.latex(strip_math_delimiters(clean_s))
+            except Exception:
+                st.markdown(f"$${clean_s}$$")
+        else:
+            st.markdown(f"**ขั้นที่ {i}:** {format_math_spacing(clean_s)}")
+
+
 def render_steps(steps, title: Optional[str] = "### วิธีทำทีละขั้นตอน") -> None:
     """Render step-by-step worked solutions cleanly using st.latex and KaTeX."""
     if not steps:
@@ -143,74 +214,9 @@ def render_steps(steps, title: Optional[str] = "### วิธีทำทีล�
     if title:
         st.markdown(title)
 
-    for i, step in enumerate(steps, 1):
-        if isinstance(step, dict):
-            raw_title = step.get("title", f"ขั้นตอนที่ {i}")
-            clean_title = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", raw_title).strip() or raw_title
-            latex_expr = step.get("latex", "")
-            desc = step.get("desc", "")
-            st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(clean_title)}**")
-            if desc:
-                st.markdown(format_math_spacing(desc))
-            if latex_expr:
-                core_lex = strip_math_delimiters(latex_expr)
-                if is_pure_latex(core_lex):
-                    st.latex(core_lex)
-                else:
-                    st.markdown(format_math_spacing(latex_expr))
-            continue
-
-        s = str(step).strip()
-        if not s:
-            continue
-
-        # Strip step prefix to avoid redundant numbering like "Step 2: Step 1"
-        clean_s = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", s).strip()
-
-        # Check format "Thai description: LaTeX equation"
-        if ":" in clean_s:
-            parts = clean_s.split(":", 1)
-            title_text = parts[0].strip()
-            math_part = parts[1].strip()
-
-            st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(title_text)}**")
-
-            # If multi-line, separate markdown explanations from LaTeX equations
-            if "\n" in math_part:
-                sub_lines = [line.strip() for line in math_part.split("\n") if line.strip()]
-                for sub_line in sub_lines:
-                    core_sub = strip_math_delimiters(sub_line)
-                    if has_thai(core_sub, ignore_latex_text=True) or not is_pure_latex(core_sub):
-                        st.markdown(format_math_spacing(sub_line))
-                    elif core_sub:
-                        try:
-                            st.latex(core_sub)
-                        except Exception:
-                            st.markdown(f"$${core_sub}$$")
-            else:
-                core_math = strip_math_delimiters(math_part)
-
-                # If containing Thai outside \text{} or not pure LaTeX, always render as markdown
-                if has_thai(core_math, ignore_latex_text=True) or not is_pure_latex(core_math):
-                    st.markdown(format_math_spacing(math_part))
-                elif core_math:
-                    try:
-                        st.latex(core_math)
-                    except Exception:
-                        st.markdown(f"$${core_math}$$")
-        else:
-            # Case without colon (:)
-            if "$" in clean_s:
-                st.markdown(f"**ขั้นที่ {i}**")
-                st.markdown(format_math_spacing(clean_s))
-            elif is_pure_latex(clean_s) or ("\\" in clean_s) or ("=" in clean_s):
-                st.markdown(f"**ขั้นที่ {i}**")
-                try:
-                    st.latex(strip_math_delimiters(clean_s))
-                except Exception:
-                    st.markdown(f"$${clean_s}$$")
-            else:
-                st.markdown(f"**ขั้นที่ {i}:** {format_math_spacing(clean_s)}")
+    valid_steps = [s for s in steps if s]
+    for i, step in enumerate(valid_steps, 1):
+        _render_single_step(i, step)
 
 
 def preview_math_expr(expr_str: str, label: str = "สมการที่ระบบเข้าใจ", var_name: Optional[str] = None) -> bool:

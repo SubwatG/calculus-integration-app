@@ -9,6 +9,9 @@
 * ปรับปรุง `utils/area_solver.py` (Close roots, Small amplitude, Overlapping identities)
 * ปรับปรุง `utils/improper_solver.py` และ `pages/improper_integrals.py` (4-state discrimination, preset buttons ตามรายงาน)
 * แก้ไข `utils/math_render.py` รองรับ KaTeX สำหรับสมการที่มี `\text{บน}` และ `\text{ล่าง}`
+* ปรับแก้คำศัพท์ "จุดเอกฐาน" ใน `data/quizzes/improper_integrals.json` เป็น "จุดไม่ต่อเนื่อง" ตามข้อกำหนดอาจารย์
+* ปรับปรุงฟังก์ชัน `render_steps` ใน `utils/math_render.py` ให้แสดงขั้นตอนวิธีทำและสรุปผลลัพธ์โดยตรงอย่างประณีตและต่อเนื่อง
+* จัดทำเอกสารรายงานผลประเมินความถูกต้อง 50 ข้อมาตรฐานใน `docs/ACCURACY-BENCHMARK-50.md` (Accuracy 100%)
 
 ---
 
