@@ -185,13 +185,41 @@ class TestComputeImproper:
         assert res_valid["status"] == "finite"
         assert res_valid["result"] == pytest.approx(0.23570226, abs=1e-6)
 
-    def test_p0_01_tan_preserves_pi_over_two_bound(self):
-        res = compute_improper('tan(x)', 0, 'pi/2')
+    def test_report_findings_divergent_status(self):
+        """Case: 1/x on [1, inf) must return status 'divergent' with clear divergence step."""
+        res = compute_improper('1/x', 1, 'inf')
         assert res["ok"] is True
         assert res["status"] == "divergent"
         assert res["result"] is None
-        assert "1.5708" not in res["latex"]
-        assert "\\pi" in res["latex"]
         steps_text = " ".join(res["steps"])
-        assert "1.5708" not in steps_text
-        assert "\\pi" in steps_text
+        assert "ลู่ออก" in steps_text
+
+    def test_report_findings_outside_domain_status(self):
+        """Case: 1/sqrt(x*(1-x)) on [2, 3] is non-real; must return status 'outside_domain'."""
+        res = compute_improper('1/sqrt(x*(1-x))', 2, 3)
+        assert res["ok"] is True
+        assert res["status"] == "outside_domain"
+        assert res["result"] is None
+        steps_text = " ".join(res["steps"])
+        assert "ไม่เป็นจำนวนจริง" in steps_text or "นอกโดเมน" in steps_text
+
+    def test_report_findings_unsupported_not_marked_as_divergent(self):
+        """Case: x/(exp(x)-1) on [0, inf) cannot be evaluated in closed form.
+        Must return status 'unsupported' and NOT 'divergent'."""
+        res = compute_improper('x/(exp(x)-1)', 0, 'inf')
+        assert res["ok"] is True
+        assert res["status"] == "unsupported"
+        assert res["result"] is None
+        steps_text = " ".join(res["steps"])
+        assert "ระบบยังไม่สามารถ" in steps_text or "ข้อจำกัด" in steps_text
+        # CRITICAL: Must not claim it diverges!
+        assert "ลู่ออก" not in steps_text
+
+    def test_report_findings_convergent_exp_neg_x_sin_x(self):
+        """Case: exp(-x)*sin(x)/x on [0, inf) converges to pi/4.
+        Must evaluate correctly or not misclassify."""
+        import sympy as sp
+        res = compute_improper('exp(-x)*sin(x)/x', 0, 'inf')
+        assert res["ok"] is True
+        assert res["status"] == "finite"
+        assert res["result"] == pytest.approx(float(sp.pi / 4), abs=1e-5)

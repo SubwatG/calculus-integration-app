@@ -105,16 +105,16 @@ def _set_improper_preset(expr_val: str, a_val: str, b_val: str) -> None:
     st.session_state["improper_a_str"] = a_val
     st.session_state["improper_b_str"] = b_val
 
-st.markdown("**ตัวอย่างโจทย์:**")
+st.markdown("**ตัวอย่างโจทย์ตามสถานะการคำนวณ (จากรายงาน):**")
 p_cols = st.columns(4)
 with p_cols[0]:
-    st.button("$\\frac{1}{x^2}$ บน $[1, \\infty)$", key="pre_imp_1", use_container_width=True, on_click=_set_improper_preset, args=("1/x**2", "1", "inf"))
+    st.button("ลู่เข้า: $\\frac{1}{x^2}$ บน $[1, \\infty)$", key="pre_imp_1", use_container_width=True, on_click=_set_improper_preset, args=("1/x**2", "1", "inf"))
 with p_cols[1]:
-    st.button("$\\frac{1}{x}$ บน $[1, \\infty)$", key="pre_imp_2", use_container_width=True, on_click=_set_improper_preset, args=("1/x", "1", "inf"))
+    st.button("ลู่ออก: $\\frac{1}{x}$ บน $[1, \\infty)$", key="pre_imp_2", use_container_width=True, on_click=_set_improper_preset, args=("1/x", "1", "inf"))
 with p_cols[2]:
-    st.button("$e^{-x}$ บน $[0, \\infty)$", key="pre_imp_3", use_container_width=True, on_click=_set_improper_preset, args=("exp(-x)", "0", "inf"))
+    st.button("นอกโดเมน: $\\frac{1}{\\sqrt{x(1-x)}}$ บน $[2, 3]$", key="pre_imp_3", use_container_width=True, on_click=_set_improper_preset, args=("1/sqrt(x*(1-x))", "2", "3"))
 with p_cols[3]:
-    st.button("$\\frac{1}{1+x^2}$ บน $(-\\infty, \\infty)$", key="pre_imp_4", use_container_width=True, on_click=_set_improper_preset, args=("1/(1+x**2)", "-inf", "inf"))
+    st.button("ระบบยังคำนวณไม่ได้: $\\frac{\\sin(6x+6)}{(x+1)^2}$ บน $[0, \\infty)$", key="pre_imp_4", use_container_width=True, on_click=_set_improper_preset, args=("sin(6*x + 6)/(x + 1)**2", "0", "inf"))
 
 expr_input = st.text_input(
     "ฟังก์ชัน f(x)",
@@ -161,26 +161,31 @@ else:
 
         status = res.get("status")
         if status == "divergent":
-            st.warning("ปริพันธ์นี้ลู่ออก")
+            st.error("**ปริพันธ์ลู่ออก** (ตามนิยามทางคณิตศาสตร์ ลิมิตไม่มีค่าจำกัดสู่จำนวนจริง)")
         elif status == "outside_domain":
-            st.warning("ฟังก์ชันไม่อยู่ในโดเมนของจำนวนจริงบนช่วงที่กำหนด")
+            st.warning("**ฟังก์ชันไม่เป็นจำนวนจริงในช่วงที่กำหนด** (ฟังก์ชันให้ผลลัพธ์เป็นจำนวนเชิงซ้อนบนช่วงที่เลือก จึงไม่อยู่ในโดเมนจำนวนจริง)")
         elif status == "unsupported":
-            st.info("ยังไม่สามารถหาค่าปริพันธ์นี้ในรูปแบบปิดได้")
+            st.info("**ระบบยังคำนวณไม่ได้** (เป็นข้อจำกัดเชิงสัญลักษณ์ของระบบ โดยไม่ได้แปลว่าปริพันธ์ลู่ออก ปริพันธ์อาจลู่เข้าหรือลู่ออกก็ได้)")
+        elif status == "finite":
+            st.success("**ปริพันธ์ลู่เข้า** (ลิมิตมีค่าจริงจำกัด)")
 
         st.divider()
 
-        st.markdown("### กราฟการลู่เข้าและพื้นที่ใต้กราฟ")
-        try:
-            fig_plotly = plot_improper_plotly(res["expr"], a_input, b_input)
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
+        if status != "outside_domain":
+            st.markdown("### กราฟการลู่เข้าและพื้นที่ใต้กราฟ")
             try:
-                fig, ax = plot_improper(res["expr"], a_input, b_input)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+                fig_plotly = plot_improper_plotly(res["expr"], a_input, b_input)
+                st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
+            except Exception as e:
+                st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
+                try:
+                    fig, ax = plot_improper(res["expr"], a_input, b_input)
+                    st.pyplot(fig)
+                except Exception as e2:
+                    st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+        else:
+            st.info("ไม่สามารถแสดงพื้นที่ใต้กราฟได้ เนื่องจากฟังก์ชันไม่เป็นจำนวนจริงบนช่วงที่กำหนด")
 
         render_steps(res["steps"])
     else:
-        st.error(res["error"])
+        st.error(f"ระบบยังคำนวณไม่ได้: {res.get('error', 'เกิดข้อผิดพลาดในการคำนวณ')}")

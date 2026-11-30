@@ -123,9 +123,10 @@ if f_input.strip() and g_input.strip():
             roots = inter_res.get("roots", [])
             roots_latex = inter_res.get("roots_latex", [])
 
-            if count >= 2:
-                roots_disp = ", ".join(f"${v} = {rl}$" for rl in roots_latex)
-                st.success(f"พบจุดตัด {count} จุดที่ {roots_disp}: เส้นโค้งตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ")
+            if count == -1:
+                st.info(inter_res.get("message", "เส้นโค้งทั้งสองทับกันพอดีทุกจุด (ไม่มีพื้นที่ปิดล้อมระหว่างเส้นโค้ง)"))
+            elif count >= 2:
+                st.success(inter_res.get("message", f"พบจุดตัด {count} จุด: เส้นโค้งตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ"))
 
                 # Shortcut buttons to select integration interval based on detected intersections
                 nat_a, nat_b = inter_res["natural_bounds"]
@@ -152,13 +153,19 @@ if f_input.strip() and g_input.strip():
                             )
             elif count == 1:
                 st.warning(
-                    f"พบจุดตัดเพียง 1 จุดที่ ${v} = {roots_latex[0]}$: เส้นโค้งไม่สามารถปิดล้อมพื้นที่จำกัดได้ด้วยตัวเอง "
-                    "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง (เช่น เส้นขอบเขตที่โจทย์กำหนด) เพื่อคำนวณพื้นที่ในช่วงที่ต้องการ"
+                    inter_res.get(
+                        "message",
+                        f"พบจุดตัดเพียง 1 จุดที่ ${v} = {roots_latex[0]}$: เส้นโค้งไม่สามารถปิดล้อมพื้นที่จำกัดได้ด้วยตัวเอง "
+                        "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อคำนวณพื้นที่ในช่วงที่ต้องการ",
+                    )
                 )
             else:
                 st.info(
-                    "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน): เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดโดยธรรมชาติ "
-                    "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อหาพื้นที่ในช่วงที่สนใจ"
+                    inter_res.get(
+                        "message",
+                        "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน): เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดโดยธรรมชาติ "
+                        "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อหาพื้นที่ในช่วงที่สนใจ",
+                    )
                 )
         else:
             st.warning(f"ไม่สามารถหาจุดตัดได้อัตโนมัติ: {inter_res.get('error')}")

@@ -64,8 +64,12 @@ def auto_wrap_bare_latex(text: str) -> str:
     return _BARE_LATEX_RE.sub(replace_fn, text)
 
 
-def has_thai(text: str) -> bool:
-    return bool(_THAI_RE.search(text or ""))
+def has_thai(text: str, *, ignore_latex_text: bool = False) -> bool:
+    if not text:
+        return False
+    if ignore_latex_text:
+        text = re.sub(r"\\text\{[^{}]*\}", "", text)
+    return bool(_THAI_RE.search(text))
 
 
 def strip_math_delimiters(expr: str) -> str:
@@ -83,7 +87,7 @@ def strip_math_delimiters(expr: str) -> str:
 def is_pure_latex(expr: str) -> bool:
     """True if string looks like pure LaTeX (safe for st.latex)."""
     s = (expr or "").strip()
-    if not s or has_thai(s):
+    if not s or has_thai(s, ignore_latex_text=True):
         return False
     if "$" in s:
         return False
@@ -116,7 +120,11 @@ def render_latex(expr: str, *, label: Optional[str] = None) -> None:
     if label:
         st.markdown(f"**{label}**")
 
-    if has_thai(s) or "$" in s:
+    if "$" in s:
+        st.markdown(format_math_spacing(s))
+        return
+
+    if has_thai(s, ignore_latex_text=True):
         st.markdown(format_math_spacing(s))
         return
 
@@ -172,7 +180,7 @@ def render_steps(steps, title: Optional[str] = "### วิธีทำทีล�
                 sub_lines = [line.strip() for line in math_part.split("\n") if line.strip()]
                 for sub_line in sub_lines:
                     core_sub = strip_math_delimiters(sub_line)
-                    if has_thai(core_sub) or not is_pure_latex(core_sub):
+                    if has_thai(core_sub, ignore_latex_text=True) or not is_pure_latex(core_sub):
                         st.markdown(format_math_spacing(sub_line))
                     elif core_sub:
                         try:
@@ -182,8 +190,8 @@ def render_steps(steps, title: Optional[str] = "### วิธีทำทีล�
             else:
                 core_math = strip_math_delimiters(math_part)
 
-                # If containing Thai or not pure LaTeX, always render as markdown, never pass to st.latex
-                if has_thai(core_math) or not is_pure_latex(core_math):
+                # If containing Thai outside \text{} or not pure LaTeX, always render as markdown
+                if has_thai(core_math, ignore_latex_text=True) or not is_pure_latex(core_math):
                     st.markdown(format_math_spacing(math_part))
                 elif core_math:
                     try:

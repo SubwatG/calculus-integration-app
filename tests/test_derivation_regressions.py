@@ -204,6 +204,34 @@ def test_ped_05_no_informal_phrases_in_pages_and_utils():
                 assert phrase not in content, f"Informal phrase '{phrase}' found in {f}"
 
 
+def test_area_between_subintervals_latex_rendered_not_raw_markdown():
+    from utils.math_render import is_pure_latex, has_thai
+    from streamlit.testing.v1 import AppTest
+
+    # 1. Unit check for math_render helpers
+    formula_sample = r"A = \int_{-0.01}^{0} (f_{\text{บน}} - f_{\text{ล่าง}}) \, dx + \int_{0}^{1} (f_{\text{บน}} - f_{\text{ล่าง}}) \, dx"
+    assert is_pure_latex(formula_sample) is True
+    assert has_thai(formula_sample, ignore_latex_text=True) is False
+
+    # 2. AppTest check on area_between page with crossing intervals
+    from pathlib import Path
+    page_path = Path(__file__).resolve().parent.parent / "pages" / "area_between.py"
+    at = AppTest.from_file(str(page_path))
+    at.run(timeout=10)
+    at.number_input(key="area_a").set_value(-0.01)
+    at.number_input(key="area_b").set_value(1.01)
+    at.run(timeout=10)
+    assert not at.exception
+
+    # Ensure LaTeX elements are created for the formula and result
+    latex_values = [elem.value for elem in at.latex]
+    assert any(r"\text{บน}" in val and r"\text{ล่าง}" in val for val in latex_values)
+    # Ensure no raw LaTeX string was dumped into markdown
+    for md in at.markdown:
+        assert r"\text{บน}" not in md.value, f"Raw LaTeX found in markdown: {md.value}"
+
+
+
 
 
 

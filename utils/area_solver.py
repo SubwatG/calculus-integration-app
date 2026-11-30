@@ -49,7 +49,9 @@ def _format_evaluated_value(val_sym, val_float: float) -> str:
     """Format evaluated value concisely as exact fraction or short decimal."""
     try:
         f = float(val_float)
-        if abs(f - round(f)) < 1e-6:
+        if abs(f) < 1e-15:
+            return "0"
+        if abs(f) >= 1.0 and abs(f - round(f)) < 1e-6:
             return str(int(round(f)))
     except Exception:
         pass
@@ -69,6 +71,13 @@ def _format_evaluated_value(val_sym, val_float: float) -> str:
             return lat
     except Exception:
         pass
+    if 0.0 < abs(val_float) < 1e-4:
+        # Format small numbers in clean scientific notation, e.g. 4 \times 10^{-13}
+        sci = f"{val_float:.4e}"
+        base, exp = sci.split("e")
+        base_clean = base.rstrip("0").rstrip(".")
+        exp_int = int(exp)
+        return f"{base_clean} \\times 10^{{{exp_int}}}"
     s = f"{val_float:.4f}"
     if "." in s:
         s = s.rstrip("0").rstrip(".")
@@ -346,14 +355,16 @@ def _find_crossings(diff: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = 
     roots = []
     # 1. Check polynomial real roots
     try:
-        poly = sp.Poly(diff, var)
-        if all(c.is_Rational for c in poly.all_coeffs()):
-            poly = poly.set_domain(sp.QQ)
-            for r in poly.real_roots():
+        diff_rat = sp.nsimplify(diff, rational=True)
+        poly = sp.Poly(diff_rat, var)
+        if poly.is_univariate and poly.degree() >= 1:
+            poly_q = poly.set_domain(sp.QQ)
+            for r in poly_q.real_roots():
                 rf = float(r)
-                if a_val < rf < b_val and not any(abs(rf - ex) < 1e-4 for ex in roots):
+                if a_val < rf < b_val and not any(abs(rf - ex) < 1e-7 for ex in roots):
                     roots.append(rf)
-            return sorted(roots)
+            if roots:
+                return sorted(roots)
     except Exception:
         pass
 
@@ -361,7 +372,7 @@ def _find_crossings(diff: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = 
     if a_val < 0.0 < b_val and (diff.has(sp.real_root) or diff.has(sp.sign) or diff.has(sp.Abs)):
         roots.append(0.0)
 
-    # 3. Dense sign-change scan (supports high-frequency functions)
+    # 3. Dense sign-change scan (supports high-frequency functions and scaled amplitudes)
     n_samples = 2401
     try:
         import numpy as np
@@ -374,40 +385,44 @@ def _find_crossings(diff: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = 
             if np.iscomplexobj(ys_np):
                 ys_np = np.real_if_close(ys_np)
 
-            for i in range(n_samples - 1):
-                y1 = float(ys_np[i])
-                y2 = float(ys_np[i + 1])
-                x1 = float(xs_np[i])
-                x2 = float(xs_np[i + 1])
-                if not math.isfinite(y1) or not math.isfinite(y2):
-                    continue
-                if abs(y1) < 1e-12:
-                    if a_val < x1 < b_val and not any(abs(x1 - r) < 1e-4 for r in roots):
-                        roots.append(x1)
-                elif y1 * y2 < 0.0:
-                    xl, xr = x1, x2
-                    yl, yr = y1, y2
-                    xm = (xl + xr) / 2.0
-                    for _ in range(25):
+            finite_ys = [abs(float(y)) for y in ys_np if math.isfinite(y)]
+            y_scale = max(finite_ys) if finite_ys else 0.0
+
+            if y_scale > 0.0:
+                for i in range(n_samples - 1):
+                    y1 = float(ys_np[i])
+                    y2 = float(ys_np[i + 1])
+                    x1 = float(xs_np[i])
+                    x2 = float(xs_np[i + 1])
+                    if not math.isfinite(y1) or not math.isfinite(y2):
+                        continue
+                    if y1 * y2 < 0.0:
+                        xl, xr = x1, x2
+                        yl, yr = y1, y2
                         xm = (xl + xr) / 2.0
-                        try:
-                            ym = float(fn(xm))
-                        except Exception:
-                            break
-                        if abs(ym) < 1e-12 or (xr - xl) < 1e-9:
-                            break
-                        if yl * ym <= 0.0:
-                            xr, yr = xm, ym
-                        else:
-                            xl, yl = xm, ym
-                    if a_val < xm < b_val and not any(abs(xm - r) < 1e-4 for r in roots):
-                        roots.append(xm)
+                        for _ in range(40):
+                            xm = (xl + xr) / 2.0
+                            try:
+                                ym = float(fn(xm))
+                            except Exception:
+                                break
+                            if abs(ym) < 1e-12 * y_scale or (xr - xl) < 1e-9:
+                                break
+                            if yl * ym <= 0.0:
+                                xr, yr = xm, ym
+                            else:
+                                xl, yl = xm, ym
+                        if a_val < xm < b_val and not any(abs(xm - r) < 1e-7 for r in roots):
+                            roots.append(xm)
+                    elif abs(y1) == 0.0:
+                        if a_val < x1 < b_val and not any(abs(x1 - r) < 1e-7 for r in roots):
+                            roots.append(x1)
             if roots:
                 return sorted(roots)
     except Exception:
         pass
 
-    # Fallback 1,001-point scan
+    # Fallback 1,001-point scan with scale-aware bisection
     xs = [a_val + (b_val - a_val) * i / 1000.0 for i in range(1001)]
     ys = []
     for xi in xs:
@@ -417,30 +432,33 @@ def _find_crossings(diff: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = 
         except Exception:
             ys.append(float("nan"))
 
+    finite_ys_fb = [abs(y) for y in ys if math.isfinite(y)]
+    y_scale_fb = max(finite_ys_fb) if finite_ys_fb else 1.0
+
     for i in range(len(xs) - 1):
         y1, y2 = ys[i], ys[i + 1]
         if math.isnan(y1) or math.isnan(y2):
             continue
-        if abs(y1) < 1e-12:
-            if a_val < xs[i] < b_val and not any(abs(xs[i] - r) < 1e-4 for r in roots):
+        if abs(y1) == 0.0:
+            if a_val < xs[i] < b_val and not any(abs(xs[i] - r) < 1e-7 for r in roots):
                 roots.append(float(xs[i]))
         elif y1 * y2 < 0.0:
             xl, xr = float(xs[i]), float(xs[i + 1])
             yl, yr = y1, y2
             xm = (xl + xr) / 2.0
-            for _ in range(30):
+            for _ in range(40):
                 xm = (xl + xr) / 2.0
                 try:
                     ym = float(diff.subs(var, xm).evalf())
                 except Exception:
                     break
-                if abs(ym) < 1e-12 or (xr - xl) < 1e-9:
+                if abs(ym) < 1e-12 * y_scale_fb or (xr - xl) < 1e-9:
                     break
                 if yl * ym <= 0.0:
                     xr, yr = xm, ym
                 else:
                     xl, yl = xm, ym
-            if a_val < xm < b_val and not any(abs(xm - r) < 1e-4 for r in roots):
+            if a_val < xm < b_val and not any(abs(xm - r) < 1e-7 for r in roots):
                 roots.append(xm)
 
     return sorted(roots)
@@ -451,20 +469,14 @@ def _eval_interval_sign(diff_expr: sp.Expr, var_sym: sp.Symbol, left: sp.Rationa
 
     Returns 1 if strictly positive, -1 if strictly negative, or falls back to testing offsets.
     """
-    mid = (left + right) / 2
-    try:
-        val = float(diff_expr.subs(var_sym, mid).evalf())
-        if abs(val) > 1e-12:
-            return 1 if val > 0 else -1
-    except Exception:
-        pass
-    # If midpoint is zero or near-zero (e.g. at tangency root), test quarter points
-    for fraction in (0.25, 0.75, 0.1, 0.9):
-        pt = left + (right - left) * fraction
+    for fraction in (0.5, 0.25, 0.75, 0.1, 0.9, 0.33, 0.67):
+        pt = left + (right - left) * sp.Rational(str(fraction))
         try:
-            val = float(diff_expr.subs(var_sym, pt).evalf())
-            if abs(val) > 1e-12:
-                return 1 if val > 0 else -1
+            val_eval = diff_expr.subs(var_sym, pt).evalf(30)
+            if val_eval > 0:
+                return 1
+            elif val_eval < 0:
+                return -1
         except Exception:
             pass
     return 1
@@ -516,7 +528,23 @@ def find_curve_intersections(f_str: str, g_str: str, span: tuple[float, float] =
         v_name = var_sym.name
         diff_expr = sp.expand(f_expr - g_expr)
 
-        if diff_expr.is_zero or diff_expr == 0:
+        # Check if functions are identically equal (e.g. sin(x)^2 and 1-cos(x)^2)
+        diff_simplified = None
+        try:
+            if diff_expr.has(sp.sin, sp.cos, sp.tan, sp.cot, sp.sec, sp.csc):
+                diff_simplified = sp.trigsimp(diff_expr)
+            else:
+                diff_simplified = sp.simplify(diff_expr)
+        except Exception:
+            diff_simplified = diff_expr
+
+        is_identically_zero = (
+            diff_expr.is_zero
+            or diff_expr == 0
+            or (diff_simplified is not None and (diff_simplified.is_zero or diff_simplified == 0))
+        )
+
+        if is_identically_zero:
             return {
                 "ok": True,
                 "count": -1,
@@ -551,13 +579,14 @@ def find_curve_intersections(f_str: str, g_str: str, span: tuple[float, float] =
         roots = []
         is_poly = False
         try:
-            poly = sp.Poly(diff_expr, var_sym)
-            if all(c.is_Rational for c in poly.all_coeffs()):
+            diff_rat = sp.nsimplify(diff_expr, rational=True)
+            poly = sp.Poly(diff_rat, var_sym)
+            if poly.is_univariate and poly.degree() >= 1:
                 is_poly = True
                 poly_q = poly.set_domain(sp.QQ)
                 for r in poly_q.real_roots():
                     rf = float(r)
-                    if not any(abs(rf - ex) < 1e-4 for ex in roots):
+                    if span[0] <= rf <= span[1] and not any(abs(rf - ex) < 1e-7 for ex in roots):
                         roots.append(rf)
         except Exception:
             is_poly = False
@@ -565,21 +594,38 @@ def find_curve_intersections(f_str: str, g_str: str, span: tuple[float, float] =
         if not is_poly or len(roots) < 2 or diff_expr.has(sp.real_root):
             extra = _find_crossings(diff_expr, span[0], span[1], var=var_sym)
             for r in extra:
-                if not any(abs(r - ex) < 1e-4 for ex in roots):
+                if not any(abs(r - ex) < 1e-7 for ex in roots):
                     roots.append(r)
 
         roots = sorted(roots)
         roots_latex = [_format_bound_latex(r) for r in roots]
         count = len(roots)
-        can_enclose = (count >= 2)
-        natural_bounds = (roots[0], roots[-1]) if can_enclose else None
-        sub_intervals = [(roots[i], roots[i + 1]) for i in range(count - 1)] if can_enclose else []
 
-        if count >= 2:
-            r_str = ", ".join(f"${v_name} = {rl}$" for rl in roots_latex)
-            msg = f"พบจุดตัด {count} จุดที่ {r_str} เส้นโค้งทั้งสองตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ"
-        elif count == 1:
-            msg = f"พบจุดตัดเพียง 1 จุดที่ ${v_name} = {roots_latex[0]}$ เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดด้วยตัวเองตามธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพื่อหาพื้นที่ในช่วงที่สนใจ"
+        # Classify detected roots into crossings and tangencies
+        roots_sym = [_to_rational_bound(r) for r in roots]
+        true_crossings, tangent_pts = _classify_interior_roots(
+            diff_expr, var_sym, _to_rational_bound(span[0] - 1.0), _to_rational_bound(span[1] + 1.0), roots_sym
+        )
+        crossings_count = len(true_crossings)
+        tangent_count = len(tangent_pts)
+        can_enclose = (crossings_count >= 2)
+        natural_bounds = (float(true_crossings[0]), float(true_crossings[-1])) if can_enclose else None
+        sub_intervals = [(float(true_crossings[i]), float(true_crossings[i + 1])) for i in range(crossings_count - 1)] if can_enclose else []
+
+        if crossings_count >= 2:
+            r_str = ", ".join(f"${v_name} = {_format_bound_latex(rl)}$" for rl in true_crossings)
+            msg = f"พบจุดตัด {crossings_count} จุดที่ {r_str} เส้นโค้งทั้งสองตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ"
+            if tangent_count > 0:
+                t_str = ", ".join(f"${v_name} = {_format_bound_latex(tl)}$" for tl in tangent_pts)
+                msg += f" (และพบจุดสัมผัสที่ไม่ตัดสลับฝั่งที่ {t_str})"
+        elif crossings_count == 1:
+            msg = f"พบจุดตัดเพียง 1 จุดที่ ${v_name} = {_format_bound_latex(true_crossings[0])}$ เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดด้วยตัวเองตามธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพื่อหาพื้นที่ในช่วงที่สนใจ"
+            if tangent_count > 0:
+                t_str = ", ".join(f"${v_name} = {_format_bound_latex(tl)}$" for tl in tangent_pts)
+                msg += f" (และพบจุดสัมผัสที่ไม่ตัดสลับฝั่งที่ {t_str})"
+        elif tangent_count > 0:
+            t_str = ", ".join(f"${v_name} = {_format_bound_latex(tl)}$" for tl in tangent_pts)
+            msg = f"พบจุดสัมผัส {tangent_count} จุดที่ {t_str} (เส้นโค้งสัมผัสกันแต่ไม่ตัดสลับฝั่ง) จึงไม่เกิดพื้นที่ปิดล้อมโดยธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพื่อคำนวณพื้นที่"
         else:
             msg = "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน) จึงไม่เกิดพื้นที่ปิดล้อมโดยธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพิ่มเติม (เช่น เส้นขอบที่โจทย์กำหนด) เพื่อคำนวณพื้นที่"
 
@@ -649,7 +695,23 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
         # Expand difference expression without factoring for clear readability
         diff_expr = sp.expand(f_expr - g_expr)
 
-        if diff_expr.is_zero or diff_expr == 0:
+        # Check if functions are identically equal (e.g. sin(x)^2 and 1-cos(x)^2)
+        diff_simplified = None
+        try:
+            if diff_expr.has(sp.sin, sp.cos, sp.tan, sp.cot, sp.sec, sp.csc):
+                diff_simplified = sp.trigsimp(diff_expr)
+            else:
+                diff_simplified = sp.simplify(diff_expr)
+        except Exception:
+            diff_simplified = diff_expr
+
+        is_identically_zero = (
+            diff_expr.is_zero
+            or diff_expr == 0
+            or (diff_simplified is not None and (diff_simplified.is_zero or diff_simplified == 0))
+        )
+
+        if is_identically_zero:
             return {
                 "ok": True,
                 "result": 0.0,
@@ -676,25 +738,44 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
         if _check_extreme_frequency(diff_expr, var_sym, float(a_sp), float(b_sp)):
             raise ValueError("ความถี่ของการแกว่งกวัดสูงเกินขีดจำกัดความละเอียดเชิงตัวเลขของระบบ ไม่สามารถคำนวณพื้นที่ได้อย่างแม่นยำ")
 
+        # Check extremely small difference / numerical precision limit
+        xs_check = [float(a_sp) + (float(b_sp) - float(a_sp)) * i / 100.0 for i in range(101)]
+        finite_vals = []
+        for x_c in xs_check:
+            try:
+                v = float(diff_expr.subs(var_sym, x_c).evalf())
+                if math.isfinite(v):
+                    finite_vals.append(abs(v))
+            except Exception:
+                pass
+        max_diff_scale = max(finite_vals) if finite_vals else 0.0
+
         # -------------------------------------------------------------
         # Find all intersection points f(x) - g(x) = 0 on open interval (a, b)
         # -------------------------------------------------------------
         interior_roots_sym = []
         is_poly = False
         try:
-            poly = sp.Poly(diff_expr, var_sym)
-            if all(c.is_Rational for c in poly.all_coeffs()):
+            diff_rat = sp.nsimplify(diff_expr, rational=True)
+            poly = sp.Poly(diff_rat, var_sym)
+            if poly.is_univariate and poly.degree() >= 1:
                 is_poly = True
                 poly_q = poly.set_domain(sp.QQ)
                 interior_roots_sym = [r for r in poly_q.real_roots() if a_sp < r < b_sp]
         except Exception:
             is_poly = False
 
+        if 0.0 < max_diff_scale < 1e-15 and not is_poly:
+            raise ValueError(
+                "ข้อจำกัดของระบบ: ผลต่างระหว่างสองฟังก์ชันมีขนาดเล็กมากจนเข้าใกล้ระดับความคลาดเคลื่อนของการคำนวณทศนิยม "
+                "(floating-point precision limit) ระบบไม่สามารถยืนยันตำแหน่งจุดตัดและการแบ่งช่วงย่อยได้อย่างแน่นอน"
+            )
+
         if not is_poly or not interior_roots_sym or diff_expr.has(sp.real_root):
             float_roots = _find_crossings(diff_expr, float(a_sp), float(b_sp), var=var_sym)
             for r in float_roots:
-                if not any(abs(float(ir) - r) < 1e-4 for ir in interior_roots_sym):
-                    interior_roots_sym.append(sp.Rational(str(round(r, 6))))
+                if not any(abs(float(ir) - r) < 1e-7 for ir in interior_roots_sym):
+                    interior_roots_sym.append(_to_rational_bound(r))
 
         # Classify interior roots into true crossings (sign change) and tangency points (no sign change)
         true_crossings_sym, tangent_points_sym = _classify_interior_roots(
