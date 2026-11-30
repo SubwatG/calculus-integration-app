@@ -100,6 +100,13 @@ with st.container(border=True):
 st.divider()
 st.markdown("### ลองคำนวณ")
 
+if "improper_expr" not in st.session_state:
+    st.session_state["improper_expr"] = "1/x**2"
+if "improper_a_str" not in st.session_state:
+    st.session_state["improper_a_str"] = "1"
+if "improper_b_str" not in st.session_state:
+    st.session_state["improper_b_str"] = "inf"
+
 def _set_improper_preset(expr_val: str, a_val: str, b_val: str) -> None:
     st.session_state["improper_expr"] = expr_val
     st.session_state["improper_a_str"] = a_val
@@ -118,7 +125,6 @@ with p_cols[3]:
 
 expr_input = st.text_input(
     "ฟังก์ชัน f(x)",
-    value=st.session_state.get("improper_expr", "1/x**2"),
     placeholder="เช่น 1/x**2, 1/x, 1/(1+x**2), exp(-x)",
     key="improper_expr",
 )
@@ -132,13 +138,11 @@ col_a, col_b = st.columns(2)
 with col_a:
     a_input = st.text_input(
         "ขอบล่าง a (ใส่ตัวเลข, สัญลักษณ์ หรือ -inf)",
-        value=st.session_state.get("improper_a_str", "1"),
         key="improper_a_str",
     )
 with col_b:
     b_input = st.text_input(
         "ขอบบน b (ใส่ตัวเลข, สัญลักษณ์ หรือ inf)",
-        value=st.session_state.get("improper_b_str", "inf"),
         key="improper_b_str",
     )
 
