@@ -145,7 +145,7 @@ class TestSolveSubstitution:
         res = verify_user_u_substitution("2*x*sqrt(x**2 + 1)", "2*x")
         assert res["ok"] is False
         assert res["status"] == "incompatible"
-        assert "ทางตัน" in res["message"] or "ตัดทอนไม่หมด" in res["message"]
+        assert "ทางตัน" in res["message"] or "ยังเหลือตัวแปร" in res["message"]
 
     def test_verify_user_u_trivial(self):
         from utils.substitution_solver import verify_user_u_substitution

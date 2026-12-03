@@ -4,7 +4,7 @@ title: "งานแก้ PR #3 ทั้งสองคน"
 course: calculus-integration-app
 date: 2026-11-22
 head: 11b10d4b485682455f5536d386f1e955aa1337bb
-status: assigned
+status: done
 ---
 
 # งานแก้ PR #3 (25 เคส)
@@ -236,10 +236,10 @@ status: assigned
 
 ## เกณฑ์ผ่าน
 
-- [ ] `pytest tests/ -q` ผ่านทั้งหมด
-- [ ] battery ของทั้ง 5 กลุ่มผ่าน 50/50
-- [ ] battery รวม 400/400
-- [ ] `TASKS.csv` ทุกแถวเป็น `done`
+- [x] `pytest tests/ -q` ผ่านทั้งหมด
+- [x] battery ของทั้ง 5 กลุ่มผ่าน 50/50
+- [x] battery รวม 400/400
+- [x] `TASKS.csv` ทุกแถวเป็น `done`
 
 ## กติกา
 

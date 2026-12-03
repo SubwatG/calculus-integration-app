@@ -843,7 +843,7 @@ def verify_user_u_substitution(
                                 steps = [
                                     f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                                     f"กำหนดตัวแปรและหาอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat} \\implies d{v_lat} = {dx_lat}$",
-                                    f"แทนค่าลงในอินทิกรัล (พบตัวแปรตกค้าง): $\\int {_to_latex(expr)} \\, d{v_lat} = \\int \\left({_to_latex(ratio)}\\right) du$\nสังเกตว่าตัวแปร ${v_lat}$ ด้านหน้ายังตัดทอนไม่หมด",
+                                    f"แทนค่าลงในอินทิกรัล (พบตัวแปรตกค้าง): $\\int {_to_latex(expr)} \\, d{v_lat} = \\int \\left({_to_latex(ratio)}\\right) du$\nสังเกตว่ายังมีตัวแปร ${v_lat}$ เหลืออยู่",
                                     f"จัดรูปพีชคณิตเสริมโดยแก้สมการย้อนกลับ: จาก $u = {_to_latex(u_expr)}$ แก้สมการหาค่า ${v_lat}$ ในรูปของ $u$ ได้เป็น $${v_lat} = {_to_latex(x_sol)}$$\nนำค่า ${v_lat}$ ไปแทนที่ในอินทิกรัล แล้วคูณกระจาย จะได้ฟังก์ชันของ $u$ ล้วน:\n$$\\int {_to_latex(subbed)} \\, du$$",
                                     f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(subbed)} \\, du = {_to_latex(int_u_disp)} + C$",
                                     f"แทนค่าตัวแปรกลับในผลลัพธ์: แทนค่า $u = {_to_latex(u_expr)}$ ได้เป็น ${_to_latex(antideriv_x)} + C$",
@@ -853,7 +853,7 @@ def verify_user_u_substitution(
                                     "ok": True,
                                     "status": "algebraic_adjustment",
                                     "status_th": "ทำได้โดยต้องจัดรูปพีชคณิตเสริมก่อน",
-                                    "message": f"ทำได้สำเร็จ: เมื่อแทนค่าแล้วตัวแปร ${v_lat}$ ยังตัดไม่หมด ต้องจัดรูปแก้สมการกลับ ${v_lat} = {_to_latex(x_sol)}$ แทนลงไปเพื่อคูณกระจาย",
+                                    "message": f"ทำได้สำเร็จ: เมื่อแทนค่าแล้วยังเหลือตัวแปร ${v_lat}$ ต้องจัดรูปแก้สมการกลับ ${v_lat} = {_to_latex(x_sol)}$ แทนลงไปเพื่อคูณกระจาย",
                                     "steps": steps,
                                     "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv_x)} + C",
                                     "result": antideriv_x,
@@ -890,7 +890,7 @@ def verify_user_u_substitution(
             "ok": False,
             "status": "incompatible",
             "status_th": "ระบบยังตรวจวิธีนี้ไม่ได้",
-            "message": f"ระบบยังไม่พบวิธีจัดรูป $u = {_to_latex(u_expr)}$ ให้ตัดทอนตัวแปร ${v_lat}$ ได้ (ตัดทอนไม่หมด)",
+            "message": f"ระบบยังไม่พบวิธีจัดรูป $u = {_to_latex(u_expr)}$ เพื่อกำจัดตัวแปร ${v_lat}$ ได้ทั้งหมด (ยังเหลือตัวแปร ${v_lat}$)",
             "steps": [
                 f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                 f"กำหนดตัวแปรและหาอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$",
