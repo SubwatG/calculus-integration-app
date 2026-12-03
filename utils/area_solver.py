@@ -894,9 +894,9 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
             is_top = (sign_interval >= 0)
             if is_top:
                 reason = (
-                    f"(เส้นโค้ง $f$ อยู่เหนือหรือสัมผัส $g$ ตลอดช่วง จึงคำนวณ |f({v_lat}) - g({v_lat})| = f({v_lat}) - g({v_lat}))"
+                    f"(เส้นโค้ง $f$ อยู่เหนือหรือสัมผัส $g$ ตลอดช่วง จึงคำนวณ $|f({v_lat}) - g({v_lat})| = f({v_lat}) - g({v_lat})$)"
                     if tangent_points_float
-                    else f"(เส้นโค้ง $f$ อยู่เหนือ $g$ ตลอดช่วง จึงคำนวณ |f({v_lat}) - g({v_lat})| = f({v_lat}) - g({v_lat}))"
+                    else f"(เส้นโค้ง $f$ อยู่เหนือ $g$ ตลอดช่วง จึงคำนวณ $|f({v_lat}) - g({v_lat})| = f({v_lat}) - g({v_lat})$)"
                 )
                 formula_step = (
                     f"ตั้งสูตรหาพื้นที่:\n"
@@ -906,9 +906,9 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
                 latex_ans = f"A = \\int_{{{a_disp}}}^{{{b_disp}}} \\left[{_to_latex(f_raw, order='none')} - ({_to_latex(g_raw, order='none')})\\right] \\, d{v_lat} = {total_disp}"
             else:
                 reason = (
-                    f"(เส้นโค้ง $g$ อยู่เหนือหรือสัมผัส $f$ ตลอดช่วง จึงคำนวณ |f({v_lat}) - g({v_lat})| = g({v_lat}) - f({v_lat}))"
+                    f"(เส้นโค้ง $g$ อยู่เหนือหรือสัมผัส $f$ ตลอดช่วง จึงคำนวณ $|f({v_lat}) - g({v_lat})| = g({v_lat}) - f({v_lat})$)"
                     if tangent_points_float
-                    else f"(เส้นโค้ง $g$ อยู่เหนือ $f$ ตลอดช่วง จึงคำนวณ |f({v_lat}) - g({v_lat})| = g({v_lat}) - f({v_lat}))"
+                    else f"(เส้นโค้ง $g$ อยู่เหนือ $f$ ตลอดช่วง จึงคำนวณ $|f({v_lat}) - g({v_lat})| = g({v_lat}) - f({v_lat})$)"
                 )
                 formula_step = (
                     f"ตั้งสูตรหาพื้นที่:\n"
