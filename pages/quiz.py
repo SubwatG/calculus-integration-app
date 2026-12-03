@@ -2,20 +2,18 @@ import random
 from typing import Any
 import streamlit as st
 from utils.math_render import format_math_spacing
-from utils.quiz_engine import load_quiz
+from utils.quiz_engine import (
+    ACTIVE_QUIZ_QUESTION_COUNT,
+    ACTIVE_QUIZ_TOPIC_KEYS,
+    QUIZ_TOPIC_LABELS,
+    load_quiz,
+)
 from utils.theme import inject_css, render_hero
 
-ALL_TOPIC_KEYS = [
-    "tangent",
-    "limits",
-    "basic_rules",
-    "techniques",
-    "area_between",
-    "improper_integrals",
-]
+ALL_TOPIC_KEYS = list(ACTIVE_QUIZ_TOPIC_KEYS)
 
 QUIZ_OPTIONS = {
-    "[ทั้งหมด] ทำโจทย์ทุกบท (60 ข้อ)": "all",
+    f"[ทั้งหมด] ทำโจทย์ทุกบท ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)": "all",
     "[เส้นสัมผัส] 1. เส้นสัมผัสและอนุพันธ์ (10 ข้อ)": "tangent",
     "[ลิมิต] 2. ลิมิตและความต่อเนื่อง (10 ข้อ)": "limits",
     "[กฎพื้นฐาน] 3. กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
@@ -25,13 +23,8 @@ QUIZ_OPTIONS = {
 }
 
 TOPIC_LABELS = {
+    **QUIZ_TOPIC_LABELS,
     "all": "รวมโจทย์ทุกบท",
-    "tangent": "1. เส้นสัมผัสและอนุพันธ์",
-    "limits": "2. ลิมิตและความต่อเนื่อง",
-    "basic_rules": "3. กฎพื้นฐานและทฤษฎีบท",
-    "techniques": "4. เทคนิคการเปลี่ยนตัวแปร & By Parts",
-    "area_between": "5. พื้นที่ระหว่างเส้นโค้ง",
-    "improper_integrals": "6. ปริพันธ์ไม่ตรงแบบ",
 }
 
 inject_css()
@@ -297,6 +290,7 @@ else:
     q_idx = st.session_state.quiz_q_index
     if q_idx >= len(questions):
         st.session_state.quiz_done = True
+        st.session_state.quiz_scores.pop(QUIZ_TOPIC, None)
         st.session_state.quiz_scores[QUIZ_TOPIC] = {
             "score": st.session_state.quiz_score,
             "total": len(questions),
@@ -463,6 +457,7 @@ else:
                     st.session_state.quiz_attempt_count = 0
                 else:
                     st.session_state.quiz_done = True
+                    st.session_state.quiz_scores.pop(QUIZ_TOPIC, None)
                     st.session_state.quiz_scores[QUIZ_TOPIC] = {
                         "score": st.session_state.quiz_score,
                         "total": len(questions),

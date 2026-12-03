@@ -92,7 +92,7 @@ st.markdown(
         <div class="help-step-num" style="background-color: #BBF7D0;">4</div>
         <div>
             <h4 style="font-family: 'Fredoka', 'Mali', sans-serif; font-size: 15px; margin: 0 0 4px 0; color: #18181B;">
-                ทดสอบความเข้าใจด้วยแบบทดสอบ 80 ข้อ
+                ทดสอบความเข้าใจด้วยแบบทดสอบ 60 ข้อ
             </h4>
             <p style="font-family: 'Mali', sans-serif; font-size: 13.5px; color: #4B5563; margin: 0; line-height: 1.5;">
                 ฝึกตอบคำถามแนวคิด หากติดขัดสามารถกดดูคำใบ้ทีละระดับเพื่อช่วยนำทางกระบวนการคิด
