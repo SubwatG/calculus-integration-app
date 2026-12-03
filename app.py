@@ -1,5 +1,6 @@
 import streamlit as st
 from utils.theme import inject_css
+from utils.theory import HIDDEN_LESSON_KEYS
 
 st.set_page_config(
     page_title="Calculus Learning Sandbox",
@@ -26,18 +27,21 @@ home_page = st.Page("pages/home.py", title="หน้าหลัก", icon=":ma
 lessons_page = st.Page("pages/lessons.py", title="ภาพรวมบทเรียนและทฤษฎี", icon=":material/menu_book:")
 
 # -----------------------------------------------------------------------------
-# 2. Learning Topics (6 syllabus topics)
+# 2. Learning Topics (filtered via shared HIDDEN_LESSON_KEYS in utils/theory.py)
 # -----------------------------------------------------------------------------
-limit_page = st.Page("pages/limit_approach.py", title="1. ลิมิต", icon=":material/adjust:")
-tangent_page = st.Page("pages/tangent.py", title="2. เส้นสัมผัสและอนุพันธ์", icon=":material/trending_up:")
-substitution_page = st.Page("pages/substitution.py", title="3. อินทิเกรตโดยการแทนตัวแปร", icon=":material/sync:")
-by_parts_page = st.Page("pages/by_parts.py", title="4. การอินทิเกรตทีละส่วน", icon=":material/call_split:")
-area_between_page = st.Page("pages/area_between.py", title="5. พื้นที่ระหว่างเส้นโค้ง", icon=":material/area_chart:")
-improper_page = st.Page("pages/improper_integrals.py", title="6. ปริพันธ์ไม่ตรงแบบ", icon=":material/all_inclusive:")
-
-# Hidden pages retained in project but omitted from menu navigation
-riemann_page = st.Page("pages/riemann.py", title="ผลรวมรีมันน์", icon=":material/bar_chart:")
-volume_page = st.Page("pages/volume_revolution.py", title="ปริมาตรของรูปทรงตัน", icon=":material/rotate_right:")
+LEARNING_TOPIC_PAGES = [
+    ("limit", st.Page("pages/limit_approach.py", title="1. ลิมิต", icon=":material/adjust:")),
+    ("tangent", st.Page("pages/tangent.py", title="2. เส้นสัมผัสและอนุพันธ์", icon=":material/trending_up:")),
+    ("substitution", st.Page("pages/substitution.py", title="3. อินทิเกรตโดยการแทนตัวแปร", icon=":material/sync:")),
+    ("by_parts", st.Page("pages/by_parts.py", title="4. การอินทิเกรตทีละส่วน", icon=":material/call_split:")),
+    ("area_between", st.Page("pages/area_between.py", title="5. พื้นที่ระหว่างเส้นโค้ง", icon=":material/area_chart:")),
+    ("improper", st.Page("pages/improper_integrals.py", title="6. ปริพันธ์ไม่ตรงแบบ", icon=":material/all_inclusive:")),
+    ("riemann_sum", st.Page("pages/riemann.py", title="ผลรวมรีมันน์", icon=":material/bar_chart:")),
+    ("volume", st.Page("pages/volume_revolution.py", title="ปริมาตรของรูปทรงตัน", icon=":material/rotate_right:")),
+]
+visible_learning_pages = [
+    page for key, page in LEARNING_TOPIC_PAGES if key not in HIDDEN_LESSON_KEYS
+]
 
 # -----------------------------------------------------------------------------
 # 3. Tools & Assessment
@@ -56,14 +60,7 @@ creators_page = st.Page("pages/creators.py", title="ประวัติคณ�
 pg = st.navigation(
     {
         "ภาพรวมระบบ": [home_page, lessons_page],
-        "หัวข้อการเรียนรู้": [
-            limit_page,
-            tangent_page,
-            substitution_page,
-            by_parts_page,
-            area_between_page,
-            improper_page,
-        ],
+        "หัวข้อการเรียนรู้": visible_learning_pages,
         "เครื่องมือและการประเมิน": [solver_page, quiz_page, survey_page],
         "ข้อมูลโครงงาน": [history_page, help_page, creators_page],
     },

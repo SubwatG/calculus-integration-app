@@ -39,10 +39,27 @@ class TestComputeVolume:
         assert res["method"] == "washer"
         assert res["inner_expr"] is not None
 
-    def test_compute_volume_washer_swapped_is_positive(self):
+    def test_compute_volume_washer_swapped_radii_rejected(self):
+        # MATH-13: Swapped outer/inner radii (R < r) must be rejected, not masked with abs()
         res = compute_volume('x**2', 0, 1, 'washer', inner_expr_str='sqrt(x)')
+        assert res["ok"] is False
+        assert res["result"] is None
+        assert "R(x)" in res["error"] and "r(x)" in res["error"]
+
+    def test_compute_volume_washer_negative_radius_rejected(self):
+        # MATH-13: Negative radii violate R(x) >= r(x) >= 0
+        res = compute_volume('1', 0, 1, 'washer', inner_expr_str='-1')
+        assert res["ok"] is False
+        assert res["result"] is None
+        assert res["error"]
+
+    def test_compute_volume_washer_steps_have_no_abs_bars(self):
+        # MATH-13: Washer steps must not wrap the integral in absolute value bars
+        res = compute_volume('sqrt(x)', 0, 1, 'washer', inner_expr_str='x**2')
         assert res["ok"] is True
-        assert res["result"] == pytest.approx(3 * 3.141592653589793 / 10)
+        steps_text = " ".join(res["steps"])
+        assert r"\left|" not in steps_text
+        assert r"\right|" not in steps_text
 
     def test_compute_volume_unknown_method(self):
         res = compute_volume('x', 0, 2, 'shell')

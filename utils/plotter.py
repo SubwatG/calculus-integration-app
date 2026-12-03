@@ -5,11 +5,11 @@ Uses matplotlib (Agg) returning (fig, ax) for st.pyplot.
 Uses Plotly for interactive figures when available.
 """
 
-from typing import Any
+import sys
+from typing import Any, Callable
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 import numpy as np
@@ -22,7 +22,6 @@ except ImportError:
     go = None  # type: ignore
     HAS_PLOTLY = False
 
-from utils.riemann_solver import X
 from utils.sympy_solver import _get_variable
 
 # Playful Bauhaus Pop Palette (Geometric, Vibrant & Crisp)
@@ -38,6 +37,31 @@ def _require_plotly() -> None:
     """Ensure Plotly is installed and imported, or raise ImportError to trigger UI fallback."""
     if not HAS_PLOTLY or go is None:
         raise ImportError("Plotly is required for interactive plots but is not available.")
+
+
+def render_plotly_or_static(
+    plotly_builder: Callable[[], Any],
+    fallback_builder: Callable[[], tuple[Any, Any]],
+) -> None:
+    """Render an interactive Plotly chart in Streamlit with automatic static Matplotlib fallback."""
+    import streamlit as st
+
+    try:
+        fig_plotly = plotly_builder()
+        st.plotly_chart(
+            fig_plotly,
+            use_container_width=True,
+            config={"scrollZoom": True, "displayModeBar": True},
+        )
+    except Exception as exc:
+        print(f"[plotter] Interactive Plotly failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
+        try:
+            fig, _ = fallback_builder()
+            st.pyplot(fig)
+        except Exception as exc2:
+            print(f"[plotter] Static fallback failed: {type(exc2).__name__}: {exc2}", file=sys.stderr)
+            st.warning("ไม่สามารถวาดกราฟได้สำหรับฟังก์ชันหรือช่วงที่กำหนด")
 
 
 def _apply_default_layout(
@@ -825,7 +849,7 @@ def plot_area_between_plotly(
                 x=pts_x,
                 y=pts_y,
                 mode="markers",
-                marker=dict(color="#F59E0B", size=9, line=dict(color="#18181B", width=1.5)),
+                marker=dict(symbol="circle", color="#F59E0B", size=9, line=dict(color="#18181B", width=1.5)),
                 name="จุดตัดเส้นโค้ง",
                 hovertemplate=f"จุดตัด: ({var_name}=%{{x:.4g}}, y=%{{y:.4g}})<extra></extra>",
             ))
@@ -833,13 +857,13 @@ def plot_area_between_plotly(
     # Vertical boundary lines x = a and x = b
     fig.add_vline(
         x=a,
-        line=dict(color="#64748B", width=1.5, dash="dot"),
+        line=dict(color="#64748B", width=1.5, dash="solid"),
         annotation_text=f"{var_name} = {a:g}",
         annotation_position="top left",
     )
     fig.add_vline(
         x=b,
-        line=dict(color="#64748B", width=1.5, dash="dot"),
+        line=dict(color="#64748B", width=1.5, dash="solid"),
         annotation_text=f"{var_name} = {b:g}",
         annotation_position="top right",
     )
@@ -1487,8 +1511,8 @@ def plot_volume_plotly(
             hoverinfo="skip",
         ))
 
-    fig.add_vline(x=a, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"{var_name} = {a:g}")
-    fig.add_vline(x=b, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"{var_name} = {b:g}")
+    fig.add_vline(x=a, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"{var_name} = {a:g}")
+    fig.add_vline(x=b, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"{var_name} = {b:g}")
     fig.add_hline(y=0, line=dict(color="#475569", width=1.2, dash="dash"), annotation_text="แกนหมุน (y = 0)")
 
     method_label = "Washer Method" if is_washer else "Disk Method"
@@ -1589,12 +1613,12 @@ def plot_improper_plotly(
     ))
 
     if not is_inf_lower and not is_inf_upper:
-        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"a = {shade_start:g}")
-        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="dot"), annotation_text=f"b = {shade_end:g}")
+        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"a = {shade_start:g}")
+        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="solid"), annotation_text=f"b = {shade_end:g}")
     elif is_inf_upper and not is_inf_lower:
-        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"a = {shade_start:g}")
+        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"a = {shade_start:g}")
     elif is_inf_lower and not is_inf_upper:
-        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="dot"), annotation_text=f"b = {shade_end:g}")
+        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="solid"), annotation_text=f"b = {shade_end:g}")
 
     finite_ys = ys_shade[np.isfinite(ys_shade)]
     if len(finite_ys) > 0:

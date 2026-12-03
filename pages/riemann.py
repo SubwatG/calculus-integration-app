@@ -13,8 +13,8 @@ import sympy as sp
 import streamlit as st
 
 from utils.math_render import preview_math_expr, render_latex, render_steps, render_syntax_guide
-from utils.plotter import plot_riemann, plot_riemann_plotly
-from utils.riemann_solver import METHODS, X, compute_riemann
+from utils.plotter import plot_riemann, plot_riemann_plotly, render_plotly_or_static
+from utils.riemann_solver import METHODS, compute_riemann
 from utils.theme import render_hero
 from utils.theory import THEORY_CONTENT
 
@@ -169,20 +169,19 @@ else:
 
         # Plot (use parsed expr from solver to prevent undefined symbols)
         st.markdown("### กราฟผลบวกรีมันน์")
+        expr = res["expr"]
+        exact_val = None
         try:
-            expr = res["expr"]
             var_sym = sp.Symbol(v_name)
             exact = sp.integrate(expr, (var_sym, a_val, b_val))
-            exact_val = float(exact) if getattr(exact, "is_number", False) and getattr(exact, "is_real", False) else None
-            fig_plotly = plot_riemann_plotly(expr, a_val, b_val, n_val, method_label, exact_val)
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, _ = plot_riemann(expr, a_val, b_val, n_val, method_label, exact_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+            if getattr(exact, "is_number", False) and getattr(exact, "is_real", False):
+                exact_val = float(exact)
+        except Exception:
+            exact_val = None
+        render_plotly_or_static(
+            lambda: plot_riemann_plotly(expr, a_val, b_val, n_val, method_label, exact_val),
+            lambda: plot_riemann(expr, a_val, b_val, n_val, method_label, exact_val),
+        )
 
         st.divider()
         render_steps(res["steps"])

@@ -7,7 +7,7 @@ import streamlit as st
 
 from utils.area_solver import compute_area_between, find_curve_intersections
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
-from utils.plotter import plot_area_between, plot_area_between_plotly
+from utils.plotter import plot_area_between, plot_area_between_plotly, render_plotly_or_static
 from utils.theme import inject_css, render_hero
 from utils.theory import THEORY_CONTENT
 
@@ -197,22 +197,16 @@ else:
 
         st.markdown("### กราฟพื้นที่ระหว่างเส้นโค้ง")
 
-        try:
-            fig_plotly = plot_area_between_plotly(
+        render_plotly_or_static(
+            lambda: plot_area_between_plotly(
                 res["f_expr"],
                 res["g_expr"],
                 a_val,
                 b_val,
                 crossings=res.get("crossings"),
-            )
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, ax = plot_area_between(res["f_expr"], res["g_expr"], a_val, b_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+            ),
+            lambda: plot_area_between(res["f_expr"], res["g_expr"], a_val, b_val),
+        )
 
         st.markdown("### ขั้นตอนการคำนวณอย่างละเอียด")
         render_steps(res["steps"])

@@ -183,5 +183,58 @@ def test_apply_default_layout_and_require_plotly():
         plotter_mod.go = orig_go
 
 
+def test_plotly_boundary_lines_are_solid_and_intersections_have_marker_symbol():
+    """DOC-02 & TEST-05: Boundary vertical lines use solid style and crossings have explicit marker symbol."""
+    from utils.plotter import (
+        plot_area_between_plotly,
+        plot_improper_plotly,
+        plot_volume_plotly,
+    )
+
+    x = sp.Symbol("x")
+    fig_area = plot_area_between_plotly(x, x**2, 0.0, 1.0, crossings=[0.0, 1.0])
+    vline_shapes = [s for s in fig_area.layout.shapes if getattr(s, "type", None) == "line"]
+    assert len(vline_shapes) >= 2
+    assert all(s.line.dash == "solid" for s in vline_shapes)
+
+    marker_traces = [t for t in fig_area.data if getattr(t, "name", "") == "จุดตัดเส้นโค้ง"]
+    assert len(marker_traces) == 1
+    assert marker_traces[0].marker.symbol == "circle"
+
+    fig_vol = plot_volume_plotly(x, 0.0, 2.0, method="disk")
+    vol_vlines = [s for s in fig_vol.layout.shapes if s.x0 == s.x1]
+    assert len(vol_vlines) >= 2
+    assert all(s.line.dash == "solid" for s in vol_vlines)
+
+    fig_imp = plot_improper_plotly(1 / x**2, 1.0, 2.0)
+    imp_vlines = [s for s in fig_imp.layout.shapes if s.x0 == s.x1]
+    assert len(imp_vlines) >= 2
+    assert all(s.line.dash == "solid" for s in imp_vlines)
+
+
+def test_render_plotly_or_static_fallback(monkeypatch):
+    """PERF-03 & ERR-02: render_plotly_or_static renders Plotly or falls back cleanly without leaking raw exceptions."""
+    import streamlit as st
+    from utils.plotter import render_plotly_or_static
+
+    calls = []
+    monkeypatch.setattr(st, "plotly_chart", lambda fig, **kw: calls.append(("plotly", fig)))
+    monkeypatch.setattr(st, "pyplot", lambda fig: calls.append(("pyplot", fig)))
+    monkeypatch.setattr(st, "warning", lambda msg: calls.append(("warning", msg)))
+
+    render_plotly_or_static(lambda: "fake_plotly_fig", lambda: ("fake_mpl_fig", None))
+    assert calls == [("plotly", "fake_plotly_fig")]
+
+    calls.clear()
+    render_plotly_or_static(
+        lambda: (_ for _ in ()).throw(RuntimeError("internal secret traceback")),
+        lambda: ("fake_mpl_fig", None),
+    )
+    assert calls[0][0] == "warning"
+    assert "internal secret traceback" not in calls[0][1]
+    assert calls[1] == ("pyplot", "fake_mpl_fig")
+
+
+
 
 

@@ -9,7 +9,7 @@ def test_improper_page_divergent_banner():
     at = AppTest.from_file(PAGE, default_timeout=30)
     at.run()
     # Click Divergent preset: 1/x on [1, inf)
-    # Buttons: 0: ลู่เข้า, 1: ลู่ออก, 2: นอกโดเมน, 3: ระบบยังคำนวณไม่ได้
+    # Buttons: 0: convergent, 1: divergent, 2: outside domain, 3: unsupported
     at.button[1].click().run()
     assert not at.exception
     errors_text = " ".join(e.value for e in at.error)
