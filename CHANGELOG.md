@@ -4,6 +4,25 @@
 
 ---
 
+## [2026-11-30] — PR #3 Math Rigor & State Discrimination
+
+* ปรับปรุง `utils/area_solver.py` (Close roots, Small amplitude, Overlapping identities)
+* ปรับปรุง `utils/improper_solver.py` และ `pages/improper_integrals.py` (4-state discrimination, preset buttons ตามรายงาน)
+* แก้ไข `utils/math_render.py` รองรับ KaTeX สำหรับสมการที่มี `\text{บน}` และ `\text{ล่าง}`
+* ปรับแก้คำศัพท์ "จุดเอกฐาน" ใน `data/quizzes/improper_integrals.json` และการตรวจสอบใน `tests/test_riemann_solver.py` เป็น "จุดไม่ต่อเนื่อง" ตามข้อกำหนดอาจารย์
+* ปรับปรุงฟังก์ชัน `render_steps` ใน `utils/math_render.py` ให้แสดงขั้นตอนวิธีทำและสรุปผลลัพธ์โดยตรงอย่างประณีตและต่อเนื่อง
+* ปรับปรุงการจัดการ Session State ในหน้าบทเรียน (`pages/*.py` และ `pages/solver.py`) ให้ประกาศค่าเริ่มต้นก่อนเรียกใช้วิดเจ็ต และยกเลิกการส่งค่า default ซ้ำซ้อนเข้าวิดเจ็ตที่มี key ป้องกันคำเตือน Streamlit API
+* แก้ไข `pages/riemann.py` ป้องกัน TypeError ใน `st.metric` เมื่ออินทิกรัลแท้จริงมีค่าเป็นศูนย์ (`error_pct` เป็น `None`)
+* ปรับปรุง `utils/plotter.py` ให้ครอบคลุม `np.errstate(all="ignore")` ขณะประเมินจุดเข้าใกล้ลิมิต $x \pm \delta$ ป้องกัน RuntimeWarning เมื่อฟังก์ชันอยู่นอกโดเมนจริง เช่น $\ln(x)$ ที่ $x \le 0$
+* จัดทำเอกสารรายงานผลประเมินความถูกต้อง 50 ข้อมาตรฐานใน `docs/ACCURACY-BENCHMARK-50.md` (Accuracy 100%)
+* ปรับปรุง `utils/volume_solver.py` ตรวจเงื่อนไขรัศมี $R(x) \ge r(x) \ge 0$ สำหรับวิธีวงแหวนและยกเลิกการห่อค่าสัมบูรณ์ (`MATH-13`)
+* ปรับปรุง `utils/improper_solver.py` แสดงขั้นตอนปฏิยานุพันธ์และการแทนลิมิตที่ขอบทั้งสองอย่างถูกต้องสำหรับกรณีไม่ต่อเนื่องทั้งสองปลาย (`MATH-12`)
+* ปรับปรุง `utils/plotter.py`, `app.py`, และหน้าบทเรียนทั้ง 6 หน้า: เปลี่ยนเส้นขอบช่วงเป็นเส้นทึบ (`DOC-02`), รวม fallback กราฟเข้า `render_plotly_or_static` (`PERF-03`), ใช้ `HIDDEN_LESSON_KEYS` ร่วมกัน (`ARCH-03`), ลบ unused imports (`ARCH-04`), และปรับปรุงชุดทดสอบ (`TEST-04`, `TEST-05`, `ARCH-05`)
+* ผสานชุดแพตช์อ้างอิงจาก `pr3-student-handoff.zip` (`utils/limit_analysis.py`, `utils/limit_solver.py`, `utils/sympy_solver.py`, `utils/tangent_solver.py`, `utils/substitution_solver.py`, `utils/by_parts_solver.py`, `utils/improper_solver.py`, และหน้า UI ที่เกี่ยวข้อง) ผ่านชุดตรวจ `focused_pages.py` (15/15), `run_pages.py` (10/10), battery 400/400, และ `pytest` ครบ 439 เคส
+* ปรับความสอดคล้องของระบบแบบทดสอบ (`utils/quiz_engine.py`, `pages/home.py`, `pages/history.py`, `pages/quiz.py`, `pages/creators.py`, `pages/help.py`) ให้ตรงกับ 6 บทเรียน (60 ข้อ) แสดงผลคะแนนล่าสุดจากทุกหมวดในหน้าแรก และปรับคำศัพท์ใน `data/quizzes/*.json` (เปลี่ยน "มโนทัศน์"/"ดิฟ"/"ไส้ใน") พร้อมเพิ่มชุดทดสอบ รวมผ่านครบ 451 เคส
+
+---
+
 ## [2026-10-08] — Production-Ready Upgrade & Pedagogical Expansion
 
 รอบการปรับปรุงใหญ่เพื่อยกระดับเว็บแอปพลิเคชันให้พร้อมสำหรับระดับ Production ครอบคลุมทั้งความถูกต้องเชิงคณิตศาสตร์ สถาปัตยกรรมซอฟต์แวร์ และการสร้างมโนทัศน์ (Pedagogical Scaffolding)

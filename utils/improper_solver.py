@@ -74,7 +74,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
 
 def _classify_improper(res_val: sp.Expr) -> str:
     """Improper-integral status: finite, divergent, unsupported, error."""
-    if isinstance(res_val, sp.Integral):
+    if res_val is None or res_val.has(sp.Integral):
         return "unsupported"
     if res_val is sp.nan or res_val.has(sp.zoo, sp.nan):
         return "divergent"
@@ -117,17 +117,19 @@ def _get_antiderivative(expr: sp.Expr, var: sp.Symbol) -> sp.Expr | None:
         pass
     try:
         anti = sp.integrate(expr, var)
-        if anti.has(sp.Piecewise):
+        if anti is not None and anti.has(sp.Piecewise):
             try:
                 pos_sym = sp.Symbol("_pos_x", positive=True)
                 anti_pos = sp.integrate(expr.subs(var, pos_sym), pos_sym).subs(pos_sym, var)
-                if not anti_pos.has(sp.Piecewise):
+                if anti_pos is not None and not anti_pos.has(sp.Piecewise):
                     anti = anti_pos
             except Exception:
                 pass
-        return _abs_logs(_to_real_roots(anti))
+        if anti is not None and not anti.has(sp.Integral) and not anti.has(sp.meijerg) and not anti.has(sp.Piecewise):
+            return _abs_logs(_to_real_roots(anti))
     except Exception:
-        return None
+        pass
+    return None
 
 
 def _format_approx_eq(val_tex: str, num_val: float | None, val_expr: sp.Expr | None = None) -> str:
@@ -204,8 +206,46 @@ def _format_bound_latex(val: float | int | str | sp.Expr | None) -> str:
         return str(val)
 
 
+def _real_domain_gap(expr: sp.Expr, var: sp.Symbol, lower: sp.Expr, upper: sp.Expr):
+    """Part of [lower, upper] where expr is undefined over the reals, or None if unknown."""
+    try:
+        from sympy.calculus.util import continuous_domain
+
+        dom = continuous_domain(expr, var, sp.S.Reals)
+        if dom is sp.S.Reals:
+            return sp.EmptySet
+        return sp.Complement(sp.Interval(lower, upper), dom)
+    except Exception:
+        return None
+
+
+def _finite_gap_points(gap) -> list:
+    """Real points excluded from the domain, when the gap is a finite set."""
+    if gap is None or gap is sp.S.EmptySet:
+        return []
+    if isinstance(gap, sp.FiniteSet):
+        return list(gap.args)
+    if isinstance(gap, sp.Union):
+        points = []
+        for part in gap.args:
+            if isinstance(part, sp.FiniteSet):
+                points.extend(part.args)
+        return points
+    return []
+
+
 def _is_outside_real_domain(expr: sp.Expr, var: sp.Symbol, lower: sp.Expr, upper: sp.Expr, n_samples: int = 50) -> bool:
     """Check if the integrand expr takes non-real (complex) values on the integration interval."""
+    gap = _real_domain_gap(expr, var, lower, upper)
+    if gap is not None:
+        try:
+            # Only a gap of positive length means a whole subinterval is non-real.
+            # Isolated excluded points are handled as singularities instead.
+            if gap.measure > 0:
+                return True
+        except Exception:
+            pass
+
     try:
         a_f = float(lower.evalf()) if lower != -sp.oo else -100.0
         b_f = float(upper.evalf()) if upper != sp.oo else 100.0
@@ -237,20 +277,31 @@ def _is_outside_real_domain(expr: sp.Expr, var: sp.Symbol, lower: sp.Expr, upper
 
 
 def _find_interior_singularities(expr: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = X) -> list:
-    """Find interior singularities in the open interval (a, b) from denominator roots."""
+    """Find interior singularities in the open interval (a, b).
+
+    Sources: denominator roots, and real points excluded from the integrand's
+    domain (SymPy cannot invert Abs, so 1/Abs(x) has no denominator root).
+    """
     sings = []
+
+    def _register(candidate) -> None:
+        try:
+            s_f = float(candidate.evalf()) if hasattr(candidate, "evalf") else float(candidate)
+        except Exception:
+            return
+        if a_val < s_f < b_val:
+            if not any(abs(s_f - (float(ex.evalf()) if hasattr(ex, "evalf") else float(ex))) < 1e-4 for ex in sings):
+                sings.append(candidate)
+
+    for s in _finite_gap_points(_real_domain_gap(expr, var, sp.nsimplify(a_val, rational=True), sp.nsimplify(b_val, rational=True))):
+        _register(s)
+
     denom = sp.denom(expr.rewrite(sp.cos))
     if denom != 1:
         try:
             sol = sp.solve(denom, var)
             for s in sol:
-                try:
-                    s_f = float(s.evalf()) if hasattr(s, "evalf") else float(s)
-                except Exception:
-                    continue
-                if a_val < s_f < b_val:
-                    if not any(abs(s_f - (float(ex.evalf()) if hasattr(ex, "evalf") else float(ex))) < 1e-4 for ex in sings):
-                        sings.append(s)
+                _register(s)
         except Exception:
             pass
     return sorted(sings, key=lambda item: float(item.evalf()) if hasattr(item, "evalf") else float(item))
@@ -321,14 +372,26 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
 
         lower_latex = _format_bound_latex(lower)
         bound_latex = _format_bound_latex(upper)
+    except Exception as exc:
+        return {
+            "ok": False,
+            "result": None,
+            "latex": "",
+            "steps": [],
+            "expr": None,
+            "error": "ไม่สามารถคำนวณปริพันธ์นี้ได้ในรูปแบบปิด",
+            "status": "error",
+            "interior_singularities": [],
+        }
 
+    try:
         steps = [
             f"กำหนดโจทย์อินทิกรัล: $\\int_{{{lower_latex}}}^{{{bound_latex}}} \\left({_to_latex(expr)}\\right) \\, d{v_lat}$",
         ]
 
         if _is_outside_real_domain(expr, var_sym, lower, upper):
             steps.append(
-                f"เงื่อนไขโดเมน: ฟังก์ชันไม่เป็นจำนวนจริงตลอดช่วง $[{lower_latex}, {bound_latex}]$ "
+                f"เงื่อนไขโดเมน: ฟังก์ชันไม่เป็นจำนวนจริงบนบางส่วนของช่วง $[{lower_latex}, {bound_latex}]$ "
                 f"(พบค่าเชิงซ้อนเนื่องจากฟังก์ชันไม่อยู่ในโดเมนของจำนวนจริงบนบางส่วนของช่วง) "
                 f"จึงไม่อยู่ในขอบเขตการคำนวณของปริพันธ์ในระบบจำนวนจริง"
             )
@@ -444,56 +507,67 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 f"(แปลงเป็นรูปลิมิตของอินทิกรัลจำกัดเขตเมื่อขอบล่างเข้าใกล้ $-\\infty$)"
             )
             antideriv = _get_antiderivative(expr, var_sym)
-            if antideriv is None:
-                antideriv = _abs_logs(sp.integrate(expr, var_sym))
-            upper_eval = antideriv.subs(var_sym, upper)
-            t_eval = antideriv.subs(var_sym, t_sym)
-            diff_t = sp.simplify(upper_eval - t_eval)
+            diff_t = None
+            diff_t_tex = None
+            if antideriv is not None:
+                try:
+                    upper_eval = antideriv.subs(var_sym, upper)
+                    t_eval = antideriv.subs(var_sym, t_sym)
+                    diff_t = sp.simplify(upper_eval - t_eval)
+                    upper_sub_tex = _to_latex(upper_eval)
+                    t_sub_tex = f"\\left({_to_latex(t_eval)}\\right)" if str(t_eval).startswith("-") else _to_latex(t_eval)
+                    diff_t_tex = _to_latex(diff_t)
+                    if diff_t_tex != f"{upper_sub_tex} - {t_sub_tex}":
+                        bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex} = {diff_t_tex}"
+                    else:
+                        bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex}"
 
-            upper_sub_tex = _to_latex(upper_eval)
-            t_sub_tex = f"\\left({_to_latex(t_eval)}\\right)" if str(t_eval).startswith("-") else _to_latex(t_eval)
-            diff_t_tex = _to_latex(diff_t)
-            if diff_t_tex != f"{upper_sub_tex} - {t_sub_tex}":
-                bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex} = {diff_t_tex}"
-            else:
-                bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex}"
+                    steps.append(
+                        f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
+                        f"\\int_{{t}}^{{{bound_latex}}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
+                        f"\\left[ {_to_latex(antideriv)} \\right]_{{t}}^{{{bound_latex}}} = {bounds_eval_str}"
+                    )
+                except Exception:
+                    diff_t = None
 
-            steps.append(
-                f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
-                f"\\int_{{t}}^{{{bound_latex}}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
-                f"\\left[ {_to_latex(antideriv)} \\right]_{{t}}^{{{bound_latex}}} = {bounds_eval_str}"
-            )
-
-            res_val = _to_real_roots(sp.integrate(expr, (var_sym, -sp.oo, upper)))
-            status = _classify_improper(res_val)
-            if status == "unsupported":
-                lim_val = _to_real_roots(sp.limit(diff_t, t_sym, -sp.oo))
-                lim_status = _classify_improper(lim_val)
-                if lim_status != "unsupported":
-                    res_val = lim_val
-                    status = lim_status
+            try:
+                res_val = _to_real_roots(sp.integrate(expr, (var_sym, -sp.oo, upper)))
+            except Exception:
+                res_val = None
+            status = _classify_improper(res_val) if res_val is not None else "unsupported"
+            if status == "unsupported" and diff_t is not None and not diff_t.has(sp.Integral):
+                try:
+                    lim_val = _to_real_roots(sp.limit(diff_t, t_sym, -sp.oo))
+                    lim_status = _classify_improper(lim_val)
+                    if lim_status != "unsupported":
+                        res_val = lim_val
+                        status = lim_status
+                except Exception:
+                    pass
             if status == "finite":
                 result = _safe_float(res_val)
                 value_latex = _to_latex(res_val)
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to -\\infty$:\n"
-                    f"\\lim_{{t \\to -\\infty}} \\left({diff_t_tex}\\right) = {value_latex}"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to -\\infty$:\n"
+                        f"\\lim_{{t \\to -\\infty}} \\left({diff_t_tex}\\right) = {value_latex}"
+                    )
                 steps.append(f"สรุปผลลัพธ์: ลิมิตมีค่าจริงจำกัด เท่ากับ ${_format_approx_eq(value_latex, result)}$ ดังนั้นอินทิกรัล **ลู่เข้า (Converges)**")
             elif status == "divergent":
                 result = None
                 value_latex = "\\text{diverges}"
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to -\\infty$:\n"
-                    f"\\lim_{{t \\to -\\infty}} \\left({diff_t_tex}\\right) = \\infty"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to -\\infty$:\n"
+                        f"\\lim_{{t \\to -\\infty}} \\left({diff_t_tex}\\right) = \\infty"
+                    )
                 steps.append(
                     r"สรุปผลลัพธ์: ลิมิตไม่มีค่าจำกัดเมื่อ $t \to -\infty$ ดังนั้นอินทิกรัล **ลู่ออก (Diverges)**"
                 )
             else:
                 result = None
                 value_latex = "\\text{unsupported}"
-                steps.append("ระบบไม่สามารถคำนวณลิมิตในรูปแบบปิดได้")
+                steps.append("ระบบยังไม่สามารถคำนวณลิมิตในรูปแบบปิดได้ (เป็นข้อจำกัดการคำนวณเชิงสัญลักษณ์ของระบบ)")
 
             latex_str = f"\\int_{{{lower_latex}}}^{{{bound_latex}}} {_to_latex(expr)} \\, d{v_lat} = {value_latex}"
             return {
@@ -520,57 +594,69 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 f"(แปลงเป็นรูปลิมิตของอินทิกรัลจำกัดเขตเมื่อตัวแปรเข้าใกล้อนันต์)"
             )
             antideriv = _get_antiderivative(expr, var_sym)
-            if antideriv is None:
-                antideriv = _abs_logs(sp.integrate(expr, var_sym))
-            lower_eval = antideriv.subs(var_sym, lower)
-            t_eval = antideriv.subs(var_sym, t_sym)
-            diff_t = sp.simplify(t_eval - lower_eval)
+            diff_t = None
+            diff_t_tex = None
+            if antideriv is not None:
+                try:
+                    lower_eval = antideriv.subs(var_sym, lower)
+                    t_eval = antideriv.subs(var_sym, t_sym)
+                    diff_t = sp.simplify(t_eval - lower_eval)
+                    lower_sub_tex = f"\\left({_to_latex(lower_eval)}\\right)" if str(lower_eval).startswith("-") else _to_latex(lower_eval)
+                    t_sub_tex = _to_latex(t_eval)
+                    diff_t_tex = _to_latex(diff_t)
+                    if diff_t_tex != f"{t_sub_tex} - {lower_sub_tex}":
+                        bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex} = {diff_t_tex}"
+                    else:
+                        bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex}"
 
-            lower_sub_tex = f"\\left({_to_latex(lower_eval)}\\right)" if str(lower_eval).startswith("-") else _to_latex(lower_eval)
-            t_sub_tex = _to_latex(t_eval)
-            diff_t_tex = _to_latex(diff_t)
-            if diff_t_tex != f"{t_sub_tex} - {lower_sub_tex}":
-                bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex} = {diff_t_tex}"
-            else:
-                bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex}"
+                    steps.append(
+                        f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
+                        f"\\int_{{{lower_latex}}}^{{t}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
+                        f"\\left[ {_to_latex(antideriv)} \\right]_{{{lower_latex}}}^{{t}} = {bounds_eval_str}"
+                    )
+                except Exception:
+                    diff_t = None
 
-            steps.append(
-                f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
-                f"\\int_{{{lower_latex}}}^{{t}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
-                f"\\left[ {_to_latex(antideriv)} \\right]_{{{lower_latex}}}^{{t}} = {bounds_eval_str}"
-            )
-
-            res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, sp.oo)))
-            status = _classify_improper(res_val)
-            if status == "unsupported":
-                lim_val = _to_real_roots(sp.limit(diff_t, t_sym, sp.oo))
-                lim_status = _classify_improper(lim_val)
-                if lim_status != "unsupported":
-                    res_val = lim_val
-                    status = lim_status
+            try:
+                res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, sp.oo)))
+            except Exception:
+                res_val = None
+            status = _classify_improper(res_val) if res_val is not None else "unsupported"
+            if status == "unsupported" and diff_t is not None and not diff_t.has(sp.Integral):
+                try:
+                    lim_val = _to_real_roots(sp.limit(diff_t, t_sym, sp.oo))
+                    lim_status = _classify_improper(lim_val)
+                    if lim_status != "unsupported":
+                        res_val = lim_val
+                        status = lim_status
+                except Exception:
+                    pass
             if status == "finite":
                 result = _safe_float(res_val)
                 value_latex = _to_latex(res_val)
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
-                    f"\\lim_{{t \\to \\infty}} \\left({diff_t_tex}\\right) = {value_latex}"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
+                        f"\\lim_{{t \\to \\infty}} \\left({diff_t_tex}\\right) = {value_latex}"
+                    )
                 steps.append(f"สรุปผลลัพธ์: ลิมิตมีค่าจริงจำกัด เท่ากับ ${_format_approx_eq(value_latex, result)}$ ดังนั้นอินทิกรัล **ลู่เข้า (Converges)**")
             elif status == "divergent":
                 result = None
                 value_latex = "\\text{diverges}"
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
+                        f"\\lim_{{t \\to \\infty}} \\left({diff_t_tex}\\right) = \\infty"
+                    )
+                reason_str = f" ({_divergence_reason(antideriv, var_sym)})" if antideriv is not None else ""
                 steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
-                    f"\\lim_{{t \\to \\infty}} \\left({diff_t_tex}\\right) = \\infty"
-                )
-                steps.append(
-                    f"สรุปผลลัพธ์: ลิมิตไม่มีค่าจำกัด ({_divergence_reason(antideriv, var_sym)}) "
+                    f"สรุปผลลัพธ์: ลิมิตไม่มีค่าจำกัด{reason_str} "
                     f"ดังนั้นอินทิกรัล **ลู่ออก (Diverges)**"
                 )
             else:
                 result = None
                 value_latex = "\\text{unsupported}"
-                steps.append("ระบบไม่สามารถคำนวณลิมิตในรูปแบบปิดได้")
+                steps.append("ระบบยังไม่สามารถคำนวณลิมิตในรูปแบบปิดได้ (เป็นข้อจำกัดการคำนวณเชิงสัญลักษณ์ของระบบ)")
 
             latex_str = f"\\int_{{{lower_latex}}}^{{{bound_latex}}} {_to_latex(expr)} \\, d{v_lat} = {value_latex}"
             return {
@@ -636,7 +722,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
             left_status = "unsupported"
             right_status = "unsupported"
 
-            if antideriv is not None and not antideriv.has(sp.Integral):
+            if antideriv is not None and not antideriv.has(sp.Integral) and not antideriv.has(sp.Piecewise, sp.meijerg):
                 t_sym = sp.Symbol("t", real=True)
                 s_sym = sp.Symbol("s", real=True)
                 f_t = antideriv.subs(var_sym, t_sym)
@@ -657,12 +743,18 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                     right_status = rs
 
             if left_status == "unsupported":
-                left_part = _to_real_roots(sp.integrate(expr, (var_sym, lower, c_sp)))
-                left_status = _classify_improper(left_part)
+                try:
+                    left_part = _to_real_roots(sp.integrate(expr, (var_sym, lower, c_sp)))
+                    left_status = _classify_improper(left_part)
+                except Exception:
+                    left_status = "unsupported"
 
             if right_status == "unsupported":
-                right_part = _to_real_roots(sp.integrate(expr, (var_sym, c_sp, upper)))
-                right_status = _classify_improper(right_part)
+                try:
+                    right_part = _to_real_roots(sp.integrate(expr, (var_sym, c_sp, upper)))
+                    right_status = _classify_improper(right_part)
+                except Exception:
+                    right_status = "unsupported"
             res_val = None
 
             if is_sinc_case and left_status == "finite" and right_status == "finite":
@@ -753,54 +845,66 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 f"(ฟังก์ชันมีลิมิตเข้าสู่อนันต์ที่ขอบล่าง ในขณะที่ฟังก์ชันต่อเนื่องที่ขอบบน จึงแปลงเป็นรูปลิมิตเข้าใกล้ทางขวา)"
             )
             antideriv = _get_antiderivative(expr, var_sym)
-            if antideriv is None:
-                antideriv = _abs_logs(sp.integrate(expr, var_sym))
-            upper_eval = antideriv.subs(var_sym, upper)
-            t_eval = antideriv.subs(var_sym, t_sym)
-            diff_t = sp.simplify(upper_eval - t_eval)
-            diff_t_tex = _to_latex(diff_t)
-            upper_sub_tex = _to_latex(upper_eval)
-            t_sub_tex = f"\\left({_to_latex(t_eval)}\\right)" if str(t_eval).startswith("-") else _to_latex(t_eval)
+            diff_t = None
+            diff_t_tex = None
+            if antideriv is not None:
+                try:
+                    upper_eval = antideriv.subs(var_sym, upper)
+                    t_eval = antideriv.subs(var_sym, t_sym)
+                    diff_t = sp.simplify(upper_eval - t_eval)
+                    diff_t_tex = _to_latex(diff_t)
+                    upper_sub_tex = _to_latex(upper_eval)
+                    t_sub_tex = f"\\left({_to_latex(t_eval)}\\right)" if str(t_eval).startswith("-") else _to_latex(t_eval)
 
-            if diff_t_tex != f"{upper_sub_tex} - {t_sub_tex}":
-                bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex} = {diff_t_tex}"
-            else:
-                bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex}"
+                    if diff_t_tex != f"{upper_sub_tex} - {t_sub_tex}":
+                        bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex} = {diff_t_tex}"
+                    else:
+                        bounds_eval_str = f"\\left({upper_sub_tex}\\right) - {t_sub_tex}"
 
-            steps.append(
-                f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
-                f"\\int_{{t}}^{{{bound_latex}}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
-                f"\\left[ {_to_latex(antideriv)} \\right]_{{t}}^{{{bound_latex}}} = {bounds_eval_str}"
-            )
+                    steps.append(
+                        f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
+                        f"\\int_{{t}}^{{{bound_latex}}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
+                        f"\\left[ {_to_latex(antideriv)} \\right]_{{t}}^{{{bound_latex}}} = {bounds_eval_str}"
+                    )
+                except Exception:
+                    diff_t = None
 
-            res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
-            status = _classify_improper(res_val)
-            if status == "unsupported":
-                lim_val = _to_real_roots(sp.limit(diff_t, t_sym, lower, "+"))
-                lim_status = _classify_improper(lim_val)
-                if lim_status != "unsupported":
-                    res_val = lim_val
-                    status = lim_status
+            try:
+                res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
+            except Exception:
+                res_val = None
+            status = _classify_improper(res_val) if res_val is not None else "unsupported"
+            if status == "unsupported" and diff_t is not None and not diff_t.has(sp.Integral):
+                try:
+                    lim_val = _to_real_roots(sp.limit(diff_t, t_sym, lower, "+"))
+                    lim_status = _classify_improper(lim_val)
+                    if lim_status != "unsupported":
+                        res_val = lim_val
+                        status = lim_status
+                except Exception:
+                    pass
             if status == "finite":
                 result = _safe_float(res_val)
                 value_latex = _to_latex(res_val)
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to {lower_latex}^+$:\n"
-                    f"\\lim_{{t \\to {lower_latex}^+}} \\left({diff_t_tex}\\right) = {value_latex}"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to {lower_latex}^+$:\n"
+                        f"\\lim_{{t \\to {lower_latex}^+}} \\left({diff_t_tex}\\right) = {value_latex}"
+                    )
                 steps.append(f"สรุปผลลัพธ์: ลิมิตมีค่าจริงจำกัด เท่ากับ ${_format_approx_eq(value_latex, result)}$ ดังนั้นอินทิกรัล **ลู่เข้า (Converges)**")
             elif status == "divergent":
                 result = None
                 value_latex = "\\text{diverges}"
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to {lower_latex}^+$:\n"
-                    f"\\lim_{{t \\to {lower_latex}^+}} \\left({diff_t_tex}\\right) = \\infty"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to {lower_latex}^+$:\n"
+                        f"\\lim_{{t \\to {lower_latex}^+}} \\left({diff_t_tex}\\right) = \\infty"
+                    )
                 steps.append("สรุปผลลัพธ์: ลิมิตลู่ออกสู่อนันต์ ดังนั้นอินทิกรัล **ลู่ออก (Diverges)**")
             else:
                 result = None
                 value_latex = "\\text{unsupported}"
-                steps.append("ระบบไม่สามารถคำนวณลิมิตในรูปแบบปิดได้")
+                steps.append("ระบบยังไม่สามารถคำนวณลิมิตในรูปแบบปิดได้ (เป็นข้อจำกัดการคำนวณเชิงสัญลักษณ์ของระบบ)")
 
             latex_str = f"\\int_{{{lower_latex}}}^{{{bound_latex}}} {_to_latex(expr)} \\, d{v_lat} = {value_latex}"
             return {
@@ -825,54 +929,66 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 f"(ฟังก์ชันมีลิมิตเข้าสู่อนันต์ที่ขอบบน ในขณะที่ฟังก์ชันต่อเนื่องที่ขอบล่าง จึงแปลงเป็นรูปลิมิตเข้าใกล้ทางซ้าย)"
             )
             antideriv = _get_antiderivative(expr, var_sym)
-            if antideriv is None:
-                antideriv = _abs_logs(sp.integrate(expr, var_sym))
-            t_eval = antideriv.subs(var_sym, t_sym)
-            lower_eval = antideriv.subs(var_sym, lower)
-            diff_t = sp.simplify(t_eval - lower_eval)
-            diff_t_tex = _to_latex(diff_t)
-            lower_sub_tex = f"\\left({_to_latex(lower_eval)}\\right)" if str(lower_eval).startswith("-") else _to_latex(lower_eval)
-            t_sub_tex = _to_latex(t_eval)
+            diff_t = None
+            diff_t_tex = None
+            if antideriv is not None:
+                try:
+                    t_eval = antideriv.subs(var_sym, t_sym)
+                    lower_eval = antideriv.subs(var_sym, lower)
+                    diff_t = sp.simplify(t_eval - lower_eval)
+                    diff_t_tex = _to_latex(diff_t)
+                    lower_sub_tex = f"\\left({_to_latex(lower_eval)}\\right)" if str(lower_eval).startswith("-") else _to_latex(lower_eval)
+                    t_sub_tex = _to_latex(t_eval)
 
-            if diff_t_tex != f"{t_sub_tex} - {lower_sub_tex}":
-                bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex} = {diff_t_tex}"
-            else:
-                bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex}"
+                    if diff_t_tex != f"{t_sub_tex} - {lower_sub_tex}":
+                        bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex} = {diff_t_tex}"
+                    else:
+                        bounds_eval_str = f"\\left({t_sub_tex}\\right) - {lower_sub_tex}"
 
-            steps.append(
-                f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
-                f"\\int_{{{lower_latex}}}^{{t}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
-                f"\\left[ {_to_latex(antideriv)} \\right]_{{{lower_latex}}}^{{t}} = {bounds_eval_str}"
-            )
+                    steps.append(
+                        f"หาปฏิยานุพันธ์และแทนค่าขอบเขต $t$:\n"
+                        f"\\int_{{{lower_latex}}}^{{t}} \\left({_to_latex(expr)}\\right) \\, d{v_lat} = "
+                        f"\\left[ {_to_latex(antideriv)} \\right]_{{{lower_latex}}}^{{t}} = {bounds_eval_str}"
+                    )
+                except Exception:
+                    diff_t = None
 
-            res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
-            status = _classify_improper(res_val)
-            if status == "unsupported":
-                lim_val = _to_real_roots(sp.limit(diff_t, t_sym, upper, "-"))
-                lim_status = _classify_improper(lim_val)
-                if lim_status != "unsupported":
-                    res_val = lim_val
-                    status = lim_status
+            try:
+                res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
+            except Exception:
+                res_val = None
+            status = _classify_improper(res_val) if res_val is not None else "unsupported"
+            if status == "unsupported" and diff_t is not None and not diff_t.has(sp.Integral):
+                try:
+                    lim_val = _to_real_roots(sp.limit(diff_t, t_sym, upper, "-"))
+                    lim_status = _classify_improper(lim_val)
+                    if lim_status != "unsupported":
+                        res_val = lim_val
+                        status = lim_status
+                except Exception:
+                    pass
             if status == "finite":
                 result = _safe_float(res_val)
                 value_latex = _to_latex(res_val)
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to {bound_latex}^-$:\n"
-                    f"\\lim_{{t \\to {bound_latex}^-}} \\left({diff_t_tex}\\right) = {value_latex}"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to {bound_latex}^-$:\n"
+                        f"\\lim_{{t \\to {bound_latex}^-}} \\left({diff_t_tex}\\right) = {value_latex}"
+                    )
                 steps.append(f"สรุปผลลัพธ์: ลิมิตมีค่าจริงจำกัด เท่ากับ ${_format_approx_eq(value_latex, result)}$ ดังนั้นอินทิกรัล **ลู่เข้า (Converges)**")
             elif status == "divergent":
                 result = None
                 value_latex = "\\text{diverges}"
-                steps.append(
-                    f"คำนวณค่าลิมิตเมื่อ $t \\to {bound_latex}^-$:\n"
-                    f"\\lim_{{t \\to {bound_latex}^-}} \\left({diff_t_tex}\\right) = \\infty"
-                )
+                if diff_t_tex:
+                    steps.append(
+                        f"คำนวณค่าลิมิตเมื่อ $t \\to {bound_latex}^-$:\n"
+                        f"\\lim_{{t \\to {bound_latex}^-}} \\left({diff_t_tex}\\right) = \\infty"
+                    )
                 steps.append("สรุปผลลัพธ์: ลิมิตลู่ออกสู่อนันต์ ดังนั้นอินทิกรัล **ลู่ออก (Diverges)**")
             else:
                 result = None
                 value_latex = "\\text{unsupported}"
-                steps.append("ระบบไม่สามารถคำนวณลิมิตในรูปแบบปิดได้")
+                steps.append("ระบบยังไม่สามารถคำนวณลิมิตในรูปแบบปิดได้ (เป็นข้อจำกัดการคำนวณเชิงสัญลักษณ์ของระบบ)")
 
             latex_str = f"\\int_{{{lower_latex}}}^{{{bound_latex}}} {_to_latex(expr)} \\, d{v_lat} = {value_latex}"
             return {
@@ -888,7 +1004,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 "variable": str(var_sym.name),
             }
 
-        # 4.2b Discontinuous at both bounds (e.g. 1/sqrt(x*(1-x)) on [0, 1])
+        # 4.2b Discontinuous at both bounds (e.g. 1/sqrt(1-x**2) on [-1, 1], 1/sqrt(x*(1-x)) on [0, 1])
         if lower_singular and upper_singular:
             mid = sp.nsimplify((lower + upper) / 2)
             mid_latex = _to_latex(mid)
@@ -896,34 +1012,62 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 f"อินทิกรัลไม่ตรงแบบชนิดที่ 2: พบจุดที่ฟังก์ชันไม่ต่อเนื่องที่ขอบทั้งสอง "
                 f"${v_lat} = {lower_latex}$ และ ${v_lat} = {bound_latex}$ "
                 f"จึงแยกช่วงที่จุดกึ่งกลาง ${v_lat} = {mid_latex}$ แล้วรวมสองลิมิต:\n"
-                f"$$\\lim_{{t \\to {mid_latex}^-}} \\int_{{{lower_latex}}}^{{t}} f({v_lat})\\,d{v_lat}"
-                f" + \\lim_{{s \\to {mid_latex}^+}} \\int_{{s}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat}$$"
+                f"$$\\lim_{{t \\to {lower_latex}^+}} \\int_{{t}}^{{{mid_latex}}} f({v_lat})\\,d{v_lat}"
+                f" + \\lim_{{s \\to {bound_latex}^-}} \\int_{{{mid_latex}}}^{{s}} f({v_lat})\\,d{v_lat}$$"
             )
-            res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
-            # A Piecewise antiderivative can leave an unevaluated Integral, a zoo or
-            # an imaginary constant; that is not evidence of divergence, so refuse
-            # to classify it instead of guessing.
-            unreliable = (
-                res_val.has(sp.Integral) or res_val.has(sp.zoo)
-                or res_val.has(sp.I) or res_val.has(sp.oo, -sp.oo)
-            )
-            if unreliable:
-                antideriv = _get_antiderivative(expr, var_sym)
-                if antideriv is not None:
+
+            antideriv = _get_antiderivative(expr, var_sym)
+            lp = rp = None
+            ls = rs = "unsupported"
+            if antideriv is not None and not antideriv.has(sp.Integral):
+                steps.append(
+                    f"หาปฏิยานุพันธ์:\n"
+                    f"$$\\int \\left({_to_latex(expr)}\\right) \\, d{v_lat} = {_to_latex(antideriv)}$$"
+                )
+                try:
                     t_sym = sp.Symbol("t", real=True)
                     s_sym = sp.Symbol("s", real=True)
                     f_mid = antideriv.subs(var_sym, mid)
-                    lp = _to_real_roots(sp.limit(f_mid - antideriv.subs(var_sym, t_sym), t_sym, lower, "+"))
-                    rp = _to_real_roots(sp.limit(antideriv.subs(var_sym, s_sym) - f_mid, s_sym, upper, "-"))
+                    left_diff = sp.simplify(f_mid - antideriv.subs(var_sym, t_sym))
+                    right_diff = sp.simplify(antideriv.subs(var_sym, s_sym) - f_mid)
+                    lp = _to_real_roots(sp.limit(left_diff, t_sym, lower, "+"))
+                    rp = _to_real_roots(sp.limit(right_diff, s_sym, upper, "-"))
                     ls = _classify_improper(lp)
                     rs = _classify_improper(rp)
-                    if ls == "finite" and rs == "finite":
-                        res_val = lp + rp
-                        status = "finite"
-                        unreliable = False
-                    elif ls == "divergent" or rs == "divergent":
-                        status = "divergent"
-                        unreliable = False
+                    left_outcome = f" = {_to_latex(lp)}$" if ls == "finite" else f"$ {_format_part_outcome(ls, lp)}"
+                    right_outcome = f" = {_to_latex(rp)}$" if rs == "finite" else f"$ {_format_part_outcome(rs, rp)}"
+                    steps.append(
+                        f"แทนค่าขอบเขตและคำนวณลิมิตที่ปลายทั้งสอง:\n"
+                        f"- ช่วงซ้าย ($t \\to {lower_latex}^+$): "
+                        f"$\\lim_{{t \\to {lower_latex}^+}} \\left[ {_to_latex(antideriv)} \\right]_{{t}}^{{{mid_latex}}} = "
+                        f"\\lim_{{t \\to {lower_latex}^+}} \\left({_to_latex(left_diff)}\\right){left_outcome}\n"
+                        f"- ช่วงขวา ($s \\to {bound_latex}^-$): "
+                        f"$\\lim_{{s \\to {bound_latex}^-}} \\left[ {_to_latex(antideriv)} \\right]_{{{mid_latex}}}^{{s}} = "
+                        f"\\lim_{{s \\to {bound_latex}^-}} \\left({_to_latex(right_diff)}\\right){right_outcome}"
+                    )
+                except Exception:
+                    ls = rs = "unsupported"
+
+            res_val = None
+            unreliable = True
+            if ls == "finite" and rs == "finite":
+                res_val = sp.simplify(lp + rp)
+                status = "finite"
+                unreliable = False
+            elif ls == "divergent" or rs == "divergent":
+                res_val = sp.oo
+                status = "divergent"
+                unreliable = False
+            else:
+                res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
+                # A Piecewise antiderivative can leave an unevaluated Integral, a zoo or
+                # an imaginary constant; that is not evidence of divergence, so refuse
+                # to classify it instead of guessing.
+                unreliable = (
+                    res_val.has(sp.Integral) or res_val.has(sp.zoo)
+                    or res_val.has(sp.I) or res_val.has(sp.oo, -sp.oo)
+                )
+
             if unreliable:
                 status = "unsupported"
                 result = None
@@ -1020,13 +1164,21 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
     except Exception as exc:
         # Keep SymPy internals in the server log; students get a plain Thai message.
         print(f"[improper_solver] {type(exc).__name__}: {exc}", file=sys.stderr)
+        v_name = str(var_sym.name) if "var_sym" in locals() and var_sym is not None else "x"
+        expr_tex = _to_latex(expr) if "expr" in locals() and expr is not None else str(expr_str)
+        low_tex = lower_latex if "lower_latex" in locals() else _format_bound_latex(a)
+        up_tex = bound_latex if "bound_latex" in locals() else _format_bound_latex(b)
         return {
-            "ok": False,
+            "ok": True,
             "result": None,
-            "latex": "",
-            "steps": [],
-            "expr": None,
-            "error": "ไม่สามารถคำนวณปริพันธ์นี้ได้ในรูปแบบปิด",
-            "status": "error",
+            "latex": f"\\int_{{{low_tex}}}^{{{up_tex}}} {expr_tex} \\, d{v_name} = \\text{{unsupported}}",
+            "steps": (steps if "steps" in locals() else []) + [
+                "ข้อจำกัดของระบบ: ระบบยังไม่สามารถคำนวณปริพันธ์นี้ในรูปแบบปิดได้ (เกินขอบเขตการคำนวณเชิงสัญลักษณ์ของระบบ)"
+            ],
+            "expr": expr if "expr" in locals() else None,
+            "value_expr": None,
+            "error": None,
+            "status": "unsupported",
             "interior_singularities": [],
+            "variable": v_name,
         }

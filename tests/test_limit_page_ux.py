@@ -39,12 +39,9 @@ INLINE_OR_DISPLAY_MATH = re.compile(r"\$[^$]*\$")
 # Emoji / pictograph blocks only (arrows such as U+2192 are covered elsewhere).
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u26FF\u2700-\u27BF\u2B00-\u2BFF\uFE0F]")
 
-# Expander names the refactor must expose (instructional content preserved, not deleted)
+# Expander names the page must expose (instructional content preserved, not deleted)
 NAMED_EXPANDERS = {
-    "ควรเลือกวิธีหาลิมิตอย่างไร?",
-    "รายละเอียดทฤษฎี ข้อควรระวัง และการประยุกต์ใช้เพิ่มเติม",
-    "แนวคิดลิมิตซ้าย-ขวา และเหตุใดบางโจทย์จึงต้องแยกพิจารณา",
-    "แนวคิด: ลิมิตที่อนันต์และเส้นกำกับแนวนอน",
+    "อ่านรายละเอียดทฤษฎี ข้อสังเกต และหัวใจสำคัญของการมีลิมิตสองด้าน",
 }
 
 
@@ -170,14 +167,20 @@ class TestPageLayout:
     def test_graph_is_rendered(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
         assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "graph was not rendered"
-        i_plot = PAGE_SRC.index("st.plotly_chart(fig_plotly")
+        i_plot = PAGE_SRC.index("render_plotly_or_static(")
         i_theory = PAGE_SRC.index("### ทฤษฎีบทและหลักการสำคัญ")
         assert i_theory < i_plot
 
     def test_named_expanders_present(self):
+        from utils.theory import HIDDEN_LESSON_KEYS, THEORY_CONTENT
+
         at = _render("(x**2 - 4)/(x - 2)", "2")
+        labels = {e.label for e in at.expander}
+        assert NAMED_EXPANDERS.issubset(labels), f"Missing expanders: {NAMED_EXPANDERS - labels}"
         texts = " ".join(_visible_texts(at))
         assert "วิธีทำทีละขั้นตอน" in texts
+        visible_topics = set(THEORY_CONTENT.keys()) - HIDDEN_LESSON_KEYS
+        assert {"limit", "tangent", "substitution", "by_parts", "area_between", "improper"}.issubset(visible_topics)
 
     def test_main_hierarchy_is_an_open_container(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
@@ -302,3 +305,42 @@ class TestGuidanceWording:
         at = _render("(x**2 - 4)/(x - 2)", "2")
         texts = " ".join(_visible_texts(at))
         assert "ไม่ได้หมายความว่าค่าฟังก์ชัน" in texts
+
+
+class TestDomainAwareCases:
+    def test_exponential_pole_is_not_shown_as_two_sided_infinity(self):
+        at = _render("2**(1/x)", "0")
+        fb = _feedback(at)
+        assert "ลิมิตหาค่าไม่ได้" in " ".join(
+            m.value for m in at.metric
+        ) or "ลิมิตหาค่าไม่ได้" in fb
+
+    def test_single_point_domain_explains_no_approach(self):
+        at = _render("sqrt(-x**2)", "0")
+        texts = " ".join(_visible_texts(at))
+        assert "ไม่มีจุดอื่นในโดเมนจริง" in texts
+        assert "แทนค่าโดยตรง" not in texts
+
+
+class TestPinnedRealDomainCases:
+    """Pinned corpus through the page: real side domain, not the complex limit."""
+
+    def test_sin_over_sqrt_keeps_only_the_right_side(self):
+        at = _render("sin(x)/sqrt(x)", "0")
+        assert [m.value for m in at.metric] == ["0.0000"]
+        fb = _feedback(at)
+        assert "ทางขวา" in fb
+        texts = " ".join(_visible_texts(at))
+        assert "พิจารณาลิมิตทางขวา" in texts
+        assert "พิจารณาลิมิตทางซ้าย" not in texts
+
+    def test_tan_at_pi_over_two_reports_both_infinite_sides(self):
+        at = _render("tan(x)", "pi/2")
+        assert [m.value for m in at.metric] == ["ลิมิตหาค่าไม่ได้"]
+        fb = _feedback(at)
+        assert "+∞" in fb and "-∞" in fb
+
+    def test_trig_ratio_is_finite_on_the_page(self):
+        at = _render("tan(3*x)/(2*x)", "0")
+        assert [m.value for m in at.metric] == ["1.5000"]
+        assert "ตรีโกณมิติ" in " ".join(_visible_texts(at)) or "จัดรูป" in " ".join(_visible_texts(at))

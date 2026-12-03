@@ -13,8 +13,8 @@ import sympy as sp
 import streamlit as st
 
 from utils.math_render import preview_math_expr, render_latex, render_steps, render_syntax_guide
-from utils.plotter import plot_riemann, plot_riemann_plotly
-from utils.riemann_solver import METHODS, X, compute_riemann
+from utils.plotter import plot_riemann, plot_riemann_plotly, render_plotly_or_static
+from utils.riemann_solver import METHODS, compute_riemann
 from utils.theme import render_hero
 from utils.theory import THEORY_CONTENT
 
@@ -81,6 +81,10 @@ st.divider()
 # ---------------------------------------------------------------------------
 st.markdown("### ลองเล่นกับผลรวมรีมันน์")
 
+if "riemann_expr" not in st.session_state:
+    st.session_state["riemann_expr"] = "x^2"
+
+
 def _set_riemann_preset(expr_val: str) -> None:
     st.session_state["riemann_expr"] = expr_val
 
@@ -99,7 +103,6 @@ col_f, col_m = st.columns([2, 1])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("riemann_expr", "x^2"),
         placeholder="เช่น x^2, sin(x), x^3 - 2x",
         key="riemann_expr",
     )
@@ -146,13 +149,19 @@ else:
             c1, c2, c3 = st.columns(3)
             with c1:
                 left_d = comp.get("left", {})
-                st.metric("จุดปลายขอบซ้าย", f"{left_d.get('val', 0):.4f}", f"{left_d.get('error_pct', 0):+.2f}%")
+                err_pct = left_d.get("error_pct")
+                delta_str = f"{err_pct:+.2f}%" if err_pct is not None else None
+                st.metric("จุดปลายขอบซ้าย", f"{left_d.get('val', 0):.4f}", delta_str)
             with c2:
                 mid_d = comp.get("midpoint", {})
-                st.metric("จุดกึ่งกลาง", f"{mid_d.get('val', 0):.4f}", f"{mid_d.get('error_pct', 0):+.2f}%")
+                err_pct = mid_d.get("error_pct")
+                delta_str = f"{err_pct:+.2f}%" if err_pct is not None else None
+                st.metric("จุดกึ่งกลาง", f"{mid_d.get('val', 0):.4f}", delta_str)
             with c3:
                 right_d = comp.get("right", {})
-                st.metric("จุดปลายขอบขวา", f"{right_d.get('val', 0):.4f}", f"{right_d.get('error_pct', 0):+.2f}%")
+                err_pct = right_d.get("error_pct")
+                delta_str = f"{err_pct:+.2f}%" if err_pct is not None else None
+                st.metric("จุดปลายขอบขวา", f"{right_d.get('val', 0):.4f}", delta_str)
 
         st.markdown("### ผลลัพธ์การประมาณค่า")
         render_latex(res["latex"])
@@ -160,20 +169,19 @@ else:
 
         # Plot (use parsed expr from solver to prevent undefined symbols)
         st.markdown("### กราฟผลบวกรีมันน์")
+        expr = res["expr"]
+        exact_val = None
         try:
-            expr = res["expr"]
             var_sym = sp.Symbol(v_name)
             exact = sp.integrate(expr, (var_sym, a_val, b_val))
-            exact_val = float(exact) if getattr(exact, "is_number", False) and getattr(exact, "is_real", False) else None
-            fig_plotly = plot_riemann_plotly(expr, a_val, b_val, n_val, method_label, exact_val)
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, _ = plot_riemann(expr, a_val, b_val, n_val, method_label, exact_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+            if getattr(exact, "is_number", False) and getattr(exact, "is_real", False):
+                exact_val = float(exact)
+        except Exception:
+            exact_val = None
+        render_plotly_or_static(
+            lambda: plot_riemann_plotly(expr, a_val, b_val, n_val, method_label, exact_val),
+            lambda: plot_riemann(expr, a_val, b_val, n_val, method_label, exact_val),
+        )
 
         st.divider()
         render_steps(res["steps"])

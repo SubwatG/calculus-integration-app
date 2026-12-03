@@ -274,5 +274,62 @@ class TestComputeAreaBetween:
         assert res["ok"] is False
         assert "ความถี่" in res["error"] or "ขีดจำกัด" in res["error"]
 
+    def test_close_roots_detection_and_accuracy(self):
+        # Close roots at 0.49995 and 0.50005 (distance 0.00010)
+        from utils.area_solver import find_curve_intersections, compute_area_between
+        inter = find_curve_intersections("1e8*(x-0.5)**2", "0.25")
+        assert inter["ok"] is True
+        assert inter["count"] == 2
+        assert inter["roots"] == pytest.approx([0.49995, 0.50005], abs=1e-6)
+
+        res = compute_area_between("1e8*(x-0.5)**2", "0.25", 0, 1)
+        assert res["ok"] is True
+        assert len(res["crossings"]) == 2
+        assert res["crossings"] == pytest.approx([0.49995, 0.50005], abs=1e-6)
+        assert len(res.get("touch_points", [])) == 0
+        assert res["result"] == pytest.approx(8333333.0833666667, rel=1e-7)
+
+    def test_extremely_small_amplitude_sine_area(self):
+        # Extremely small amplitude 1e-13*sin(x) vs 0 on [0, 2*pi]
+        from utils.area_solver import find_curve_intersections, compute_area_between
+        import math
+        b_val = 2.0 * math.pi
+        inter = find_curve_intersections("1e-13*sin(x)", "0", (0.0, b_val))
+        assert inter["ok"] is True
+        assert inter["count"] == 1
+        assert inter["roots"][0] == pytest.approx(math.pi, abs=1e-4)
+
+        res = compute_area_between("1e-13*sin(x)", "0", 0, b_val)
+        assert res["ok"] is True
+        assert len(res["crossings"]) == 1
+        assert res["crossings"][0] == pytest.approx(math.pi, abs=1e-4)
+        assert len(res.get("touch_points", [])) == 0
+        assert res["result"] == pytest.approx(4e-13, rel=1e-5)
+        assert "10^{-13}" in res["latex"]
+
+    def test_identical_trig_identity_overlapping_curves(self):
+        # sin(x)^2 and 1-cos(x)^2 are mathematically identical
+        from utils.area_solver import find_curve_intersections, compute_area_between
+        inter = find_curve_intersections("sin(x)**2", "1-cos(x)**2")
+        assert inter["ok"] is True
+        assert inter["count"] == -1
+        assert len(inter["roots"]) == 0
+
+        res = compute_area_between("sin(x)**2", "1-cos(x)**2", 0, 1)
+        assert res["ok"] is True
+        assert res["result"] == 0.0
+        assert len(res["crossings"]) == 0
+        assert len(res.get("touch_points", [])) == 0
+        steps_text = " ".join(res["steps"])
+        assert "ทับกัน" in steps_text
+
+    def test_sub_precision_machine_noise_rejected_as_limitation(self):
+        # 1e-16 is below floating-point machine precision (noise)
+        from utils.area_solver import compute_area_between
+        res = compute_area_between("1e-16*sin(x)", "0", 0, 1)
+        assert res["ok"] is False
+        assert "ข้อจำกัด" in res["error"] or "ขีดจำกัด" in res["error"]
+
+
 
 

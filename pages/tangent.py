@@ -15,22 +15,31 @@ import streamlit as st
 
 from utils.keypad import render_math_keypad
 from utils.math_render import (
-    format_math_spacing,
     preview_math_expr,
     render_latex,
     render_steps,
     render_syntax_guide,
 )
-from utils.plotter import plot_tangent, plot_tangent_plotly
+from utils.plotter import plot_tangent, plot_tangent_plotly, render_plotly_or_static
 from utils.tangent_solver import compute_tangent
 from utils.theme import render_hero
 
 render_hero("เส้นสัมผัสและอนุพันธ์", "สำรวจความชันเส้นสัมผัสและอนุพันธ์แบบโต้ตอบ")
 
+if "tangent_expr" not in st.session_state:
+    st.session_state["tangent_expr"] = "x^2"
+if "tangent_a" not in st.session_state:
+    st.session_state["tangent_a"] = 1.0
+
 
 def _set_tangent_preset(expr_val: str, a_val: float) -> None:
     st.session_state["tangent_expr"] = expr_val
     st.session_state["tangent_a"] = a_val
+
+
+def _format_slope(value: float) -> str:
+    rounded = f"{value:.4f}"
+    return f"{value:.6g}" if value != 0 and float(rounded) == 0 else rounded
 
 
 def _short_case_feedback(res: dict) -> tuple[str, str]:
@@ -55,11 +64,11 @@ def _short_case_feedback(res: dict) -> tuple[str, str]:
             )
         if value > 0:
             return "success", (
-                f"**สรุป:** ความชันที่จุด a เท่ากับ {value:.4f} เป็นค่าบวก "
+                f"**สรุป:** ความชันที่จุด a แสดงเป็น {_format_slope(value)} เป็นค่าบวก "
                 "กราฟกำลังเพิ่มขึ้นที่จุดนี้ เส้นสัมผัสจึงชันขึ้นจากซ้ายไปขวา"
             )
         return "success", (
-            f"**สรุป:** ความชันที่จุด a เท่ากับ {value:.4f} เป็นค่าลบ "
+            f"**สรุป:** ความชันที่จุด a แสดงเป็น {_format_slope(value)} เป็นค่าลบ "
             "กราฟกำลังลดลงที่จุดนี้ เส้นสัมผัสจึงลาดลงจากซ้ายไปขวา"
         )
 
@@ -129,7 +138,8 @@ with st.expander("อ่านรายละเอียดทฤษฎี จ�
 - **ความชันเส้นสัมผัส:** ณ จุด $x = a$ คือลิมิตของความชันเส้นตัด เมื่อจุดทั้งสองเคลื่อนเข้าหากันโดยที่ $h \\neq 0$ และให้ $h \\to 0$ (ไม่ใช่การแทนค่า $h = 0$ ซึ่งจะทำให้ตัวส่วนเป็นศูนย์และนิพจน์ไม่นิยาม)
 - **จุดนิ่ง:** $f'(a) = 0$ เส้นสัมผัสเป็นแนวนอน โดยจุดนิ่งไม่จำเป็นต้องเป็นจุดวกกลับหรือจุดสูงสุด/ต่ำสุดเสมอไป เช่น $f(x) = x^3$ ที่ $x = 0$
 - **การประมาณค่าเชิงเส้นเฉพาะที่:** ใกล้จุดสัมผัส เส้นตรงจะแนบสนิทไปกับเส้นโค้ง
-- **กรณีหาอนุพันธ์ไม่ได้:** เช่น จุดหักมุม $|x|$ ที่ $x = 0$ (ความชันสองฝั่งไม่เท่ากัน) หรือเส้นสัมผัสแนวดิ่ง ($m = \\infty$) จะไม่มีเส้นสัมผัส
+- **จุดหักมุม:** กราฟ $f(x) = |x|$ ที่ $x = 0$ ไม่มีเส้นสัมผัสร่วม เพราะเส้นตัดจากสองด้านเข้าใกล้เส้นตรงคนละเส้น
+- **เส้นสัมผัสแนวดิ่ง:** หากเส้นตัดเข้าใกล้เส้นตรงแนวดิ่ง จะได้เส้นสัมผัส $x = a$ แต่ความชันไม่มีค่าจำกัดและไม่อาจเขียนเส้นนี้ในรูป $y = mx + b$ เช่น กราฟ $f(x) = \\sqrt{x}$ ที่ $x = 0$ เมื่อพิจารณาจากด้านขวา
         """
     )
 
@@ -152,7 +162,6 @@ col_f, col_a = st.columns([2, 1])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("tangent_expr", "x^2"),
         placeholder="เช่น x^2, sin(x), x^3 - 3*x",
         key="tangent_expr",
     )
@@ -165,7 +174,6 @@ with col_a:
         "จุดสัมผัส a",
         min_value=-5.0,
         max_value=5.0,
-        value=float(st.session_state.get("tangent_a", 1.0)),
         step=0.1,
         key="tangent_a",
     )
@@ -189,16 +197,18 @@ else:
         col_m1, col_m2 = st.columns([1, 2])
         with col_m1:
             status = res.get("status")
+            metric_label = "ความชันเส้นสัมผัส m = f'(a)"
             if status == "finite" and res["result"] is not None:
-                m_str = f"{res['result']:.4f}"
+                m_str = _format_slope(res["result"])
             elif status == "vertical" or res.get("is_vertical"):
+                metric_label = "เส้นสัมผัส"
                 m_str = "∞ (แนวดิ่ง)"
             elif status == "non_differentiable":
                 m_str = "ไม่มีค่า (หาอนุพันธ์ไม่ได้)"
             else:
                 m_val = res["result"]
-                m_str = f"{m_val:.4f}" if m_val is not None else "-"
-            st.metric(label="ความชันเส้นสัมผัส m = f'(a)", value=m_str)
+                m_str = _format_slope(m_val) if m_val is not None else "-"
+            st.metric(label=metric_label, value=m_str)
         with col_m2:
             render_latex(res["latex"])
 
@@ -214,26 +224,20 @@ else:
         # Plot placed next to controls for immediate feedback
         st.markdown("### กราฟเส้นโค้งและเส้นสัมผัส")
         plot_status = "vertical" if res.get("is_vertical") else res.get("status", "finite")
-        try:
-            fig_plotly = plot_tangent_plotly(
+        render_plotly_or_static(
+            lambda: plot_tangent_plotly(
                 res["expr"],
                 a_val,
                 slope=res.get("result"),
                 status=plot_status,
-            )
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, _ = plot_tangent(
-                    res["expr"],
-                    a_val,
-                    slope=res.get("result"),
-                    status=plot_status,
-                )
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+            ),
+            lambda: plot_tangent(
+                res["expr"],
+                a_val,
+                slope=res.get("result"),
+                status=plot_status,
+            ),
+        )
 
         # Full worked solution displayed without collapsing
         st.markdown("### วิธีทำทีละขั้นตอน")

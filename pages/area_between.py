@@ -7,7 +7,7 @@ import streamlit as st
 
 from utils.area_solver import compute_area_between, find_curve_intersections
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
-from utils.plotter import plot_area_between, plot_area_between_plotly
+from utils.plotter import plot_area_between, plot_area_between_plotly, render_plotly_or_static
 from utils.theme import inject_css, render_hero
 from utils.theory import THEORY_CONTENT
 
@@ -123,9 +123,10 @@ if f_input.strip() and g_input.strip():
             roots = inter_res.get("roots", [])
             roots_latex = inter_res.get("roots_latex", [])
 
-            if count >= 2:
-                roots_disp = ", ".join(f"${v} = {rl}$" for rl in roots_latex)
-                st.success(f"พบจุดตัด {count} จุดที่ {roots_disp}: เส้นโค้งตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ")
+            if count == -1:
+                st.info(inter_res.get("message", "เส้นโค้งทั้งสองทับกันพอดีทุกจุด (ไม่มีพื้นที่ปิดล้อมระหว่างเส้นโค้ง)"))
+            elif count >= 2:
+                st.success(inter_res.get("message", f"พบจุดตัด {count} จุด: เส้นโค้งตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ"))
 
                 # Shortcut buttons to select integration interval based on detected intersections
                 nat_a, nat_b = inter_res["natural_bounds"]
@@ -152,13 +153,19 @@ if f_input.strip() and g_input.strip():
                             )
             elif count == 1:
                 st.warning(
-                    f"พบจุดตัดเพียง 1 จุดที่ ${v} = {roots_latex[0]}$: เส้นโค้งไม่สามารถปิดล้อมพื้นที่จำกัดได้ด้วยตัวเอง "
-                    "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง (เช่น เส้นขอบเขตที่โจทย์กำหนด) เพื่อคำนวณพื้นที่ในช่วงที่ต้องการ"
+                    inter_res.get(
+                        "message",
+                        f"พบจุดตัดเพียง 1 จุดที่ ${v} = {roots_latex[0]}$: เส้นโค้งไม่สามารถปิดล้อมพื้นที่จำกัดได้ด้วยตัวเอง "
+                        "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อคำนวณพื้นที่ในช่วงที่ต้องการ",
+                    )
                 )
             else:
                 st.info(
-                    "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน): เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดโดยธรรมชาติ "
-                    "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อหาพื้นที่ในช่วงที่สนใจ"
+                    inter_res.get(
+                        "message",
+                        "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน): เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดโดยธรรมชาติ "
+                        "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อหาพื้นที่ในช่วงที่สนใจ",
+                    )
                 )
         else:
             st.warning(f"ไม่สามารถหาจุดตัดได้อัตโนมัติ: {inter_res.get('error')}")
@@ -190,22 +197,16 @@ else:
 
         st.markdown("### กราฟพื้นที่ระหว่างเส้นโค้ง")
 
-        try:
-            fig_plotly = plot_area_between_plotly(
+        render_plotly_or_static(
+            lambda: plot_area_between_plotly(
                 res["f_expr"],
                 res["g_expr"],
                 a_val,
                 b_val,
                 crossings=res.get("crossings"),
-            )
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, ax = plot_area_between(res["f_expr"], res["g_expr"], a_val, b_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+            ),
+            lambda: plot_area_between(res["f_expr"], res["g_expr"], a_val, b_val),
+        )
 
         st.markdown("### ขั้นตอนการคำนวณอย่างละเอียด")
         render_steps(res["steps"])

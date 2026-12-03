@@ -1,4 +1,9 @@
 import streamlit as st
+from utils.quiz_engine import (
+    ACTIVE_QUIZ_QUESTION_COUNT,
+    ACTIVE_QUIZ_TOPIC_COUNT,
+    summarize_quiz_scores,
+)
 from utils.theme import render_hero
 
 render_hero(
@@ -79,7 +84,7 @@ st.markdown(
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <span class="home-stat-pill">6 หัวข้อจำลอง</span>
             <span class="home-stat-pill">SymPy CAS</span>
-            <span class="home-stat-pill">80 ข้อสอบ</span>
+            <span class="home-stat-pill">60 ข้อสอบ</span>
             <span class="home-stat-pill">KU KPS</span>
         </div>
     </div>
@@ -158,8 +163,8 @@ cards_data = [
         "key": "btn_card_solver",
     },
     {
-        "title": "แบบทดสอบความเข้าใจ (80 ข้อ)",
-        "subtitle": "ฝึกคิด 80 ข้อ ครอบคลุม 8 บทเรียน พร้อมระบบคำใบ้และสุ่มตัวเลือก",
+        "title": f"แบบทดสอบความเข้าใจ ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)",
+        "subtitle": f"ฝึกคิด {ACTIVE_QUIZ_QUESTION_COUNT} ข้อ ครอบคลุม {ACTIVE_QUIZ_TOPIC_COUNT} บทเรียน พร้อมระบบคำใบ้และสุ่มตัวเลือก",
         "badge": "วัดระดับทักษะ • มีคำใบ้",
         "badge_color": "#BAE6FD",
         "btn_label": "เริ่มทำแบบทดสอบ",
@@ -202,16 +207,29 @@ st.divider()
 
 st.markdown("### ผลการทดสอบล่าสุด (Your Recent Progress)")
 scores = st.session_state.get("quiz_scores", {})
-basic_score = scores.get("basic_rules")
+score_summary = summarize_quiz_scores(scores)
+latest_score = score_summary["latest"]
 
-if basic_score and isinstance(basic_score, dict):
-    s = basic_score.get("score", 0)
-    t = basic_score.get("total", 5)
-    st.metric("คะแนนเกมทบทวน (Basic Rules)", f"{s}/{t}")
-    st.progress(s / t if t > 0 else 0)
-    if s == t:
+if latest_score is not None:
+    s = latest_score["score"]
+    t = latest_score["total"]
+    mcol1, mcol2, mcol3 = st.columns([2, 1.2, 1])
+    with mcol1:
+        st.metric(f"คะแนนล่าสุด ({latest_score['label']})", f"{s}/{t}")
+    with mcol2:
+        st.metric(
+            "คะแนนสะสมรวม",
+            f"{score_summary['total_correct']}/{score_summary['total_questions']}",
+            help=f"ทำไปแล้ว {score_summary['topics_completed']} หมวด",
+        )
+    with mcol3:
+        st.write("")
+        if st.button("ดูประวัติคะแนน", icon=":material/history:", key="btn_home_to_history", use_container_width=True):
+            st.switch_page("pages/history.py")
+    st.progress(min(1.0, max(0.0, s / t)) if t > 0 else 0.0)
+    if s == t and t > 0:
         st.balloons()
-        st.success("ทำคะแนนเต็มในหมวดนี้", icon=":material/check_circle:")
+        st.success("ทำคะแนนเต็มในหมวดล่าสุด", icon=":material/check_circle:")
 else:
     col_sc1, col_sc2 = st.columns([3, 1])
     with col_sc1:

@@ -38,8 +38,21 @@ class TestIntegrate:
     def test_reciprocal_is_log(self):
         res = integrate("1/x")
         assert res["ok"] is True
-        # SymPy gives log(x) (positive real domain)
-        assert "log" in sp.sstr(res["result"])
+        x = sp.Symbol("x", real=True)
+        primitive = res["result"].subs(next(iter(res["result"].free_symbols)), x)
+        for a in (-2, 2):
+            assert primitive.subs(x, a).is_real is True
+            assert sp.diff(primitive, x).subs(x, a) == sp.Rational(1, a)
+
+    @pytest.mark.parametrize("name, sign, denominator", [
+        ("arcsin", 1, "sqrt(1-x**2)"),
+        ("arccos", -1, "sqrt(1-x**2)"),
+        ("arctan", 1, "1+x**2"),
+    ])
+    def test_inverse_trig_derivative_alias(self, name, sign, denominator):
+        res = differentiate(f"{name}(x)")
+        assert res["ok"] is True
+        assert expr_eq(res["result"], f"{sign}/({denominator})")
 
     def test_trig_simplification_before_integration(self):
         # tan(x+1)*cos(x+1) = sin(x+1) -> -cos(x+1)
@@ -81,6 +94,39 @@ class TestDifferentiate:
 
 
 class TestComputeLimit:
+    @pytest.mark.parametrize("expr, expected", [
+        ("tan(x)/x", sp.S.One),
+        ("tan(3*x)/(2*x)", sp.Rational(3, 2)),
+        ("sin(5*x)/sin(2*x)", sp.Rational(5, 2)),
+    ])
+    def test_two_sided_trigonometric_ratios(self, expr, expected):
+        res = compute_limit(expr, 0)
+        assert res["ok"] and res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == res["result"] == expected
+
+    def test_nonreal_side_with_real_complex_extension_limit(self):
+        res = compute_limit("sin(x)/sqrt(x)", 0)
+        assert res["ok"] and res["status"] == "right_only"
+        assert res["left_limit"] is None
+        assert res["right_limit"] == 0
+
+    def test_trigonometric_pole_has_opposite_limits(self):
+        res = compute_limit("tan(x)", sp.pi / 2)
+        assert res["ok"] and res["status"] == "dne"
+        assert res["left_limit"] == sp.oo
+        assert res["right_limit"] == -sp.oo
+        assert r"\frac{\pi}{2}" in res["latex"]
+
+    def test_inactive_piecewise_branch_does_not_restrict_real_domain(self):
+        res = compute_limit("Piecewise((sqrt(x-10), x>10), (x, True))", 0)
+        assert res["ok"] and res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == 0
+
+    def test_log_of_locally_positive_argument(self):
+        res = compute_limit("log(1+x)/x", 0)
+        assert res["ok"] and res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == 1
+
     def test_basic_limit(self):
         res = compute_limit("x**2", 3)
         assert res["ok"] is True
@@ -175,3 +221,30 @@ class TestAutoDetectVariable:
         assert expr_eq(res2["result"], "c*t**2 / 2")
 
 
+
+
+class TestDomainAwareLimits:
+    def test_exponential_pole_left_is_zero_not_infinity(self):
+        res = compute_limit("2**(1/x)", 0)
+        assert res["status"] == "dne"
+        assert res["left_limit"] == 0
+        assert res["right_limit"] == sp.oo
+
+    def test_domain_gap_near_point_reports_left_only(self):
+        res = compute_limit("sqrt(x**2-x/1000)", 0)
+        assert res["status"] == "left_only"
+        assert res["result"] == 0.0
+        assert res["right_limit"] is None
+
+    def test_single_point_domain_is_not_a_two_sided_limit(self):
+        res = compute_limit("sqrt(-x**2)", 0)
+        assert res["status"] == "dne"
+        assert res["result"] is None
+        assert res["left_limit"] is None and res["right_limit"] is None
+        assert "ไม่มีจุดในโดเมนจริง" in res["latex"]
+
+    def test_reciprocal_exponential_uses_each_side_value(self):
+        res = compute_limit("1/(1+2**(1/x))", 0)
+        assert res["status"] == "dne"
+        assert res["left_limit"] == 1
+        assert res["right_limit"] == 0

@@ -175,6 +175,10 @@ st.divider()
 # =============================================================================
 st.markdown("### คำนวณโจทย์การอินทิเกรตทีละส่วนด้วย SymPy")
 
+if "byparts_expr" not in st.session_state:
+    st.session_state["byparts_expr"] = "x*exp(x)"
+
+
 def _set_byparts_preset(val: str) -> None:
     st.session_state["byparts_expr"] = val
 
@@ -201,7 +205,6 @@ with bp_cols2[3]:
 
 expr_input = st.text_input(
     "ใส่นิพจน์อินทิกรัลที่ต้องการคำนวณ",
-    value=st.session_state.get("byparts_expr", "x*exp(x)"),
     placeholder="เช่น x*exp(x), x*ln(x), exp(x)*cos(x)",
     key="byparts_expr",
 )

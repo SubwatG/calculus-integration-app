@@ -7,7 +7,6 @@
   2) จึงตามด้วยทฤษฎีและแนวคิดแบบย่อ (รายละเอียดทั้งหมดอยู่ใน expander ที่ตั้งชื่อชัดเจน)
 """
 
-import numpy as np
 import streamlit as st
 import sympy as sp
 
@@ -19,14 +18,18 @@ from utils.math_render import (
     render_steps,
     render_syntax_guide,
 )
-from utils.plotter import plot_limit_near, plot_limit_plotly
-from utils.riemann_solver import X
+from utils.plotter import plot_limit_near, plot_limit_plotly, render_plotly_or_static
 from utils.theme import render_hero
 from utils.theory import THEORY_CONTENT
 
 render_hero("ลิมิตเข้าใกล้จุด", "สำรวจค่าลิมิตสองด้านและการลู่เข้าเมื่อ x เข้าใกล้จุด a")
 
 theory = THEORY_CONTENT["limit"]
+
+if "limit_expr" not in st.session_state:
+    st.session_state["limit_expr"] = "(x**2 - 4)/(x - 2)"
+if "limit_a_str" not in st.session_state:
+    st.session_state["limit_a_str"] = "2"
 
 
 def _set_target_point(val: str) -> None:
@@ -115,6 +118,12 @@ def _short_case_feedback(res: dict) -> tuple[str, str]:
         )
 
     if status == "dne":
+        if res.get("has_real_approach") is False:
+            return "info", (
+                "**สรุป:** ฟังก์ชันไม่นิยามบนจำนวนจริงในย่านใกล้จุดนี้ "
+                "ยกเว้นที่จุดนั้นเอง จึงไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้ "
+                "ลิมิต ณ จุดนี้จึงไม่นิยาม"
+            )
         if res.get("is_oscillating"):
             return "warning", (
                 "**สรุป:** ค่าฟังก์ชันแกว่งกวัดไม่หยุดนิ่งเมื่อเข้าใกล้จุดนี้ "
@@ -299,7 +308,6 @@ col_f, col_a = st.columns([2.4, 1.6])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("limit_expr", "(x**2 - 4)/(x - 2)"),
         placeholder="เช่น 3*x+1, (x**2-4)/(x-2), sin(x)/x, 1/x, abs(x)/x",
         key="limit_expr",
     )
@@ -309,7 +317,6 @@ with col_f:
 with col_a:
     a_input = st.text_input(
         "จุดที่ x เข้าใกล้ a",
-        value=st.session_state.get("limit_a_str", "2"),
         placeholder="เช่น 2, 0, pi/2, e, inf, -inf",
         key="limit_a_str",
     )
@@ -384,16 +391,10 @@ else:
 
         # Plot placed next to delta control for immediate feedback
         st.markdown("### กราฟการเข้าใกล้ลิมิต")
-        try:
-            fig_plotly = plot_limit_plotly(res["expr"], a_input, delta=delta_val)
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, _ = plot_limit_near(res["expr"], a_input, delta=delta_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+        render_plotly_or_static(
+            lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),
+            lambda: plot_limit_near(res["expr"], a_input, delta=delta_val),
+        )
 
         # -------------------------------------------------------------
         # Worked solution: display steps immediately without collapsing

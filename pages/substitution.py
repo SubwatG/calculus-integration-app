@@ -149,7 +149,7 @@ with st.expander("อ่านเป้าหมายและหลักก�
         r"""
 - **เป้าหมายหลัก:** แปลงอินทิกรัลให้อยู่ในรูปพื้นฐาน $\int f(u)\,du$ โดยมีหลักสำคัญคือ **ตัวแปร $x$ จะต้องถูกตัดทอนได้หมด**
 - **วิธีตรวจสอบ:** เมื่อหาอนุพันธ์ของ $u$ ได้ $du = g'(x)\,dx$ แล้วแทน $dx = \frac{du}{g'(x)}$ ตัวแปร $x$ ทั้งหมดต้องตัดทอนกันหายไป เหลือเฉพาะตัวแปร $u$
-- **หากตัวแปร $x$ ไม่หมด:** ให้พิจารณาว่าสามารถจัดรูป $x$ ในเทอมของ $u$ มาแทนค่าเพิ่มได้หรือไม่ หากไม่ได้ อาจต้องใช้วิธีอื่น เช่น อินทิเกรตทีละส่วน (By Parts)
+- **หากยังเหลือตัวแปร $x$:** ให้พิจารณาว่าสามารถจัดรูป $x$ ในเทอมของ $u$ มาแทนค่าเพิ่มได้หรือไม่ หากไม่ได้ อาจต้องใช้วิธีอื่น เช่น อินทิเกรตทีละส่วน (By Parts)
         """
     )
 
@@ -177,6 +177,10 @@ st.divider()
 # =============================================================================
 st.markdown("### คำนวณและทดลองเลือกตัวแปร u")
 
+if "substitution_expr" not in st.session_state:
+    st.session_state["substitution_expr"] = "2x*sqrt(x^2+1)"
+
+
 def _set_sub_preset(val: str) -> None:
     st.session_state["substitution_expr"] = val
 
@@ -201,7 +205,6 @@ with p_cols2[2]:
 
 expr_input = st.text_input(
     "ใส่นิพจน์อินทิกรัลที่ต้องการคำนวณ",
-    value=st.session_state.get("substitution_expr", "2x*sqrt(x^2+1)"),
     placeholder="เช่น 2x*sqrt(x^2+1), ln(x)/x, x*sqrt(x+1)",
     key="substitution_expr",
 )
@@ -265,8 +268,8 @@ with tab_user:
                 render_steps(ver_res["steps"], title="วิธีทำทีละขั้นตอน (พร้อมการจัดรูปพีชคณิต)")
 
             elif ver_res["status"] == "incompatible":
-                st.error(f"**{ver_res['status_th']}** : {ver_res['message']}")
-                render_steps(ver_res["steps"], title="รายละเอียดว่าเหตุใดการเลือกนี้จึงไม่สามารถแก้ได้")
+                st.warning(f"**{ver_res['status_th']}** : {ver_res['message']}")
+                render_steps(ver_res["steps"], title="รายละเอียดการตรวจของระบบ")
 
             elif ver_res["status"] == "trivial":
                 st.warning(f"**{ver_res['status_th']}** : {ver_res['message']}")
