@@ -288,6 +288,52 @@ class TestSolveSubstitution:
         assert "dx = \\frac{du}{2 x}" not in steps_text
         assert "dx = \\frac{du}{2*x}" not in steps_text
 
+    def test_verify_user_u_accepts_shifted_and_scaled_powers(self):
+        from utils.substitution_solver import verify_user_u_substitution
+
+        for u_text, expected in (("x**2+1", sp.cos(sp.Symbol("u") - 1)), ("x**2/2", 2 * sp.cos(2 * sp.Symbol("u")))):
+            res = verify_user_u_substitution("2*x*cos(x**2)", u_text)
+            assert res["ok"] is True
+            assert sp.simplify(res["integrand_u"] - expected) == 0
+            x = next(iter(res["result"].free_symbols))
+            assert sp.simplify(sp.diff(res["result"], x) - 2*x*sp.cos(x**2)) == 0
+
+        res = verify_user_u_substitution("1/x", "x**2+1")
+        assert res["ok"] is True
+        offset = sp.simplify(res["result"] - sp.log(sp.Abs(sp.Symbol("x"))))
+        assert not offset.free_symbols and offset.is_real is True
+        assert "แก้สมการย้อนกลับ" not in " ".join(res["steps"])
+
+    def test_verify_user_u_affine_argument_is_accepted(self):
+        """u = 2x+2 for 2*sin(4x+4) must be accepted (du = 2 dx leaves sin(2u))."""
+        from utils.substitution_solver import verify_user_u_substitution
+
+        res = verify_user_u_substitution("2*sin(4*x+4)", "2*x+2")
+        assert res["ok"] is True
+        assert res["status"] in ("direct", "algebraic_adjustment")
+        u = sp.Symbol("u")
+        assert sp.simplify(res["integrand_u"] - sp.sin(2 * u)) == 0
+        x = sp.Symbol("x")
+        assert sp.simplify(sp.diff(res["result"], x) - 2 * sp.sin(4 * x + 4)) == 0
+
+    def test_solve_substitution_exp_rational_uses_real_arctangent(self):
+        """exp(x)/(1+exp(2*x)) must return atan(exp(x)), not a RootSum/complex-log form."""
+        x = sp.Symbol("x")
+        res = solve_substitution("exp(x)/(1+exp(2*x))")
+        assert res["ok"] is True
+        assert res["method"] == "substitution"
+        assert str(res["u_candidate"]) == "exp(x)"
+        assert sp.simplify(res["result"] - sp.atan(sp.exp(x))) == 0
+        assert sp.simplify(sp.diff(res["result"], x) - sp.exp(x) / (1 + sp.exp(2 * x))) == 0
+
+    def test_solve_substitution_inverse_trig_alias(self):
+        """arcsin must not be parsed as a product of letters."""
+        x = sp.Symbol("x")
+        res = solve_substitution("arcsin(x)")
+        assert res["ok"] is True
+        assert res["result"].free_symbols <= {x}
+        assert sp.simplify(sp.diff(res["result"], x) - sp.asin(x)) == 0
+
 
 def test_substitution_page_apptest_render():
     from pathlib import Path

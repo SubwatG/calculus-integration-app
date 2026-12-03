@@ -268,8 +268,8 @@ with tab_user:
                 render_steps(ver_res["steps"], title="วิธีทำทีละขั้นตอน (พร้อมการจัดรูปพีชคณิต)")
 
             elif ver_res["status"] == "incompatible":
-                st.error(f"**{ver_res['status_th']}** : {ver_res['message']}")
-                render_steps(ver_res["steps"], title="รายละเอียดว่าเหตุใดการเลือกนี้จึงไม่สามารถแก้ได้")
+                st.warning(f"**{ver_res['status_th']}** : {ver_res['message']}")
+                render_steps(ver_res["steps"], title="รายละเอียดการตรวจของระบบ")
 
             elif ver_res["status"] == "trivial":
                 st.warning(f"**{ver_res['status_th']}** : {ver_res['message']}")

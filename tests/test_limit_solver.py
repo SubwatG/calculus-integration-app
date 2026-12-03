@@ -308,3 +308,173 @@ class TestPedagogicalHierarchy:
         assert res["right_limit"] == sp.oo
         assert res["result"] is None
         assert "does not exist" in res["latex"]
+
+
+class TestDomainAwareOneSidedLimits:
+    """Real domain near the point, not a single sample, decides the sides."""
+
+    def test_exponential_pole_has_distinct_sides(self):
+        res = compute_limit_near("2**(1/x)", 0)
+        assert res["status"] == "dne"
+        assert res["result"] is None
+        assert res["left_limit"] == 0
+        assert res["right_limit"] == sp.oo
+
+    def test_domain_gap_only_near_point_leaves_right_side_out(self):
+        res = compute_limit_near("sqrt(x**2-x/1000)", 0)
+        assert res["status"] == "left_only"
+        assert res["result"] == 0.0
+        assert res["left_limit"] == 0
+        assert res["right_limit"] is None
+
+    def test_no_punctured_real_domain_is_not_direct_substitution(self):
+        res = compute_limit_near("sqrt(-x**2)", 0)
+        assert res["status"] == "dne"
+        assert res["result"] is None
+        assert res["left_limit"] is None and res["right_limit"] is None
+        assert res["has_real_approach"] is False
+        assert any("ไม่มีจุดอื่นในโดเมนจริง" in step for step in res["steps"])
+        assert not any("แทนค่าโดยตรง" in step for step in res["steps"])
+
+    def test_exponential_step_keeps_subterm_and_whole_expression_apart(self):
+        res = compute_limit_near("1/(1+2**(1/x))", 0)
+        assert (res["left_limit"], res["right_limit"]) == (1, 0)
+        left_step = res["steps"][2]
+        assert r"2^{\frac{1}{x}} \to 0" in left_step
+        assert "ลู่เข้าสู่ 1" in left_step  # whole expression, not the power subterm
+        assert res["status"] == "dne"
+
+    def test_domain_is_decided_arbitrarily_close_to_the_point(self):
+        from utils.sympy_solver import compute_limit
+
+        for solve in (compute_limit_near, compute_limit):
+            narrow = solve("sqrt(x*(x-1/10**12))", 0)
+            assert (narrow["status"], narrow["left_limit"], narrow["right_limit"]) == ("left_only", 0, None)
+            distant = solve("sqrt((x-1/10000)*(x-1/100000))", 0)
+            assert distant["status"] == "finite"
+            assert distant["left_limit"] == distant["right_limit"] == sp.sqrt(10)/100000
+
+    def test_value_at_point_is_not_mistaken_for_the_limit(self):
+        from utils.sympy_solver import compute_limit
+
+        for solve in (compute_limit_near, compute_limit):
+            res = solve("sign(x)**2", 0)
+            assert res["status"] == "finite" and res["result"] == 1
+            assert not any("ฟังก์ชันต่อเนื่องที่จุดนี้" in step for step in res["steps"])
+
+
+class TestPinnedRealDomainCorpus:
+    """Pinned cases from the frozen focus corpus (pr3-wide-battery).
+
+    The real side domain is decided symbolically: an even root or logarithm
+    whose leading term is negative near the point removes that whole side, even
+    when SymPy's complex limit returns a number.
+    """
+
+    @pytest.mark.parametrize(
+        "expr,a,expected",
+        [
+            ("tan(x)/x", 0, sp.Integer(1)),
+            ("tan(3*x)/(2*x)", 0, sp.Rational(3, 2)),
+            ("sin(5*x)/sin(2*x)", 0, sp.Rational(5, 2)),
+        ],
+    )
+    def test_trig_ratio_is_finite_from_both_sides(self, expr, a, expected):
+        res = compute_limit_near(expr, a)
+        assert res["ok"] is True
+        assert res["status"] == "finite"
+        assert res["left_limit"] == expected
+        assert res["right_limit"] == expected
+        assert res["result"] == pytest.approx(float(expected))
+        text = _steps_text(res)
+        assert "ตรีโกณมิติ" in text or "จัดรูป" in text
+
+    def test_sin_over_sqrt_has_no_real_left_side(self):
+        # The complex limit is 0, but x < 0 has no real square root: only the
+        # right-hand limit exists. Pinned so the complex value never wins.
+        x = sp.Symbol("x")
+        assert sp.limit(sp.sin(x) / sp.sqrt(x), x, 0) == 0
+        res = compute_limit_near("sin(x)/sqrt(x)", 0)
+        assert res["status"] == "right_only"
+        assert res["left_limit"] is None
+        assert res["right_limit"] == 0
+        assert res["result"] == 0.0
+        text = _steps_text(res)
+        assert "พิจารณาลิมิตทางขวา" in text
+        assert "พิจารณาลิมิตทางซ้าย" not in text
+
+    def test_tan_at_pi_over_two_has_opposite_infinite_sides(self):
+        res = compute_limit_near("tan(x)", sp.pi / 2)
+        assert res["ok"] is True
+        assert res["status"] == "dne"
+        assert res["left_limit"] == sp.oo
+        assert res["right_limit"] == -sp.oo
+        assert res["result"] is None
+        assert "-\\infty" in res["steps"][-1] and "\\infty" in res["steps"][-1]
+
+    @pytest.mark.parametrize("gap", ["1/1000", "1/10**9", "1/10**12"])
+    def test_narrow_domain_gap_is_decided_symbolically(self, gap):
+        left_missing = compute_limit_near(f"sqrt(x**2-({gap})*x)", 0)
+        assert (left_missing["status"], left_missing["left_limit"], left_missing["right_limit"]) == (
+            "left_only", 0, None,
+        )
+        right_missing = compute_limit_near(f"sqrt(x**2+({gap})*x)", 0)
+        assert (right_missing["status"], right_missing["left_limit"], right_missing["right_limit"]) == (
+            "right_only", None, 0,
+        )
+
+    def test_distant_radical_is_finite_from_both_sides(self):
+        res = compute_limit_near("sqrt((x-1/10000)*(x-1/100000))", 0)
+        assert res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == sp.sqrt(10) / 100000
+
+    def test_sides_do_not_regress(self):
+        for expr, a, left, right in (
+            ("1/x", 0, -sp.oo, sp.oo),
+            ("1/x**2", 0, sp.oo, sp.oo),
+            ("sqrt(x)", 0, None, 0),
+            ("log(x)", 0, None, -sp.oo),
+            ("abs(x)/x", 0, -1, 1),
+            ("2**(1/x)", 0, 0, sp.oo),
+            ("sqrt(x**2-x/1000)", 0, 0, None),
+        ):
+            res = compute_limit_near(expr, a)
+            assert (res["left_limit"], res["right_limit"]) == (left, right), expr
+
+
+class TestCalculatorSharesRealDomainAnalysis:
+    """The calculator (utils.sympy_solver) must agree with the lesson solver."""
+
+    def test_calculator_pinned_cases(self):
+        from utils.sympy_solver import compute_limit
+
+        for expr, a, expected in (
+            ("tan(x)/x", 0, 1),
+            ("tan(3*x)/(2*x)", 0, sp.Rational(3, 2)),
+            ("sin(5*x)/sin(2*x)", 0, sp.Rational(5, 2)),
+        ):
+            res = compute_limit(expr, a)
+            assert res["status"] == "finite", expr
+            assert res["result"] == expected, expr
+
+    def test_calculator_sin_over_sqrt_is_right_sided_only(self):
+        from utils.sympy_solver import compute_limit
+
+        res = compute_limit("sin(x)/sqrt(x)", 0)
+        assert res["status"] == "right_only"
+        assert res["left_limit"] is None
+        assert res["right_limit"] == 0
+        assert res["result"] == 0.0
+
+    def test_calculator_domain_cases_agree(self):
+        from utils.sympy_solver import compute_limit
+
+        for expr, a, status, left, right in (
+            ("2**(1/x)", 0, "dne", 0, sp.oo),
+            ("sqrt(x**2-x/1000)", 0, "left_only", 0, None),
+            ("sqrt(x**2+x/1000)", 0, "right_only", None, 0),
+            ("1/x", 0, "dne", -sp.oo, sp.oo),
+            ("sqrt(-x**2)", 0, "dne", None, None),
+        ):
+            res = compute_limit(expr, a)
+            assert (res["status"], res["left_limit"], res["right_limit"]) == (status, left, right), expr

@@ -206,8 +206,46 @@ def _format_bound_latex(val: float | int | str | sp.Expr | None) -> str:
         return str(val)
 
 
+def _real_domain_gap(expr: sp.Expr, var: sp.Symbol, lower: sp.Expr, upper: sp.Expr):
+    """Part of [lower, upper] where expr is undefined over the reals, or None if unknown."""
+    try:
+        from sympy.calculus.util import continuous_domain
+
+        dom = continuous_domain(expr, var, sp.S.Reals)
+        if dom is sp.S.Reals:
+            return sp.EmptySet
+        return sp.Complement(sp.Interval(lower, upper), dom)
+    except Exception:
+        return None
+
+
+def _finite_gap_points(gap) -> list:
+    """Real points excluded from the domain, when the gap is a finite set."""
+    if gap is None or gap is sp.S.EmptySet:
+        return []
+    if isinstance(gap, sp.FiniteSet):
+        return list(gap.args)
+    if isinstance(gap, sp.Union):
+        points = []
+        for part in gap.args:
+            if isinstance(part, sp.FiniteSet):
+                points.extend(part.args)
+        return points
+    return []
+
+
 def _is_outside_real_domain(expr: sp.Expr, var: sp.Symbol, lower: sp.Expr, upper: sp.Expr, n_samples: int = 50) -> bool:
     """Check if the integrand expr takes non-real (complex) values on the integration interval."""
+    gap = _real_domain_gap(expr, var, lower, upper)
+    if gap is not None:
+        try:
+            # Only a gap of positive length means a whole subinterval is non-real.
+            # Isolated excluded points are handled as singularities instead.
+            if gap.measure > 0:
+                return True
+        except Exception:
+            pass
+
     try:
         a_f = float(lower.evalf()) if lower != -sp.oo else -100.0
         b_f = float(upper.evalf()) if upper != sp.oo else 100.0
@@ -239,20 +277,31 @@ def _is_outside_real_domain(expr: sp.Expr, var: sp.Symbol, lower: sp.Expr, upper
 
 
 def _find_interior_singularities(expr: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = X) -> list:
-    """Find interior singularities in the open interval (a, b) from denominator roots."""
+    """Find interior singularities in the open interval (a, b).
+
+    Sources: denominator roots, and real points excluded from the integrand's
+    domain (SymPy cannot invert Abs, so 1/Abs(x) has no denominator root).
+    """
     sings = []
+
+    def _register(candidate) -> None:
+        try:
+            s_f = float(candidate.evalf()) if hasattr(candidate, "evalf") else float(candidate)
+        except Exception:
+            return
+        if a_val < s_f < b_val:
+            if not any(abs(s_f - (float(ex.evalf()) if hasattr(ex, "evalf") else float(ex))) < 1e-4 for ex in sings):
+                sings.append(candidate)
+
+    for s in _finite_gap_points(_real_domain_gap(expr, var, sp.nsimplify(a_val, rational=True), sp.nsimplify(b_val, rational=True))):
+        _register(s)
+
     denom = sp.denom(expr.rewrite(sp.cos))
     if denom != 1:
         try:
             sol = sp.solve(denom, var)
             for s in sol:
-                try:
-                    s_f = float(s.evalf()) if hasattr(s, "evalf") else float(s)
-                except Exception:
-                    continue
-                if a_val < s_f < b_val:
-                    if not any(abs(s_f - (float(ex.evalf()) if hasattr(ex, "evalf") else float(ex))) < 1e-4 for ex in sings):
-                        sings.append(s)
+                _register(s)
         except Exception:
             pass
     return sorted(sings, key=lambda item: float(item.evalf()) if hasattr(item, "evalf") else float(item))
@@ -342,7 +391,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
 
         if _is_outside_real_domain(expr, var_sym, lower, upper):
             steps.append(
-                f"เงื่อนไขโดเมน: ฟังก์ชันไม่เป็นจำนวนจริงตลอดช่วง $[{lower_latex}, {bound_latex}]$ "
+                f"เงื่อนไขโดเมน: ฟังก์ชันไม่เป็นจำนวนจริงบนบางส่วนของช่วง $[{lower_latex}, {bound_latex}]$ "
                 f"(พบค่าเชิงซ้อนเนื่องจากฟังก์ชันไม่อยู่ในโดเมนของจำนวนจริงบนบางส่วนของช่วง) "
                 f"จึงไม่อยู่ในขอบเขตการคำนวณของปริพันธ์ในระบบจำนวนจริง"
             )
@@ -673,7 +722,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
             left_status = "unsupported"
             right_status = "unsupported"
 
-            if antideriv is not None and not antideriv.has(sp.Integral):
+            if antideriv is not None and not antideriv.has(sp.Integral) and not antideriv.has(sp.Piecewise, sp.meijerg):
                 t_sym = sp.Symbol("t", real=True)
                 s_sym = sp.Symbol("s", real=True)
                 f_t = antideriv.subs(var_sym, t_sym)
@@ -694,12 +743,18 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                     right_status = rs
 
             if left_status == "unsupported":
-                left_part = _to_real_roots(sp.integrate(expr, (var_sym, lower, c_sp)))
-                left_status = _classify_improper(left_part)
+                try:
+                    left_part = _to_real_roots(sp.integrate(expr, (var_sym, lower, c_sp)))
+                    left_status = _classify_improper(left_part)
+                except Exception:
+                    left_status = "unsupported"
 
             if right_status == "unsupported":
-                right_part = _to_real_roots(sp.integrate(expr, (var_sym, c_sp, upper)))
-                right_status = _classify_improper(right_part)
+                try:
+                    right_part = _to_real_roots(sp.integrate(expr, (var_sym, c_sp, upper)))
+                    right_status = _classify_improper(right_part)
+                except Exception:
+                    right_status = "unsupported"
             res_val = None
 
             if is_sinc_case and left_status == "finite" and right_status == "finite":
@@ -949,7 +1004,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 "variable": str(var_sym.name),
             }
 
-        # 4.2b Discontinuous at both bounds (e.g. 1/sqrt(x*(1-x)) on [0, 1])
+        # 4.2b Discontinuous at both bounds (e.g. 1/sqrt(1-x**2) on [-1, 1], 1/sqrt(x*(1-x)) on [0, 1])
         if lower_singular and upper_singular:
             mid = sp.nsimplify((lower + upper) / 2)
             mid_latex = _to_latex(mid)
@@ -957,34 +1012,62 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 f"อินทิกรัลไม่ตรงแบบชนิดที่ 2: พบจุดที่ฟังก์ชันไม่ต่อเนื่องที่ขอบทั้งสอง "
                 f"${v_lat} = {lower_latex}$ และ ${v_lat} = {bound_latex}$ "
                 f"จึงแยกช่วงที่จุดกึ่งกลาง ${v_lat} = {mid_latex}$ แล้วรวมสองลิมิต:\n"
-                f"$$\\lim_{{t \\to {mid_latex}^-}} \\int_{{{lower_latex}}}^{{t}} f({v_lat})\\,d{v_lat}"
-                f" + \\lim_{{s \\to {mid_latex}^+}} \\int_{{s}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat}$$"
+                f"$$\\lim_{{t \\to {lower_latex}^+}} \\int_{{t}}^{{{mid_latex}}} f({v_lat})\\,d{v_lat}"
+                f" + \\lim_{{s \\to {bound_latex}^-}} \\int_{{{mid_latex}}}^{{s}} f({v_lat})\\,d{v_lat}$$"
             )
-            res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
-            # A Piecewise antiderivative can leave an unevaluated Integral, a zoo or
-            # an imaginary constant; that is not evidence of divergence, so refuse
-            # to classify it instead of guessing.
-            unreliable = (
-                res_val.has(sp.Integral) or res_val.has(sp.zoo)
-                or res_val.has(sp.I) or res_val.has(sp.oo, -sp.oo)
-            )
-            if unreliable:
-                antideriv = _get_antiderivative(expr, var_sym)
-                if antideriv is not None:
+
+            antideriv = _get_antiderivative(expr, var_sym)
+            lp = rp = None
+            ls = rs = "unsupported"
+            if antideriv is not None and not antideriv.has(sp.Integral):
+                steps.append(
+                    f"หาปฏิยานุพันธ์:\n"
+                    f"$$\\int \\left({_to_latex(expr)}\\right) \\, d{v_lat} = {_to_latex(antideriv)}$$"
+                )
+                try:
                     t_sym = sp.Symbol("t", real=True)
                     s_sym = sp.Symbol("s", real=True)
                     f_mid = antideriv.subs(var_sym, mid)
-                    lp = _to_real_roots(sp.limit(f_mid - antideriv.subs(var_sym, t_sym), t_sym, lower, "+"))
-                    rp = _to_real_roots(sp.limit(antideriv.subs(var_sym, s_sym) - f_mid, s_sym, upper, "-"))
+                    left_diff = sp.simplify(f_mid - antideriv.subs(var_sym, t_sym))
+                    right_diff = sp.simplify(antideriv.subs(var_sym, s_sym) - f_mid)
+                    lp = _to_real_roots(sp.limit(left_diff, t_sym, lower, "+"))
+                    rp = _to_real_roots(sp.limit(right_diff, s_sym, upper, "-"))
                     ls = _classify_improper(lp)
                     rs = _classify_improper(rp)
-                    if ls == "finite" and rs == "finite":
-                        res_val = lp + rp
-                        status = "finite"
-                        unreliable = False
-                    elif ls == "divergent" or rs == "divergent":
-                        status = "divergent"
-                        unreliable = False
+                    left_outcome = f" = {_to_latex(lp)}$" if ls == "finite" else f"$ {_format_part_outcome(ls, lp)}"
+                    right_outcome = f" = {_to_latex(rp)}$" if rs == "finite" else f"$ {_format_part_outcome(rs, rp)}"
+                    steps.append(
+                        f"แทนค่าขอบเขตและคำนวณลิมิตที่ปลายทั้งสอง:\n"
+                        f"- ช่วงซ้าย ($t \\to {lower_latex}^+$): "
+                        f"$\\lim_{{t \\to {lower_latex}^+}} \\left[ {_to_latex(antideriv)} \\right]_{{t}}^{{{mid_latex}}} = "
+                        f"\\lim_{{t \\to {lower_latex}^+}} \\left({_to_latex(left_diff)}\\right){left_outcome}\n"
+                        f"- ช่วงขวา ($s \\to {bound_latex}^-$): "
+                        f"$\\lim_{{s \\to {bound_latex}^-}} \\left[ {_to_latex(antideriv)} \\right]_{{{mid_latex}}}^{{s}} = "
+                        f"\\lim_{{s \\to {bound_latex}^-}} \\left({_to_latex(right_diff)}\\right){right_outcome}"
+                    )
+                except Exception:
+                    ls = rs = "unsupported"
+
+            res_val = None
+            unreliable = True
+            if ls == "finite" and rs == "finite":
+                res_val = sp.simplify(lp + rp)
+                status = "finite"
+                unreliable = False
+            elif ls == "divergent" or rs == "divergent":
+                res_val = sp.oo
+                status = "divergent"
+                unreliable = False
+            else:
+                res_val = _to_real_roots(sp.integrate(expr, (var_sym, lower, upper)))
+                # A Piecewise antiderivative can leave an unevaluated Integral, a zoo or
+                # an imaginary constant; that is not evidence of divergence, so refuse
+                # to classify it instead of guessing.
+                unreliable = (
+                    res_val.has(sp.Integral) or res_val.has(sp.zoo)
+                    or res_val.has(sp.I) or res_val.has(sp.oo, -sp.oo)
+                )
+
             if unreliable:
                 status = "unsupported"
                 result = None

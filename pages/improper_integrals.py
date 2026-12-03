@@ -7,9 +7,8 @@ import streamlit as st
 
 from utils.improper_solver import compute_improper
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
-from utils.plotter import plot_improper, plot_improper_plotly
-from utils.riemann_solver import X
-from utils.special_functions import describe_special_functions, numeric_approximation, special_functions_in
+from utils.plotter import plot_improper, plot_improper_plotly, render_plotly_or_static
+from utils.special_functions import special_functions_in
 from utils.theme import inject_css, render_hero
 from utils.theory import THEORY_CONTENT
 
@@ -165,7 +164,7 @@ else:
 
         status = res.get("status")
         if status == "divergent":
-            st.error("**ปริพันธ์ลู่ออก** (ตามนิยามทางคณิตศาสตร์ ลิมิตไม่มีค่าจำกัดสู่จำนวนจริง)")
+            st.error("**ปริพันธ์ลู่ออก** (ปริพันธ์นี้ลู่ออกตามนิยามทางคณิตศาสตร์ เนื่องจากลิมิตไม่มีค่าจำกัดสู่จำนวนจริง)")
         elif status == "outside_domain":
             st.warning("**ฟังก์ชันไม่เป็นจำนวนจริงในช่วงที่กำหนด** (ฟังก์ชันให้ผลลัพธ์เป็นจำนวนเชิงซ้อนบนช่วงที่เลือก จึงไม่อยู่ในโดเมนจำนวนจริง)")
         elif status == "unsupported":
@@ -177,16 +176,10 @@ else:
 
         if status != "outside_domain":
             st.markdown("### กราฟการลู่เข้าและพื้นที่ใต้กราฟ")
-            try:
-                fig_plotly = plot_improper_plotly(res["expr"], a_input, b_input)
-                st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-            except Exception as e:
-                st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-                try:
-                    fig, ax = plot_improper(res["expr"], a_input, b_input)
-                    st.pyplot(fig)
-                except Exception as e2:
-                    st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+            render_plotly_or_static(
+                lambda: plot_improper_plotly(res["expr"], a_input, b_input),
+                lambda: plot_improper(res["expr"], a_input, b_input),
+            )
         else:
             st.info("ไม่สามารถแสดงพื้นที่ใต้กราฟได้ เนื่องจากฟังก์ชันไม่เป็นจำนวนจริงบนช่วงที่กำหนด")
 

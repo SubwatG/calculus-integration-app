@@ -223,3 +223,65 @@ class TestComputeImproper:
         assert res["ok"] is True
         assert res["status"] == "finite"
         assert res["result"] == pytest.approx(float(sp.pi / 4), abs=1e-5)
+
+    def test_two_endpoint_singularity_shows_antiderivative_and_endpoint_limits(self):
+        """MATH-12: 1/sqrt(1-x**2) on [-1, 1] must show arcsin antiderivative
+        and one-sided limits approaching -1^+ and 1^-, never V = or limits to 0."""
+        import math
+        res = compute_improper('1/sqrt(1-x**2)', -1, 1)
+        assert res["ok"] is True
+        assert res["status"] == "finite"
+        assert res["result"] == pytest.approx(math.pi, abs=1e-6)
+        steps_text = " ".join(res["steps"])
+        assert r"\arcsin" in steps_text
+        assert r"t \to -1^+" in steps_text
+        assert r"s \to 1^-" in steps_text
+        assert r"t \to 0^-" not in steps_text
+        assert "V =" not in steps_text
+
+    def test_abs_denominator_on_symmetric_interval_diverges(self):
+        # 1/Abs(x) has no denominator root for SymPy to solve, so the singular
+        # point must come from the real domain. Both halves diverge.
+        res = compute_improper('1/Abs(x)', -1, 1)
+        assert res["ok"] is True
+        assert res["status"] == "divergent"
+        assert res["result"] is None
+        assert 0 in [float(s) for s in res["interior_singularities"]]
+        steps_text = " ".join(res["steps"])
+        assert "Interior Singularity" in steps_text
+        assert "ต่อเนื่องตลอดช่วงปิด" not in steps_text
+        assert "\\text{outside domain}" not in res["latex"]
+
+    def test_abs_denominator_shifted_interval_diverges(self):
+        res = compute_improper('1/Abs(x-1)', 0, 2)
+        assert res["ok"] is True
+        assert res["status"] == "divergent"
+        assert res["result"] is None
+        assert 1 in [float(s) for s in res["interior_singularities"]]
+        assert "\\text{outside domain}" not in res["latex"]
+
+    def test_abs_denominator_integrable_case_stays_finite(self):
+        # Guard the split path: the antiderivative carries Piecewise/meijerg, so
+        # the solver must fall back to per-piece definite integrals, not error.
+        res = compute_improper('1/sqrt(Abs(x-1))', 0, 2)
+        assert res["ok"] is True
+        assert res["status"] == "finite"
+        assert res["result"] == pytest.approx(4.0)
+
+    def test_narrow_nonreal_band_is_outside_domain(self):
+        # Domain gap of width 1/1000 is too thin for 50-point sampling.
+        res = compute_improper('sqrt(x-1/1000)', 0, 1)
+        assert res["ok"] is True
+        assert res["status"] == "outside_domain"
+        assert res["result"] is None
+        steps_text = " ".join(res["steps"])
+        assert "บางส่วนของช่วง" in steps_text
+        assert " i" not in res["latex"]
+
+    def test_infinite_upper_bound_leaving_real_domain(self):
+        # sqrt(200-x) is non-real on (200, inf); reporting "divergent" would be wrong.
+        res = compute_improper('sqrt(200-x)', 0, 'inf')
+        assert res["ok"] is True
+        assert res["status"] == "outside_domain"
+        assert res["result"] is None
+        assert "\\text{diverges}" not in res["latex"]

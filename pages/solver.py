@@ -223,8 +223,17 @@ if res:
                         status_desc = f"ลู่เข้าสู่จำนวนจริงจำกัด ${res_val_tex}$ (กราฟจากฝั่งซ้ายและขวาวิ่งมาบรรจบที่ระดับความสูงเดียวกัน)"
                     elif status == "infinite":
                         status_desc = f"ลู่ไปสู่ทิศทางอนันต์ (${res_val_tex}$) ฟังก์ชันพุ่งขึ้นหรือลงอย่างไร้ขอบเขต เกิดเส้นกำกับแนวดิ่ง ${res_var} = {pt_disp}$"
+                    elif status == "dne" and res.get("has_real_approach") is False:
+                        status_desc = "ไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้จุดเป้าหมาย"
+                    elif status == "dne" and res.get("is_oscillating"):
+                        status_desc = "ไม่มีลิมิตสองด้าน เพราะค่าฟังก์ชันอย่างน้อยหนึ่งด้านแกว่งและไม่ลู่เข้าสู่ค่าเดียว"
                     elif status == "dne":
-                        status_desc = "ไม่มีลิมิตสองด้าน (หาค่าไม่ได้) เนื่องจากลิมิตทางซ้ายไม่เท่ากับลิมิตทางขวา เส้นกราฟขาดตอนออกจากกัน"
+                        left_tex = format_inverse_trig(sp.latex(res["left_limit"]))
+                        right_tex = format_inverse_trig(sp.latex(res["right_limit"]))
+                        status_desc = f"ไม่มีลิมิตสองด้าน (หาค่าไม่ได้) เพราะลิมิตทางซ้าย ${left_tex}$ ไม่เท่ากับลิมิตทางขวา ${right_tex}$"
+                    elif status in ("left_only", "right_only"):
+                        side = "ซ้าย" if status == "left_only" else "ขวา"
+                        status_desc = f"โดเมนจริงมีจุดให้เข้าใกล้จากทาง{side}เท่านั้น จึงแสดงลิมิตด้านเดียว"
                     else:
                         status_desc = "ระบบไม่สามารถตัดสินหรือระบุค่าลิมิตได้อย่างแน่ชัด"
                     st.markdown(

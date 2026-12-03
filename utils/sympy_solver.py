@@ -1,6 +1,7 @@
 import re
 from typing import Any
 import sympy as sp
+from utils.limit_analysis import analyze_finite_limit, to_sympy_point
 from sympy.calculus.accumulationbounds import AccumulationBounds
 from sympy.parsing.sympy_parser import (
     convert_xor,
@@ -15,11 +16,21 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
+TRIG_FUNCTION_ALIASES = {
+    "arcsin": sp.asin,
+    "arccos": sp.acos,
+    "arctan": sp.atan,
+    "arcsec": sp.asec,
+    "arccsc": sp.acsc,
+    "arccot": sp.acot,
+}
+
 LOCAL_MATH_DICT = {
     "e": sp.E,
     "E": sp.E,
     "pi": sp.pi,
     "ln": sp.log,
+    **TRIG_FUNCTION_ALIASES,
 }
 
 PREFERRED_INDEPENDENT_VARS = ["x", "t", "y", "u", "z", "s", "r", "v", "w", "theta"]
@@ -168,6 +179,90 @@ def _simplify_trig_for_integration(expr: sp.Expr) -> sp.Expr:
     return expr
 
 
+def _integrate_via_exp_substitution(expr: sp.Expr, var: sp.Symbol) -> sp.Expr | None:
+    """Integrate expressions that are rational in exp(var) by substituting z = exp(var).
+
+    SymPy can return RootSum/complex-log forms for such integrands; z-substitution recovers the
+    real elementary antiderivative (e.g. exp(x)/(1+exp(2*x)) -> atan(exp(x))).
+    """
+    z = sp.Dummy("z", positive=True)
+
+    def _repl(node):
+        coeff = sp.simplify(node.args[0] / var)
+        if coeff.is_number and coeff.is_real:
+            return z**coeff
+        return node
+
+    try:
+        as_z = expr.replace(
+            lambda node: isinstance(node, sp.exp) and node.args[0].has(var),
+            _repl,
+        )
+        if as_z.has(var):
+            return None
+        antideriv_z = sp.integrate(sp.simplify(as_z / z), z)
+        if antideriv_z.has(sp.Integral) or antideriv_z.has(sp.RootSum):
+            return None
+        candidate = antideriv_z.subs(z, sp.exp(var))
+        if sp.simplify(sp.diff(candidate, var) - expr) == 0:
+            return candidate
+    except Exception:
+        return None
+    return None
+
+
+def _integrate_prefer_real(expr: sp.Expr, var: sp.Symbol) -> tuple[sp.Expr, sp.Expr]:
+    """Integrate, retrying a real exponential substitution when SymPy returns RootSum/unevaluated forms.
+
+    Returns (antiderivative, expression actually integrated). A fallback is accepted only when its
+    derivative recovers the original integrand exactly.
+    """
+    result = sp.integrate(expr, var)
+    if result.has(sp.RootSum) or result.has(sp.Integral):
+        candidate = _integrate_via_exp_substitution(expr, var)
+        if candidate is not None:
+            return candidate, expr
+    return result, expr
+
+
+def _wrap_new_logs(expr: sp.Expr, source: sp.Expr | None) -> sp.Expr:
+    r"""Wrap arguments of newly introduced logarithm terms in absolute values (real-domain form).
+
+    Logarithm terms that already appear in the source integrand are preserved verbatim, and
+    provably non-real arguments are left untouched.
+    """
+    if expr is None or expr.has(sp.RootSum):
+        return expr
+    orig_logs = source.atoms(sp.log) if source is not None else set()
+
+    def _repl(node):
+        arg = node.args[0]
+        if arg.func is sp.Abs or node in orig_logs:
+            return node
+        if arg.is_real is False:
+            return node
+        return sp.log(sp.Abs(arg))
+
+    try:
+        return expr.replace(lambda node: isinstance(node, sp.log), _repl)
+    except Exception:
+        return expr
+
+
+def _is_clean_substitution(expr: sp.Expr, u_cand: sp.Expr, du: sp.Expr, var: sp.Symbol) -> bool:
+    """True when expr/du becomes a function of u alone (so u-substitution actually applies)."""
+    try:
+        if du == 0:
+            return False
+        ratio = sp.simplify(expr / du)
+        if not ratio.has(var):
+            return True
+        u_tmp = sp.Symbol("_u_check")
+        return not sp.simplify(ratio.subs(u_cand, u_tmp)).has(var)
+    except Exception:
+        return False
+
+
 def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, Any]:
     try:
         clean_str, diff_var = _clean_calculus_input(expr_str)
@@ -182,7 +277,8 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
         else:
             var_sym = var
 
-        result = sp.integrate(expr, var_sym)
+        result, integration_expr = _integrate_prefer_real(expr, var_sym)
+        result = _wrap_new_logs(result, expr)
         v_lat = _to_latex(var_sym)
 
         steps: list[str] = [
@@ -342,18 +438,18 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
             )
         else:
             u_cand = None
-            for node in expr.atoms(sp.Pow):
+            for node in integration_expr.atoms(sp.Pow):
                 if node.base != var_sym and node.base.has(var_sym) and not node.base.is_number:
                     u_cand = node.base
                     break
             if u_cand is None:
-                for node in expr.atoms(sp.exp):
+                for node in integration_expr.atoms(sp.exp):
                     if node.args[0] != var_sym and node.args[0].has(var_sym):
                         u_cand = node.args[0]
                         break
 
-            if u_cand is not None:
-                du = sp.diff(u_cand, var_sym)
+            du = sp.diff(u_cand, var_sym) if u_cand is not None else None
+            if u_cand is not None and _is_clean_substitution(integration_expr, u_cand, du, var_sym):
                 sub_var_name = "w" if var_sym.name == "u" else "u"
                 steps.append(
                     f"การเปลี่ยนตัวแปร ${sub_var_name}$: "
@@ -636,23 +732,8 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
         }
 
 
-def _classify_limit(left: sp.Expr, right: sp.Expr) -> str:
-    if isinstance(left, AccumulationBounds) or isinstance(right, AccumulationBounds):
-        return "dne"
-    if getattr(left, "is_extended_real", None) is not True or getattr(right, "is_extended_real", None) is not True:
-        return "unsupported"
-    if left == right:
-        return "infinite" if left in (sp.oo, -sp.oo) else "finite"
-    if getattr(left, "is_number", False) is True and getattr(right, "is_number", False) is True:
-        return "dne"
-    return "unsupported"
-
-
-def _format_point_str(pt: float | int) -> str:
-    f_pt = float(pt)
-    if abs(f_pt - round(f_pt)) < 1e-6:
-        return str(int(round(f_pt)))
-    return f"{f_pt:g}"
+def _format_point_str(pt: float | int | sp.Expr) -> str:
+    return _to_latex(pt) if isinstance(pt, sp.Expr) else f"{pt:g}"
 
 
 def _format_samples(pt: float | int) -> tuple[str, str]:
@@ -667,7 +748,7 @@ def _format_samples(pt: float | int) -> tuple[str, str]:
     return s_left, s_right
 
 
-def compute_limit(expr_str: str, point: float | int = 0, var: str | sp.Symbol | None = None) -> dict[str, Any]:
+def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp.Symbol | None = None) -> dict[str, Any]:
     try:
         clean_str, diff_var = _clean_calculus_input(expr_str)
         expr = _parse_input(clean_str)
@@ -682,12 +763,18 @@ def compute_limit(expr_str: str, point: float | int = 0, var: str | sp.Symbol | 
             var_sym = var
 
         try:
-            left = sp.limit(expr, var_sym, point, dir="-")
-            right = sp.limit(expr, var_sym, point, dir="+")
-            status = _classify_limit(left, right)
+            a_sp = to_sympy_point(point)
+            analysis = analyze_finite_limit(expr, var_sym, a_sp)
+            left = analysis["left_limit"]
+            right = analysis["right_limit"]
+            status = analysis["status"]
+            has_real_approach = analysis["has_real_approach"]
         except Exception:
+            a_sp = None
+            analysis = {}
             left, right = None, None
             status = "unsupported"
+            has_real_approach = True
 
         pt_str = _format_point_str(point)
         s_left_ex, s_right_ex = _format_samples(point)
@@ -697,14 +784,45 @@ def compute_limit(expr_str: str, point: float | int = 0, var: str | sp.Symbol | 
             f"กำหนดโจทย์ลิมิตที่ต้องการหา: ศึกษาพฤติกรรมของค่าฟังก์ชันเมื่อตัวแปร ${v_lat}$ ขยับเข้าใกล้จุด ${v_lat} = {pt_str}$ (โดยที่ ${v_lat} \\neq {pt_str}$)\n\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right)"
         ]
 
-        if status == "finite":
-            result = sp.limit(expr, var_sym, point)
+        if status == "right_only":
+            result = float(right) if (getattr(right, "is_finite", False) and getattr(right, "is_real", False)) else None
+            res_latex = _to_latex(right)
+            pt_dir = f"\\left({pt_str}\\right)^+" if "frac" in pt_str else f"{pt_str}^+"
+            latex_str = f"\\lim_{{{v_lat} \\to {pt_dir}}} \\left({_to_latex(expr)}\\right) = {res_latex}"
+            steps.append(
+                f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนจำนวนจริงทางซ้ายของจุด ${v_lat} = {pt_str}$ จึงพิจารณาเฉพาะลิมิตทางขวา"
+            )
+            steps.append(
+                f"พิจารณาลิมิตทางขวา: {v_lat} เข้าใกล้ {pt_str} จากฝั่งขวา (${v_lat} > {pt_str}$ เช่น ${v_lat} = {s_right_ex} \\dots$)\n\\lim_{{{v_lat} \\to {pt_dir}}} \\left({_to_latex(expr)}\\right) = {res_latex}"
+            )
+        elif status == "left_only":
+            result = float(left) if (getattr(left, "is_finite", False) and getattr(left, "is_real", False)) else None
+            res_latex = _to_latex(left)
+            pt_dir = f"\\left({pt_str}\\right)^-" if "frac" in pt_str else f"{pt_str}^-"
+            latex_str = f"\\lim_{{{v_lat} \\to {pt_dir}}} \\left({_to_latex(expr)}\\right) = {res_latex}"
+            steps.append(
+                f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนจำนวนจริงทางขวาของจุด ${v_lat} = {pt_str}$ จึงพิจารณาเฉพาะลิมิตทางซ้าย"
+            )
+            steps.append(
+                f"พิจารณาลิมิตทางซ้าย: {v_lat} เข้าใกล้ {pt_str} จากฝั่งซ้าย (${v_lat} < {pt_str}$ เช่น ${v_lat} = {s_left_ex} \\dots$)\n\\lim_{{{v_lat} \\to {pt_dir}}} \\left({_to_latex(expr)}\\right) = {res_latex}"
+            )
+        elif status == "dne" and not has_real_approach:
+            result = None
+            latex_str = f"\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
+            steps.append(
+                f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนจำนวนจริงในย่านใกล้ ${v_lat} = {pt_str}$ ยกเว้นที่จุดนั้นเอง จึงไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
+            )
+            steps.append(
+                f"สรุป: ลิมิต ณ จุดนี้ไม่นิยาม \\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
+            )
+        elif status == "finite":
+            result = left
             res_latex = _to_latex(result)
             latex_str = f"\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) = {res_latex}"
 
             try:
-                direct_val = expr.subs(var_sym, point)
-                if direct_val.is_number and direct_val.is_finite:
+                direct_val = expr.subs(var_sym, a_sp)
+                if direct_val.is_number and direct_val.is_finite and (direct_val - result).is_zero is True:
                     steps.append(
                         f"ทดสอบการแทนค่าโดยตรง: ฟังก์ชันต่อเนื่องที่จุดนี้ สามารถแทนค่าได้ทันที\nf({pt_str}) = {_to_latex(direct_val)}"
                     )
@@ -788,6 +906,8 @@ def compute_limit(expr_str: str, point: float | int = 0, var: str | sp.Symbol | 
             "status": status,
             "left_limit": left,
             "right_limit": right,
+            "has_real_approach": has_real_approach,
+            "is_oscillating": analysis.get("is_oscillating", False),
             "variable": str(var_sym.name),
         }
     except Exception:

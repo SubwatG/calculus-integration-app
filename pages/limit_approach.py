@@ -7,7 +7,6 @@
   2) จึงตามด้วยทฤษฎีและแนวคิดแบบย่อ (รายละเอียดทั้งหมดอยู่ใน expander ที่ตั้งชื่อชัดเจน)
 """
 
-import numpy as np
 import streamlit as st
 import sympy as sp
 
@@ -19,8 +18,7 @@ from utils.math_render import (
     render_steps,
     render_syntax_guide,
 )
-from utils.plotter import plot_limit_near, plot_limit_plotly
-from utils.riemann_solver import X
+from utils.plotter import plot_limit_near, plot_limit_plotly, render_plotly_or_static
 from utils.theme import render_hero
 from utils.theory import THEORY_CONTENT
 
@@ -120,6 +118,12 @@ def _short_case_feedback(res: dict) -> tuple[str, str]:
         )
 
     if status == "dne":
+        if res.get("has_real_approach") is False:
+            return "info", (
+                "**สรุป:** ฟังก์ชันไม่นิยามบนจำนวนจริงในย่านใกล้จุดนี้ "
+                "ยกเว้นที่จุดนั้นเอง จึงไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้ "
+                "ลิมิต ณ จุดนี้จึงไม่นิยาม"
+            )
         if res.get("is_oscillating"):
             return "warning", (
                 "**สรุป:** ค่าฟังก์ชันแกว่งกวัดไม่หยุดนิ่งเมื่อเข้าใกล้จุดนี้ "
@@ -387,16 +391,10 @@ else:
 
         # Plot placed next to delta control for immediate feedback
         st.markdown("### กราฟการเข้าใกล้ลิมิต")
-        try:
-            fig_plotly = plot_limit_plotly(res["expr"], a_input, delta=delta_val)
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, _ = plot_limit_near(res["expr"], a_input, delta=delta_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+        render_plotly_or_static(
+            lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),
+            lambda: plot_limit_near(res["expr"], a_input, delta=delta_val),
+        )
 
         # -------------------------------------------------------------
         # Worked solution: display steps immediately without collapsing
