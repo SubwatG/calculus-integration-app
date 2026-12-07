@@ -2,9 +2,9 @@
 
 โครงสร้างตาม blueprint: pages/riemann.py
 
-ลำดับการนำเสนอ (ปรับใหม่):
-  1) ทดลองสำรวจก่อน : ใส่ฟังก์ชัน/จุด a/ระยะ delta แล้วเห็นผลลัพธ์ กราฟ ตารางตัวเลข และวิธีทำทันที
-  2) จึงตามด้วยทฤษฎีและแนวคิดแบบย่อ (รายละเอียดทั้งหมดอยู่ใน expander ที่ตั้งชื่อชัดเจน)
+ลำดับการนำเสนอ:
+  1) ทฤษฎีบทและหลักการสำคัญแบบย่อ (รายละเอียดเพิ่มเติมอยู่ใน expander ที่ตั้งชื่อชัดเจน)
+  2) ทดลองสำรวจการลู่เข้าของลิมิต: ใส่ฟังก์ชันและจุด a แล้วเห็นผลลัพธ์ กราฟ และวิธีทำทันที
 """
 
 import streamlit as st
@@ -347,9 +347,6 @@ with col_a:
                 args=(p_val,),
             )
 
-s_a_clean = str(a_input).strip().lower().replace(" ", "")
-is_inf_target = s_a_clean in ("inf", "+inf", "-inf", "oo", "+oo", "-oo")
-
 delta_val = 0.4
 
 # Math Keypad Reusable Component
@@ -360,9 +357,6 @@ if not expr_input.strip():
 else:
     res = compute_limit_near(expr_input, a_input)
     if res["ok"]:
-        v_name = res.get("variable", "x")
-        var_sym = sp.Symbol(v_name)
-
         st.markdown("### ผลลัพธ์ลิมิต")
         col_m1, col_m2 = st.columns([1, 2])
         with col_m1:
@@ -372,6 +366,26 @@ else:
             elif status == "infinite":
                 inf_val = res.get("right_limit") if res.get("right_limit") in (sp.oo, -sp.oo) else res.get("left_limit")
                 l_str = "-∞ (ลบอนันต์)" if inf_val == -sp.oo else "∞ (อนันต์)"
+            elif status == "right_only":
+                r_val = res.get("right_limit")
+                if r_val == sp.oo:
+                    l_str = "+∞ (ด้านขวา)"
+                elif r_val == -sp.oo:
+                    l_str = "-∞ (ด้านขวา)"
+                elif res["result"] is not None:
+                    l_str = f"{res['result']:.4f}"
+                else:
+                    l_str = "หาค่าไม่ได้"
+            elif status == "left_only":
+                l_val = res.get("left_limit")
+                if l_val == sp.oo:
+                    l_str = "+∞ (ด้านซ้าย)"
+                elif l_val == -sp.oo:
+                    l_str = "-∞ (ด้านซ้าย)"
+                elif res["result"] is not None:
+                    l_str = f"{res['result']:.4f}"
+                else:
+                    l_str = "หาค่าไม่ได้"
             elif status == "dne":
                 l_str = "ลิมิตหาค่าไม่ได้"
             elif status == "unsupported":
@@ -392,7 +406,7 @@ else:
         else:
             st.info(feedback_text)
 
-        # Plot placed next to delta control for immediate feedback
+        # Plot of limit approach
         st.markdown("### กราฟการเข้าใกล้ลิมิต")
         render_plotly_or_static(
             lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),

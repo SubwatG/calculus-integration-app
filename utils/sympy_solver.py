@@ -298,7 +298,7 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
                         f"{_to_latex(expr)} = {_to_latex(simp_expr)}"
                     )
                     expr = simp_expr
-                    result = res_simp
+                    result = _wrap_new_logs(res_simp, expr)
 
         if result.has(sp.Integral):
             steps.append(
@@ -498,6 +498,8 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
         return {
             "ok": True,
             "result": result,
+            "integrand_latex": _to_latex(expr),
+            "result_latex": _to_latex(result),
             "latex": latex_str,
             "steps": steps,
             "error": None,

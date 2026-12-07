@@ -171,14 +171,21 @@ if res:
             if current_op == "อินทิเกรต":
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
-                    check_diff_tex = format_inverse_trig(sp.latex(sp.diff(res["result"], sp.Symbol(res_var)))) if res.get("result") is not None else ""
-                    res_tex = format_inverse_trig(sp.latex(res['result'])) if res.get("result") is not None else ""
-                    st.markdown(
-                        f"**1. ปฏิยานุพันธ์:**\n"
-                        f"- ผลลัพธ์ $F({res_var}) + C$ คือฟังก์ชันต้นแบบที่มีความชันเท่ากับฟังก์ชันตัวถูกอินทิเกรตเดิม\n"
+                    res_tex = res.get("result_latex") or (
+                        format_inverse_trig(sp.latex(res["result"])) if res.get("result") is not None else ""
+                    )
+                    check_diff_tex = res.get("integrand_latex", "")
+                    check_block = (
                         f"- **การตรวจสอบความถูกต้อง:** ตรวจสอบได้ทันทีโดยการหาอนุพันธ์กลับคืน:\n"
                         f"  $$\\frac{{d}}{{d{res_var}}}\\left[ {res_tex} + C \\right] = {check_diff_tex}$$\n"
                         f"  จะเห็นว่าได้ตัวถูกอินทิเกรตกลับมาตรงกันพอดี"
+                        if check_diff_tex
+                        else ""
+                    )
+                    st.markdown(
+                        f"**1. ปฏิยานุพันธ์:**\n"
+                        f"- ผลลัพธ์ $F({res_var}) + C$ คือฟังก์ชันต้นแบบที่มีความชันเท่ากับฟังก์ชันตัวถูกอินทิเกรตเดิม\n"
+                        f"{check_block}"
                     )
                 with col_exp2:
                     st.markdown(

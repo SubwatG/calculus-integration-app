@@ -1,5 +1,3 @@
-import random
-from typing import Any
 import streamlit as st
 from utils.math_render import format_math_spacing
 from utils.quiz_engine import (
@@ -7,7 +5,9 @@ from utils.quiz_engine import (
     ACTIVE_QUIZ_TOPIC_KEYS,
     QUIZ_TOPIC_LABELS,
     apply_quiz_submission,
-    load_quiz,
+    get_quiz_questions,
+    prepare_shuffled_questions,
+    resolve_question_topic_label,
 )
 from utils.theme import inject_css, render_hero
 
@@ -116,32 +116,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-def get_quiz_questions(topic: str) -> list[dict[str, Any]]:
-    if topic == "all":
-        all_q = []
-        for key in ALL_TOPIC_KEYS:
-            all_q.extend(load_quiz(key))
-        return all_q
-    return load_quiz(topic)
-
-
-def prepare_shuffled_questions(
-    raw_questions: list[dict[str, Any]], shuffle_q_order: bool = True
-) -> list[dict[str, Any]]:
-    """Shuffle choices for each question so the correct answer is randomly distributed across A, B, C, D,
-    and optionally shuffle question order."""
-    prepared = []
-    for q in raw_questions:
-        q_copy = dict(q)
-        choices = list(q["choices"])
-        random.shuffle(choices)
-        q_copy["choices"] = choices
-        prepared.append(q_copy)
-    if shuffle_q_order:
-        random.shuffle(prepared)
-    return prepared
-
-
 if "quiz_round" not in st.session_state:
     st.session_state.quiz_round = 0
 if "quiz_q_index" not in st.session_state:
@@ -194,6 +168,18 @@ def init_quiz_session(topic: str) -> None:
     st.session_state.quiz_total_count = len(st.session_state.quiz_questions)
     st.session_state.quiz_round = st.session_state.get("quiz_round", 0) + 1
     reset_quiz()
+
+
+def _finalize_quiz_session(topic: str, total_questions: int) -> None:
+    """Persist completed quiz result in session state with latest-order semantics."""
+    st.session_state.quiz_done = True
+    st.session_state.quiz_scores.pop(topic, None)
+    st.session_state.quiz_scores[topic] = {
+        "score": st.session_state.quiz_score,
+        "total": total_questions,
+    }
+    st.session_state.quiz_answers[topic] = st.session_state.quiz_user_answers
+    st.session_state.quiz_submitted = True
 
 
 render_hero("แบบทดสอบความเข้าใจ", "ตอบคำถามเพื่อทดสอบและทบทวนความเข้าใจ พร้อมระบบคำแนะนำและสะสมคะแนน")
@@ -296,14 +282,7 @@ if st.session_state.quiz_done:
 else:
     q_idx = st.session_state.quiz_q_index
     if q_idx >= len(questions):
-        st.session_state.quiz_done = True
-        st.session_state.quiz_scores.pop(QUIZ_TOPIC, None)
-        st.session_state.quiz_scores[QUIZ_TOPIC] = {
-            "score": st.session_state.quiz_score,
-            "total": len(questions),
-        }
-        st.session_state.quiz_answers[QUIZ_TOPIC] = st.session_state.quiz_user_answers
-        st.session_state.quiz_submitted = True
+        _finalize_quiz_session(QUIZ_TOPIC, len(questions))
         st.rerun()
     else:
         q = questions[q_idx]
@@ -311,7 +290,7 @@ else:
         revealed = st.session_state.quiz_revealed
         show_hint = st.session_state.quiz_show_hint
         current_choice = st.session_state.quiz_current_choice
-        topic_name = TOPIC_LABELS.get(QUIZ_TOPIC, "แนวคิด")
+        topic_name = resolve_question_topic_label(QUIZ_TOPIC, q)
 
         # Top Bauhaus Status Header
         st.markdown(
@@ -483,14 +462,5 @@ else:
                     st.session_state.quiz_attempt_count = 0
                     st.session_state.quiz_last_wrong_choice = None
                 else:
-                    st.session_state.quiz_done = True
-                    st.session_state.quiz_scores.pop(QUIZ_TOPIC, None)
-                    st.session_state.quiz_scores[QUIZ_TOPIC] = {
-                        "score": st.session_state.quiz_score,
-                        "total": len(questions),
-                    }
-                    st.session_state.quiz_answers[QUIZ_TOPIC] = (
-                        st.session_state.quiz_user_answers
-                    )
-                    st.session_state.quiz_submitted = True
+                    _finalize_quiz_session(QUIZ_TOPIC, len(questions))
                 st.rerun()

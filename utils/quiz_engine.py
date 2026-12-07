@@ -1,4 +1,5 @@
 import json
+import random
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,47 @@ def get_quiz_topic_label(topic_key: str) -> str:
     if topic_key in QUIZ_TOPIC_LABELS:
         return QUIZ_TOPIC_LABELS[topic_key]
     return LEGACY_QUIZ_TOPIC_LABELS.get(topic_key, topic_key)
+
+
+def resolve_question_topic_label(active_topic: str, question: dict[str, Any]) -> str:
+    """Return the chapter badge label for the current quiz question.
+
+    In combined 'all' mode, show the individual question's chapter label so
+    learners immediately know which topic is being tested.
+    """
+    if active_topic == "all":
+        q_topic = str(question.get("topic", "")).strip()
+        if q_topic:
+            return get_quiz_topic_label(q_topic)
+        return "รวมโจทย์ทุกบท"
+    return get_quiz_topic_label(active_topic)
+
+
+def get_quiz_questions(topic: str) -> list[dict[str, Any]]:
+    """Load questions for a single topic or concatenate all active topics."""
+    if topic == "all":
+        all_questions: list[dict[str, Any]] = []
+        for key in ACTIVE_QUIZ_TOPIC_KEYS:
+            all_questions.extend(load_quiz(key))
+        return all_questions
+    return load_quiz(topic)
+
+
+def prepare_shuffled_questions(
+    raw_questions: list[dict[str, Any]],
+    shuffle_q_order: bool = True,
+) -> list[dict[str, Any]]:
+    """Return copies of questions with shuffled choices (and optionally shuffled order)."""
+    prepared: list[dict[str, Any]] = []
+    for q in raw_questions:
+        q_copy = dict(q)
+        choices = list(q["choices"])
+        random.shuffle(choices)
+        q_copy["choices"] = choices
+        prepared.append(q_copy)
+    if shuffle_q_order:
+        random.shuffle(prepared)
+    return prepared
 
 
 def summarize_quiz_scores(quiz_scores: dict[str, Any] | None) -> dict[str, Any]:

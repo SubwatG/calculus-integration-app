@@ -153,6 +153,17 @@ def _lambdify_real(var: sp.Symbol, expr: sp.Expr):
     return sp.lambdify(var, real_expr, modules=module_map)
 
 
+def _eval_real_point(expr: sp.Expr, var: sp.Symbol, a_num: float, *, label: str | None = None) -> float:
+    """Evaluate expr at a real scalar point using real branches for odd-denominator roots."""
+    real_expr = _to_real_odd_roots(expr)
+    val_sym = real_expr.subs(var, a_num)
+    val_eval = complex(val_sym.evalf())
+    if abs(val_eval.imag) > 1e-9 or not np.isfinite(val_eval.real):
+        target_label = label or f"ค่า f({a_num})"
+        raise ValueError(f"{target_label} ไม่อยู่ในโดเมนจำนวนจริง ({val_sym})")
+    return float(val_eval.real)
+
+
 def _improper_y_bounds(finite_ys: np.ndarray) -> tuple[float, float, bool]:
     """Compute bounded (ymin, ymax, was_clipped) range supporting positive and negative curves."""
     raw_ymin = float(np.percentile(finite_ys, 2)) - 1.0
@@ -191,7 +202,7 @@ def plot_riemann(
     """
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     dx = (b - a) / n
     pad = (b - a) * 0.05
 
@@ -277,7 +288,7 @@ def plot_tangent(
     """
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     try:
         a_num = float(a)
@@ -286,23 +297,15 @@ def plot_tangent(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดสัมผัส '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    fa_sym = expr.subs(var, a_num)
     try:
-        fa_eval = complex(fa_sym.evalf())
-        if abs(fa_eval.imag) > 1e-9 or not np.isfinite(fa_eval.real):
-            raise ValueError(f"ค่า f({a_num}) ไม่อยู่ในโดเมนจำนวนจริง ({fa_sym})")
-        fa = float(fa_eval.real)
+        fa = _eval_real_point(expr, var, a_num, label=f"ค่า f({a_num})")
     except Exception as e:
         raise ValueError(f"ไม่สามารถคำนวณพิกัด f({a_num}) ที่จุดสัมผัสได้: {e}") from e
 
     if slope is None and status == "finite":
         df = sp.diff(expr, var)
-        slope_sym = df.subs(var, a_num)
         try:
-            slope_eval = complex(slope_sym.evalf())
-            if abs(slope_eval.imag) > 1e-9 or not np.isfinite(slope_eval.real):
-                raise ValueError(f"ความชันที่จุด {var_name} = {a_num} ไม่อยู่ในโดเมนจำนวนจริงจำกัด")
-            slope = float(slope_eval.real)
+            slope = _eval_real_point(df, var, a_num, label=f"ความชันที่จุด {var_name} = {a_num}")
         except Exception as e:
             raise ValueError(f"ไม่สามารถคำนวณความชันที่จุด {var_name} = {a_num} ได้: {e}") from e
 
@@ -393,10 +396,11 @@ def plot_limit_near(
     is_neg_inf = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
 
     if is_pos_inf or is_neg_inf:
-        f = sp.lambdify(var, expr, modules=["numpy"])
+        real_expr = _to_real_odd_roots(expr)
+        f = _lambdify_real(var, expr)
         target_inf = sp.oo if is_pos_inf else -sp.oo
         try:
-            lim_sym = sp.limit(expr, var, target_inf)
+            lim_sym = sp.limit(real_expr, var, target_inf)
             lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         except Exception:
             lim_sym = None
@@ -463,9 +467,10 @@ def plot_limit_near(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดเข้าใกล้ '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    real_expr = _to_real_odd_roots(expr)
+    f = _lambdify_real(var, expr)
     try:
-        lim_sym = sp.limit(expr, var, a_target)
+        lim_sym = sp.limit(real_expr, var, a_target)
         lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         lim_finite = lim_val is not None and np.isfinite(lim_val)
     except Exception:
@@ -609,10 +614,10 @@ def plot_volume(
     var = _get_plot_var(expr, inner_expr)
     var_name = var.name
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     f_in = None
     if is_washer:
-        f_in = sp.lambdify(var, inner_expr, modules=["numpy"])
+        f_in = _lambdify_real(var, inner_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -705,11 +710,10 @@ def plot_volume(
 
 def plot_area_between(f_expr, g_expr, a: float, b: float) -> tuple:
     """Plot two curves f(x) and g(x) and shade the enclosed area between them on [a, b]."""
-    MODULE_MAP = [{"real_root": lambda b, n: np.sign(b) * (np.abs(b) ** (1.0 / n))}, "numpy"]
     var = _get_plot_var(f_expr, g_expr)
     var_name = var.name
-    f = sp.lambdify(var, f_expr, modules=MODULE_MAP)
-    g = sp.lambdify(var, g_expr, modules=MODULE_MAP)
+    f = _lambdify_real(var, f_expr)
+    g = _lambdify_real(var, g_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -787,11 +791,10 @@ def plot_area_between_plotly(
     """Create an interactive Plotly graph for area between curves on [a, b] with intersection markers."""
     _require_plotly()
 
-    MODULE_MAP = [{"real_root": lambda base, n: np.sign(base) * (np.abs(base) ** (1.0 / n))}, "numpy"]
     var = _get_plot_var(f_expr, g_expr)
     var_name = var.name
-    f = sp.lambdify(var, f_expr, modules=MODULE_MAP)
-    g = sp.lambdify(var, g_expr, modules=MODULE_MAP)
+    f = _lambdify_real(var, f_expr)
+    g = _lambdify_real(var, g_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -1033,7 +1036,7 @@ def plot_riemann_plotly(
 
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     dx = (b - a) / n
     pad = (b - a) * 0.05
 
@@ -1130,7 +1133,7 @@ def plot_tangent_plotly(
 
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     try:
         a_num = float(a)
@@ -1139,23 +1142,15 @@ def plot_tangent_plotly(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดสัมผัส '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    fa_sym = expr.subs(var, a_num)
     try:
-        fa_eval = complex(fa_sym.evalf())
-        if abs(fa_eval.imag) > 1e-9 or not np.isfinite(fa_eval.real):
-            raise ValueError(f"ค่า f({a_num}) ไม่อยู่ในโดเมนจำนวนจริง ({fa_sym})")
-        fa = float(fa_eval.real)
+        fa = _eval_real_point(expr, var, a_num, label=f"ค่า f({a_num})")
     except Exception as e:
         raise ValueError(f"ไม่สามารถคำนวณพิกัด f({a_num}) ที่จุดสัมผัสได้: {e}") from e
 
     if slope is None and status == "finite":
         df = sp.diff(expr, var)
-        slope_sym = df.subs(var, a_num)
         try:
-            slope_eval = complex(slope_sym.evalf())
-            if abs(slope_eval.imag) > 1e-9 or not np.isfinite(slope_eval.real):
-                raise ValueError(f"ความชันที่จุด {var_name} = {a_num} ไม่อยู่ในโดเมนจำนวนจริงจำกัด")
-            slope = float(slope_eval.real)
+            slope = _eval_real_point(df, var, a_num, label=f"ความชันที่จุด {var_name} = {a_num}")
         except Exception as e:
             raise ValueError(f"ไม่สามารถคำนวณความชันที่จุด {var_name} = {a_num} ได้: {e}") from e
 
@@ -1241,10 +1236,11 @@ def plot_limit_plotly(
     fig = go.Figure()
 
     if is_inf:
-        f = sp.lambdify(var, expr, modules=["numpy"])
+        real_expr = _to_real_odd_roots(expr)
+        f = _lambdify_real(var, expr)
         target_a = sp.oo if is_pos_inf else -sp.oo
         try:
-            lim_sym = sp.limit(expr, var, target_a)
+            lim_sym = sp.limit(real_expr, var, target_a)
             lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         except Exception:
             lim_sym = None
@@ -1300,9 +1296,10 @@ def plot_limit_plotly(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดเข้าใกล้ '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    real_expr = _to_real_odd_roots(expr)
+    f = _lambdify_real(var, expr)
     try:
-        lim_sym = sp.limit(expr, var, a_target)
+        lim_sym = sp.limit(real_expr, var, a_target)
         lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         lim_finite = lim_val is not None and np.isfinite(lim_val)
     except Exception:
@@ -1401,10 +1398,10 @@ def plot_volume_plotly(
     var = _get_plot_var(expr, inner_expr)
     var_name = var.name
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     f_in = None
     if is_washer:
-        f_in = sp.lambdify(var, inner_expr, modules=["numpy"])
+        f_in = _lambdify_real(var, inner_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)

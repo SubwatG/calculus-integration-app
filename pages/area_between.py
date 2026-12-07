@@ -104,7 +104,21 @@ with col_g:
 
 render_syntax_guide()
 
-render_math_keypad(target_key="area_f", key_prefix="area_f_kp", title="แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (พิมพ์ลงใน f(x))", expanded=False)
+kp_col1, kp_col2 = st.columns(2)
+with kp_col1:
+    render_math_keypad(
+        target_key="area_f",
+        key_prefix="area_f_kp",
+        title="แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (พิมพ์ลงใน f(x))",
+        expanded=False,
+    )
+with kp_col2:
+    render_math_keypad(
+        target_key="area_g",
+        key_prefix="area_g_kp",
+        title="แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (พิมพ์ลงใน g(x))",
+        expanded=False,
+    )
 
 # ---------------------------------------------------------------------------
 # Step 1: Analyze intersection points before choosing integration interval

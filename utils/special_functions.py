@@ -28,17 +28,17 @@ SPECIAL_FUNCTIONS: dict[str, tuple[str, str, str]] = {
         r"\operatorname{erfi}",
     ),
     "Si": (
-        "ฟังก์ชันไซน์อินทิกรัล",
+        "ฟังก์ชันปริพันธ์ไซน์",
         r"$\operatorname{Si}(x)=\int_0^x \frac{\sin t}{t}\,dt$",
         r"\operatorname{Si}",
     ),
     "Ci": (
-        "ฟังก์ชันโคไซน์อินทิกรัล",
+        "ฟังก์ชันปริพันธ์โคไซน์",
         r"$\operatorname{Ci}(x)=-\int_x^\infty \frac{\cos t}{t}\,dt$",
         r"\operatorname{Ci}",
     ),
     "li": (
-        "ฟังก์ชันลอการิทึมอินทิกรัล",
+        "ฟังก์ชันปริพันธ์ลอการิทึม",
         r"$\operatorname{li}(x)=\int_0^x \frac{dt}{\ln t}$",
         r"\operatorname{li}",
     ),
@@ -48,7 +48,7 @@ SPECIAL_FUNCTIONS: dict[str, tuple[str, str, str]] = {
         r"\operatorname{Li}",
     ),
     "Ei": (
-        "ฟังก์ชันเอกซ์โพเนนเชียลอินทิกรัล",
+        "ฟังก์ชันปริพันธ์เอกซ์โพเนนเชียล",
         r"$\operatorname{Ei}(x)=\int_{-\infty}^{x} \frac{e^{t}}{t}\,dt$",
         r"\operatorname{Ei}",
     ),
@@ -59,12 +59,12 @@ SPECIAL_FUNCTIONS: dict[str, tuple[str, str, str]] = {
     ),
     "lowergamma": (
         "ฟังก์ชันแกมมาไม่สมบูรณ์",
-        r"$\gamma(a,x)$ คืออินทิกรัลของ $t^{a-1}e^{-t}$ บางช่วง",
+        r"$\gamma(a,x)$ คือปริพันธ์ของ $t^{a-1}e^{-t}$ บางช่วง",
         r"\gamma",
     ),
     "uppergamma": (
         "ฟังก์ชันแกมมาไม่สมบูรณ์",
-        r"$\Gamma(a,x)$ คืออินทิกรัลของ $t^{a-1}e^{-t}$ บางช่วง",
+        r"$\Gamma(a,x)$ คือปริพันธ์ของ $t^{a-1}e^{-t}$ บางช่วง",
         r"\Gamma",
     ),
     "hyper": (

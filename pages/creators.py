@@ -413,7 +413,7 @@ with bcol3:
                 </h4>
             </div>
             <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;">
-                <span class="skill-pill pill-yellow">Python 3.12+</span>
+                <span class="skill-pill pill-yellow">Python 3.11+</span>
                 <span class="skill-pill pill-pink">Streamlit Framework</span>
                 <span class="skill-pill pill-blue">SymPy CAS</span>
                 <span class="skill-pill pill-purple">Plotly Dynamic Graphs</span>

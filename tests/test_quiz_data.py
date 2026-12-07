@@ -59,7 +59,7 @@ class TestQuizData:
         with open(filepath, "r", encoding="utf-8") as f:
             raw_text = f.read()
 
-        forbidden_terms = ("เอกฐาน", "Singularity", "มโนทัศน์", "ดิฟ", "\u2014", "\u2192")
+        forbidden_terms = ("เอกฐาน", "Singularity", "มโนทัศน์", "ดิฟ", "อินทิกรัล", "\u2014", "\u2192")
         for term in forbidden_terms:
             assert term not in raw_text, f"{filepath} contains forbidden term {term!r}"
 
@@ -154,3 +154,27 @@ class TestQuizEngineSummary:
                 assert "หน้า 'ผลบวกรีมันน์'" not in hint, (key, hint)
                 assert "หน้ารีมันน์" not in hint, (key, hint)
                 assert "หน้า 'ปริมาตร" not in hint, (key, hint)
+                assert "หน้า 'การแทนค่าตัวแปร'" not in hint, (key, hint)
+                assert "หน้า 'เครื่องคำนวณ'" not in hint, (key, hint)
+                assert "เส้นตัดโค้ง (สีส้ม)" not in hint, (key, hint)
+
+    def test_quiz_engine_question_loader_shuffler_and_topic_badge(self):
+        from utils.quiz_engine import (
+            ACTIVE_QUIZ_QUESTION_COUNT,
+            get_quiz_questions,
+            prepare_shuffled_questions,
+            resolve_question_topic_label,
+        )
+
+        all_qs = get_quiz_questions("all")
+        assert len(all_qs) == ACTIVE_QUIZ_QUESTION_COUNT
+
+        raw_copy = [dict(q, choices=list(q["choices"])) for q in all_qs[:5]]
+        shuffled = prepare_shuffled_questions(raw_copy, shuffle_q_order=False)
+        assert len(shuffled) == 5
+        for orig, shuf in zip(raw_copy, shuffled):
+            assert set(orig["choices"]) == set(shuf["choices"])
+            assert shuf["answer"] in shuf["choices"]
+
+        assert resolve_question_topic_label("all", {"topic": "limits"}) == "บทที่ 1: ลิมิตและความต่อเนื่อง"
+        assert resolve_question_topic_label("tangent", {"topic": "tangent"}) == "บทที่ 2: เส้นสัมผัสและอนุพันธ์"

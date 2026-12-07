@@ -138,25 +138,18 @@ _MATH_SCROLL_CSS = """
     max-width: 100% !important;
     min-width: 0 !important;
     margin: 0.45rem 0 !important;
-    padding: 0.9rem 0.75rem 0.75rem 0.75rem !important;
+    padding: 0.75rem 0.5rem 0.5rem 0.5rem !important;
     box-sizing: border-box !important;
     overflow-x: auto !important;
     overflow-y: visible !important;
     -webkit-overflow-scrolling: touch !important;
     scrollbar-width: thin !important;
-    scrollbar-color: #71717A #F4F4F5 !important;
-    background-color: #FFFFFF !important;
-    border: 1.5px solid #D4D4D8 !important;
-    border-radius: 10px !important;
-    background-image:
-        linear-gradient(to right, #FFFFFF, #FFFFFF),
-        linear-gradient(to right, #FFFFFF, #FFFFFF),
-        linear-gradient(to right, rgba(24, 24, 27, 0.16), rgba(24, 24, 27, 0)),
-        linear-gradient(to left, rgba(24, 24, 27, 0.16), rgba(24, 24, 27, 0)) !important;
-    background-position: left center, right center, left center, right center !important;
-    background-repeat: no-repeat !important;
-    background-size: 20px 100%, 20px 100%, 14px 100%, 14px 100% !important;
-    background-attachment: local, local, scroll, scroll !important;
+    scrollbar-color: #71717A transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
 }
 .katex-display > .katex {
     display: inline-block !important;

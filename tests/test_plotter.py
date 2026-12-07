@@ -271,6 +271,44 @@ def test_plot_improper_negative_curve_preserves_negative_y_range():
     assert y_range[1] > 0.0
 
 
+def test_plot_tangent_and_limit_handle_odd_roots_on_negative_domain():
+    """MATH-15 visual: Odd rational roots plot real negative branches for tangent and limit."""
+    import numpy as np
+    from utils.plotter import plot_limit_near, plot_limit_plotly, plot_tangent, plot_tangent_plotly
+
+    x = sp.Symbol("x")
+    cbrt = x ** sp.Rational(1, 3)
+    two_thirds = x ** sp.Rational(2, 3)
+
+    for expr in (cbrt, two_thirds):
+        fig_tp = plot_tangent_plotly(expr, -1.0)
+        xs_t = np.asarray(fig_tp.data[0].x, dtype=float)
+        ys_t = np.asarray(fig_tp.data[0].y, dtype=float)
+        assert int((np.isfinite(ys_t) & (xs_t < 0)).sum()) > 100
+
+        fig_tm, ax_tm = plot_tangent(expr, -1.0)
+        try:
+            lx = np.asarray(ax_tm.lines[0].get_xdata(), dtype=float)
+            ly = np.asarray(ax_tm.lines[0].get_ydata(), dtype=float)
+            assert int((np.isfinite(ly) & (lx < 0)).sum()) > 100
+        finally:
+            plt.close(fig_tm)
+
+    fig_lp = plot_limit_plotly(cbrt, "-1")
+    xs_l = np.asarray(fig_lp.data[0].x, dtype=float)
+    ys_l = np.asarray(fig_lp.data[0].y, dtype=float)
+    assert int((np.isfinite(ys_l) & (xs_l < 0)).sum()) > 150
+    assert len(fig_lp.data) >= 3
+
+    fig_lm, ax_lm = plot_limit_near(cbrt, "-1")
+    try:
+        lx = np.asarray(ax_lm.lines[0].get_xdata(), dtype=float)
+        ly = np.asarray(ax_lm.lines[0].get_ydata(), dtype=float)
+        assert int((np.isfinite(ly) & (lx < 0)).sum()) > 150
+    finally:
+        plt.close(fig_lm)
+
+
 
 
 

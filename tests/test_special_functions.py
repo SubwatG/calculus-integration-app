@@ -84,3 +84,9 @@ def test_latex_names_are_available_for_every_known_function():
     for name, (_, _, latex_name) in SPECIAL_FUNCTIONS.items():
         assert latex_name
     assert latex_names(["Si", "erf"]) == r"\operatorname{Si}, \operatorname{erf}"
+
+
+def test_descriptions_use_consistent_thai_integral_terminology():
+    for name, (thai_name, desc, _) in SPECIAL_FUNCTIONS.items():
+        assert "อินทิกรัล" not in thai_name, (name, thai_name)
+        assert "อินทิกรัล" not in desc, (name, desc)

@@ -52,9 +52,7 @@ THEORY_CONTENT = {
         ),
     },
     # ------------------------------------------------------------------
-    # Additional interactive lessons skeleton
-    # TODO: Populate/refine details for each topic
-    # Reference content from data/lessons/ per docs/interactive-lessons-plan.md
+    # Active interactive lessons (chapters 1-6)
     # ------------------------------------------------------------------
     "tangent": {
         "title": "เส้นสัมผัสและอนุพันธ์ (Tangent Line and Derivative)",

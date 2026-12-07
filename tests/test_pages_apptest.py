@@ -100,3 +100,30 @@ def test_solver_non_elementary_integral_shows_warning():
     assert any("ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน" in w.value for w in at.warning)
 
 
+def test_solver_log_abs_derivative_check_has_no_complex_re_im():
+    """Solver explanation for 1/x must not leak re(x)/im(x) derivatives of Abs(x)."""
+    solver_page = str(PAGES_DIR / "solver.py")
+    at = AppTest.from_file(solver_page, default_timeout=30)
+    at.session_state["solver_op"] = "อินทิเกรต"
+    at.session_state["solver_expr"] = "1/x"
+    at.run(timeout=15)
+    assert not at.exception
+    md_text = "\n".join(m.value for m in at.markdown)
+    assert r"\operatorname{re}" not in md_text
+    assert r"\operatorname{im}" not in md_text
+    assert r"\frac{1}{x}" in md_text
+
+
+def test_tangent_page_odd_root_negative_a_renders_without_plot_fallback():
+    """Tangent page renders x**(1/3) at a=-1 cleanly without triggering plot fallback warning."""
+    tangent_page = str(PAGES_DIR / "tangent.py")
+    at = AppTest.from_file(tangent_page, default_timeout=30)
+    at.session_state["tangent_expr"] = "x**(1/3)"
+    at.session_state["tangent_a"] = -1.0
+    at.run(timeout=15)
+    assert not at.exception
+    warn_text = "\n".join(w.value for w in at.warning)
+    assert "แสดงผลกราฟ interactive ขัดข้อง" not in warn_text
+    assert "ไม่สามารถวาดกราฟได้" not in warn_text
+
+

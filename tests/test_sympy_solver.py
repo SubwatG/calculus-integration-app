@@ -255,3 +255,16 @@ class TestDomainAwareLimits:
         assert res["status"] == "dne"
         assert res["left_limit"] == 1
         assert res["right_limit"] == 0
+
+
+class TestIntegrandLatexMetadata:
+    @pytest.mark.parametrize("expr_str", ["1/x", "tan(x)", "1/(2*x+1)", "arctan(x)"])
+    def test_integrate_returns_clean_integrand_and_result_latex(self, expr_str):
+        res = integrate(expr_str)
+        assert res["ok"] is True
+        assert res.get("integrand_latex")
+        assert res.get("result_latex")
+        for field in ("integrand_latex", "result_latex", "latex"):
+            assert r"\operatorname{re}" not in res[field]
+            assert r"\operatorname{im}" not in res[field]
+            assert "Derivative" not in res[field]

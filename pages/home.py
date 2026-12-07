@@ -73,7 +73,7 @@ st.markdown(
 
 # Highlight Banner
 st.markdown(
-    """
+    f"""
     <div class="home-hero-banner">
         <div style="display: flex; align-items: center; gap: 8px;">
             <span class="material-symbols-rounded" style="font-size: 24px; color: #D97706;">lightbulb</span>
@@ -82,9 +82,9 @@ st.markdown(
             </span>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <span class="home-stat-pill">6 หัวข้อจำลอง</span>
+            <span class="home-stat-pill">{ACTIVE_QUIZ_TOPIC_COUNT} หัวข้อจำลอง</span>
             <span class="home-stat-pill">SymPy CAS</span>
-            <span class="home-stat-pill">60 ข้อสอบ</span>
+            <span class="home-stat-pill">{ACTIVE_QUIZ_QUESTION_COUNT} ข้อสอบ</span>
             <span class="home-stat-pill">KU KPS</span>
         </div>
     </div>
@@ -278,7 +278,7 @@ with ocol2:
                 2. แยกแยะปริพันธ์
             </h4>
             <p style="font-family: 'Mali', sans-serif; font-size: 12.5px; color: #4B5563; margin: 0; line-height: 1.5;">
-                แยกความแตกต่างระหว่าง Indefinite และ Definite Integral ได้อย่างแม่นยำ
+                แยกความแตกต่างระหว่างปริพันธ์ไม่จำกัดเขต (Indefinite Integral) และปริพันธ์จำกัดเขต (Definite Integral) ได้อย่างแม่นยำ
             </p>
         </div>
         """,

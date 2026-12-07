@@ -119,3 +119,15 @@ def test_u2_quiz_manual_reveal_awards_zero_points():
     assert not at.error
     info_text = " ".join(i.value for i in at.info)
     assert "แสดงเฉลยและวิธีทำ" in info_text
+
+
+def test_quiz_all_mode_shows_current_question_chapter_badge():
+    from utils.quiz_engine import get_quiz_topic_label
+
+    at = AppTest.from_file(QUIZ_PAGE, default_timeout=30)
+    at.run()
+    assert not at.exception
+    q0_topic = at.session_state.quiz_questions[0]["topic"]
+    expected_label = get_quiz_topic_label(q0_topic)
+    md_text = "\n".join(m.value for m in at.markdown)
+    assert expected_label in md_text

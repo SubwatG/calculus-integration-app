@@ -284,11 +284,15 @@ class TestShortCaseFeedbackAccuracy:
 
     def test_domain_boundary_case_is_right_sided_only(self):
         at = _render("log(x)", "0")
-        assert [m.value for m in at.metric] == ["หาค่าไม่ได้"]
+        assert [m.value for m in at.metric] == ["-∞ (ด้านขวา)"]
         fb = _feedback(at)
         assert "ทางขวา" in fb
         assert "เส้นกำกับแนวดิ่ง" not in fb
         assert "ตัวส่วนลู่เข้าศูนย์" not in fb
+
+    def test_positive_infinite_one_sided_limit_metric_shows_direction(self):
+        at = _render("1/sqrt(x)", "0")
+        assert [m.value for m in at.metric] == ["+∞ (ด้านขวา)"]
 
     def test_finite_limit_at_infinity_mentions_remote_behaviour(self):
         fb = _feedback(_render("(2*x**2 + 1)/(3*x**2 - 5)", "inf"))
