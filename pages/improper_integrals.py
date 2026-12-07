@@ -111,7 +111,7 @@ def _set_improper_preset(expr_val: str, a_val: str, b_val: str) -> None:
     st.session_state["improper_a_str"] = a_val
     st.session_state["improper_b_str"] = b_val
 
-st.markdown("**ตัวอย่างโจทย์ตามสถานะการคำนวณ (จากรายงาน):**")
+st.markdown("**ตัวอย่างโจทย์ตามสถานะการคำนวณ:**")
 p_cols = st.columns(4)
 with p_cols[0]:
     st.button("ลู่เข้า: $\\frac{1}{x^2}$ บน $[1, \\infty)$", key="pre_imp_1", use_container_width=True, on_click=_set_improper_preset, args=("1/x**2", "1", "inf"))

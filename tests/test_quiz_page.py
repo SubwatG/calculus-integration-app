@@ -116,3 +116,6 @@ def test_u2_quiz_manual_reveal_awards_zero_points():
     assert not at.exception
     assert at.session_state.quiz_revealed is True
     assert at.session_state.quiz_score == 0
+    assert not at.error
+    info_text = " ".join(i.value for i in at.info)
+    assert "แสดงเฉลยและวิธีทำ" in info_text

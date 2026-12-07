@@ -455,6 +455,8 @@ else:
                     """,
                     unsafe_allow_html=True,
                 )
+            elif current_choice is None:
+                st.info(f"**แสดงเฉลยและวิธีทำ** (คำตอบที่ถูกต้องคือ: ข้อ **{correct_prefix}**)")
             else:
                 st.error(f"**ยังไม่ถูกต้อง** (คำตอบที่ถูกต้องคือ: ข้อ **{correct_prefix}**)")
 

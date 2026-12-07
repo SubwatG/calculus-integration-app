@@ -120,6 +120,56 @@ def _get_plot_var(*exprs) -> sp.Symbol:
     return _get_variable(dummy_expr)
 
 
+def _to_real_odd_roots(expr: sp.Expr) -> sp.Expr:
+    """Rewrite odd-denominator rational powers to real-branch expressions for NumPy evaluation."""
+    if not isinstance(expr, sp.Basic):
+        return expr
+
+    def _is_odd_root_pow(node) -> bool:
+        return (
+            isinstance(node, sp.Pow)
+            and isinstance(node.exp, sp.Rational)
+            and node.exp.q > 1
+            and node.exp.q % 2 == 1
+        )
+
+    def _replace(node):
+        p = int(node.exp.p)
+        abs_pow = sp.Abs(node.base) ** node.exp
+        if abs(p) % 2 == 1:
+            return sp.sign(node.base) * abs_pow
+        return abs_pow
+
+    return expr.replace(_is_odd_root_pow, _replace)
+
+
+def _lambdify_real(var: sp.Symbol, expr: sp.Expr):
+    """Lambdify a SymPy expression for NumPy using real branches for odd-denominator roots."""
+    real_expr = _to_real_odd_roots(expr)
+    module_map = [
+        {"real_root": lambda base, n: np.sign(base) * (np.abs(base) ** (1.0 / n))},
+        "numpy",
+    ]
+    return sp.lambdify(var, real_expr, modules=module_map)
+
+
+def _improper_y_bounds(finite_ys: np.ndarray) -> tuple[float, float, bool]:
+    """Compute bounded (ymin, ymax, was_clipped) range supporting positive and negative curves."""
+    raw_ymin = float(np.percentile(finite_ys, 2)) - 1.0
+    raw_ymax = float(np.percentile(finite_ys, 98)) + 1.0
+    ymin = max(-100.0, min(-0.5, raw_ymin))
+    ymax = min(100.0, max(0.5, raw_ymax))
+    if float(np.max(finite_ys)) > 0:
+        ymax = max(5.0, ymax)
+    if float(np.min(finite_ys)) < 0:
+        ymin = min(-1.5, ymin)
+    if ymax - ymin < 2.0:
+        ymin = min(ymin, -1.0)
+        ymax = max(ymax, 1.0)
+    was_clipped = raw_ymax > 100.0 or raw_ymin < -100.0
+    return ymin, ymax, was_clipped
+
+
 def plot_riemann(
     expr: sp.Expr,
     a: float,
@@ -902,7 +952,7 @@ def plot_improper(expr, a: float | int | str | sp.Expr = 0.0, b: float | int | s
     """Plot curve and area under the curve for improper integrals (finite, semi-infinite, doubly-infinite)."""
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     s_a = str(a).lower().replace(" ", "")
     is_inf_lower = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
@@ -974,12 +1024,10 @@ def plot_improper(expr, a: float | int | str | sp.Expr = 0.0, b: float | int | s
 
     finite_ys = ys_shade[np.isfinite(ys_shade)]
     if len(finite_ys) > 0:
-        ymin = max(-1.0, float(np.percentile(finite_ys, 1)) - 0.5)
-        raw_ymax = float(np.percentile(finite_ys, 98)) + 1.0
-        ymax = max(5.0, min(100.0, raw_ymax))
+        ymin, ymax, was_clipped = _improper_y_bounds(finite_ys)
         if ymin < ymax:
             ax.set_ylim(ymin, ymax)
-        if raw_ymax > 100.0:
+        if was_clipped:
             ax.text(
                 0.02, 0.95,
                 "Note: y-axis range adjusted for visualization",
@@ -1542,7 +1590,7 @@ def plot_improper_plotly(
 
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     s_a = str(a).lower().replace(" ", "")
     is_inf_lower = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
@@ -1630,12 +1678,10 @@ def plot_improper_plotly(
 
     finite_ys = ys_shade[np.isfinite(ys_shade)]
     if len(finite_ys) > 0:
-        ymin = max(-1.0, float(np.percentile(finite_ys, 1)) - 0.5)
-        raw_ymax = float(np.percentile(finite_ys, 98)) + 1.0
-        ymax = max(5.0, min(100.0, raw_ymax))
+        ymin, ymax, was_clipped = _improper_y_bounds(finite_ys)
         if ymin < ymax:
             fig.update_yaxes(range=[ymin, ymax])
-        if raw_ymax > 100.0:
+        if was_clipped:
             fig.add_annotation(
                 xref="paper",
                 yref="paper",
@@ -1650,9 +1696,17 @@ def plot_improper_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"กราฟอินทิกรัลไม่ตรงแบบ ({shade_label}) (Interactive)",
+        title=f"ปริพันธ์ไม่ตรงแบบ ({shade_label})",
         xaxis_title=var_name,
         yaxis_title="y",
+        margin=dict(l=40, r=20, t=56, b=95),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.22,
+            xanchor="center",
+            x=0.5,
+        ),
     )
 
 

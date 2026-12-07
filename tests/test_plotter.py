@@ -235,6 +235,43 @@ def test_render_plotly_or_static_fallback(monkeypatch):
     assert calls[1] == ("pyplot", "fake_mpl_fig")
 
 
+def test_plot_improper_odd_root_negative_base_and_terminology():
+    """M1 & T1: Odd-denominator roots evaluate on x < 1 and Plotly title uses ปริพันธ์ไม่ตรงแบบ."""
+    import numpy as np
+    from utils.plotter import plot_improper_plotly
+
+    x = sp.Symbol("x")
+    expr = (x - 1) ** sp.Rational(-2, 3) + (x - 2) ** (-2)
+
+    fig_p = plot_improper_plotly(expr, 0.0, 3.0)
+    xs_shade = np.asarray(fig_p.data[1].x, dtype=float)
+    ys_shade = np.asarray(fig_p.data[1].y, dtype=float)
+    left_finite = np.isfinite(ys_shade) & (xs_shade < 1.0)
+    assert int(left_finite.sum()) > 50
+    assert "ปริพันธ์ไม่ตรงแบบ" in fig_p.layout.title.text
+    assert "อินทิกรัล" not in fig_p.layout.title.text
+
+    fig_m, ax_m = plot_improper(expr, 0.0, 3.0)
+    try:
+        line_x = np.asarray(ax_m.lines[0].get_xdata(), dtype=float)
+        line_y = np.asarray(ax_m.lines[0].get_ydata(), dtype=float)
+        assert int((np.isfinite(line_y) & (line_x < 1.0)).sum()) > 50
+    finally:
+        plt.close(fig_m)
+
+
+def test_plot_improper_negative_curve_preserves_negative_y_range():
+    """M2 visual: Negative curves like -1/x on (0, 1] are not clipped at y = -1."""
+    from utils.plotter import plot_improper_plotly
+
+    x = sp.Symbol("x")
+    fig_p = plot_improper_plotly(-1 / x, 0.0, 1.0)
+    y_range = list(fig_p.layout.yaxis.range)
+    assert y_range[0] < -2.0
+    assert y_range[1] > 0.0
+
+
+
 
 
 
