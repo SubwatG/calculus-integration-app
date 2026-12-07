@@ -178,3 +178,37 @@ class TestQuizEngineSummary:
 
         assert resolve_question_topic_label("all", {"topic": "limits"}) == "บทที่ 1: ลิมิตและความต่อเนื่อง"
         assert resolve_question_topic_label("tangent", {"topic": "tangent"}) == "บทที่ 2: เส้นสัมผัสและอนุพันธ์"
+
+    def test_active_quiz_banks_have_no_duplicates_and_use_consistent_terms(self):
+        from pathlib import Path
+        from utils.quiz_engine import ACTIVE_QUIZ_TOPIC_KEYS
+
+        seen_questions: set[str] = set()
+        for key in ACTIVE_QUIZ_TOPIC_KEYS:
+            path = Path(QUIZ_DIR) / f"{key}.json"
+            raw_text = path.read_text(encoding="utf-8")
+            assert "ผลบวกรีมันน์" not in raw_text, f"{key}.json should use 'ผลรวมรีมันน์' consistently"
+            assert "หน้า 'ลิมิตเข้าใกล้จุด'" not in raw_text
+            assert "หน้า 'พื้นที่ระหว่างเส้นโค้ง'" not in raw_text
+            assert "หน้า 'ปริพันธ์ไม่ตรงแบบ'" not in raw_text
+
+            data = json.loads(raw_text)
+            for q in data:
+                stem = q["question"].strip()
+                assert stem not in seen_questions, f"Duplicate question stem found in {key}.json"
+                seen_questions.add(stem)
+
+        basic_text = (Path(QUIZ_DIR) / "basic_rules.json").read_text(encoding="utf-8")
+        assert "ต่อเนื่องบนช่วงปิด $[-a, a]$" in basic_text
+        assert "[-1/x]_{-1}^1" not in basic_text, "basic_rules.json should not duplicate improper_integrals 1/x^2 question"
+
+    def test_get_review_recommendation_matches_topic(self):
+        from utils.quiz_engine import ACTIVE_QUIZ_TOPIC_KEYS, get_review_recommendation
+
+        for key in ACTIVE_QUIZ_TOPIC_KEYS:
+            msg = get_review_recommendation(key)
+            assert "ควรทบทวนเพิ่มเติม" in msg
+        assert "1. ลิมิต" in get_review_recommendation("limits")
+        assert "6. ปริพันธ์ไม่ตรงแบบ" in get_review_recommendation("improper_integrals")
+        assert "เครื่องคิดเลขสัญลักษณ์ SymPy" in get_review_recommendation("all")
+

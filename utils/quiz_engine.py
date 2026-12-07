@@ -36,6 +36,23 @@ LEGACY_QUIZ_TOPIC_LABELS: dict[str, str] = {
     "volume_revolution": "ปริมาตรของรูปทรงตันจากการหมุน",
 }
 
+QUIZ_REVIEW_PAGES: dict[str, str] = {
+    "limits": "หน้า '1. ลิมิต'",
+    "tangent": "หน้า '2. เส้นสัมผัสและอนุพันธ์'",
+    "techniques": "หน้า '3. อินทิเกรตโดยการแทนตัวแปร' และ '4. การอินทิเกรตทีละส่วน'",
+    "area_between": "หน้า '5. พื้นที่ระหว่างเส้นโค้ง'",
+    "improper_integrals": "หน้า '6. ปริพันธ์ไม่ตรงแบบ'",
+    "basic_rules": "หน้า 'ภาพรวมบทเรียนและทฤษฎี' และ 'เครื่องคิดเลขสัญลักษณ์ SymPy'",
+}
+
+
+def get_review_recommendation(topic_key: str) -> str:
+    """Return a topic-specific review recommendation when quiz score is below 50%."""
+    target = QUIZ_REVIEW_PAGES.get(topic_key)
+    if target:
+        return f"ผลการประเมิน: ควรทบทวนเพิ่มเติม แนะนำให้ลองทบทวนและทดลองจำลองแนวคิดใน{target}"
+    return "ผลการประเมิน: ควรทบทวนเพิ่มเติม แนะนำให้กลับไปทบทวนในหน้าบทเรียนและทดลองด้วยเครื่องคิดเลขสัญลักษณ์ SymPy ในหัวข้อที่ตอบผิด"
+
 
 def get_quiz_topic_label(topic_key: str) -> str:
     """Return display label for an active or legacy quiz topic key."""

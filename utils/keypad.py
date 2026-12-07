@@ -10,7 +10,7 @@ def render_math_keypad(
     target_key: str,
     key_prefix: str = "kp",
     expanded: bool = False,
-    include_infinity: bool = True,
+    include_infinity: bool = False,
     title: str = "แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (Math Keypad)",
 ) -> None:
     """Render math shortcut keypad to append tokens into st.session_state[target_key]."""

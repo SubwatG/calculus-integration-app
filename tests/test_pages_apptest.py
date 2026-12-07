@@ -127,3 +127,55 @@ def test_tangent_page_odd_root_negative_a_renders_without_plot_fallback():
     assert "ไม่สามารถวาดกราฟได้" not in warn_text
 
 
+def test_area_between_shortcut_buttons_wrap_latex_roots():
+    """Area shortcut buttons wrap LaTeX intersection bounds in $...$ so pi fractions render via KaTeX."""
+    area_page = str(PAGES_DIR / "area_between.py")
+    at = AppTest.from_file(area_page, default_timeout=30)
+    at.session_state["area_f"] = "sin(x)"
+    at.session_state["area_g"] = "cos(x)"
+    at.session_state["area_a"] = 0.0
+    at.session_state["area_b"] = 3.14
+    at.run(timeout=15)
+    assert not at.exception
+
+    btn_all = at.button(key="btn_apply_all_intersections")
+    assert btn_all is not None
+    assert "$[" in btn_all.label and "]$" in btn_all.label
+    assert r"\pi" in btn_all.label
+
+    btn_sub = at.button(key="btn_apply_sub_loop_1")
+    assert btn_sub is not None
+    assert "$[" in btn_sub.label and "]$" in btn_sub.label
+
+
+def test_solver_keypad_omits_infinity_button():
+    """Solver expression keypad should not include an infinity button that injects into f(x)."""
+    solver_page = str(PAGES_DIR / "solver.py")
+    at = AppTest.from_file(solver_page, default_timeout=30)
+    at.run(timeout=15)
+    assert not at.exception
+    button_labels = [b.label for b in at.button]
+    assert "∞" not in button_labels
+
+
+def test_home_balloons_trigger_once_per_perfect_score(monkeypatch):
+    """Home page triggers balloons at most once per perfect score, not on every search rerun."""
+    import streamlit as st
+
+    balloon_calls: list[int] = []
+    monkeypatch.setattr(st, "balloons", lambda: balloon_calls.append(1))
+
+    home_page = str(PAGES_DIR / "home.py")
+    at = AppTest.from_file(home_page, default_timeout=30)
+    at.session_state["quiz_scores"] = {"limits": {"score": 10, "total": 10}}
+    at.run(timeout=10)
+    assert not at.exception
+    assert len(balloon_calls) == 1
+
+    # Typing into search triggers a rerun, which must not fire balloons again
+    at.text_input(key="home_search").set_value("ลิมิต").run(timeout=10)
+    assert not at.exception
+    assert len(balloon_calls) == 1
+
+
+

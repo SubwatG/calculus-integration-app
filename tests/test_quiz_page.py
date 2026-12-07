@@ -131,3 +131,58 @@ def test_quiz_all_mode_shows_current_question_chapter_badge():
     expected_label = get_quiz_topic_label(q0_topic)
     md_text = "\n".join(m.value for m in at.markdown)
     assert expected_label in md_text
+
+
+def test_quiz_balloons_skip_per_question_and_trigger_once_on_completion(monkeypatch):
+    import streamlit as st
+
+    balloon_calls: list[int] = []
+    monkeypatch.setattr(st, "balloons", lambda: balloon_calls.append(1))
+
+    at = AppTest.from_file(QUIZ_PAGE, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    # Answering a single question correctly must NOT trigger balloons
+    q0 = at.session_state.quiz_questions[0]
+    correct_idx = q0["choices"].index(q0["answer"])
+    r_key = f"radio_choice_{at.session_state.quiz_round}_0_{at.session_state.quiz_attempt_count}"
+    at.radio(key=r_key).set_value(correct_idx).run()
+    at.button(key="btn_submit_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is True
+    assert len(balloon_calls) == 0
+
+    # Completing the quiz with >= 80% triggers balloons once, not on subsequent reruns
+    total_q = len(at.session_state.quiz_questions)
+    at.session_state["quiz_score"] = total_q
+    at.session_state["quiz_done"] = True
+    at.run()
+    assert not at.exception
+    assert len(balloon_calls) == 1
+
+    at.run()
+    assert not at.exception
+    assert len(balloon_calls) == 1
+
+
+def test_quiz_low_score_shows_topic_specific_review_recommendation():
+    at = AppTest.from_file(QUIZ_PAGE, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    # Switch to Chapter 1 (limits) quiz
+    at.radio(key="quiz_topic_selector_main").set_value("[บทที่ 1] ลิมิตและความต่อเนื่อง (10 ข้อ)").run()
+    assert not at.exception
+    assert at.session_state.quiz_active_topic == "limits"
+
+    at.session_state["quiz_score"] = 2
+    at.session_state["quiz_done"] = True
+    at.run()
+    assert not at.exception
+
+    warnings = " ".join(w.value for w in at.warning)
+    assert "1. ลิมิต" in warnings
+    assert "พื้นที่ระหว่างเส้นโค้ง" not in warnings
+
+

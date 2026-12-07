@@ -155,7 +155,7 @@ if f_input.strip() and g_input.strip():
                 btn_cols = st.columns(min(max(len(roots), 1), 3))
                 with btn_cols[0]:
                     st.button(
-                        f"ใช้จุดตัดขอบนอก [{roots_latex[0]}, {roots_latex[-1]}] เป็นช่วงอินทิเกรต",
+                        f"ใช้จุดตัดขอบนอก $[{roots_latex[0]}, {roots_latex[-1]}]$ เป็นช่วงอินทิเกรต",
                         key="btn_apply_all_intersections",
                         use_container_width=True,
                         on_click=_apply_bounds,
@@ -168,7 +168,7 @@ if f_input.strip() and g_input.strip():
                         if idx < len(btn_cols):
                             with btn_cols[idx]:
                                 st.button(
-                                    f"ใช้ช่วงย่อยที่ {idx} [{roots_latex[idx-1]}, {roots_latex[idx]}]",
+                                    f"ใช้ช่วงย่อยที่ {idx} $[{roots_latex[idx-1]}, {roots_latex[idx]}]$",
                                     key=f"btn_apply_sub_loop_{idx}",
                                     use_container_width=True,
                                     on_click=_apply_bounds,

@@ -6,6 +6,7 @@ from utils.quiz_engine import (
     QUIZ_TOPIC_LABELS,
     apply_quiz_submission,
     get_quiz_questions,
+    get_review_recommendation,
     prepare_shuffled_questions,
     resolve_question_topic_label,
 )
@@ -138,6 +139,8 @@ if "quiz_scored_indices" not in st.session_state:
     st.session_state.quiz_scored_indices = set()
 if "quiz_last_wrong_choice" not in st.session_state:
     st.session_state.quiz_last_wrong_choice = None
+if "quiz_celebrated_round" not in st.session_state:
+    st.session_state.quiz_celebrated_round = None
 
 # self-contained init
 if "quiz_scores" not in st.session_state:
@@ -227,7 +230,10 @@ if st.session_state.quiz_done:
     st.progress(final_score / total_q if total_q > 0 else 0)
 
     if percentage >= 80:
-        st.balloons()
+        current_round = st.session_state.get("quiz_round", 0)
+        if st.session_state.quiz_celebrated_round != current_round:
+            st.balloons()
+            st.session_state.quiz_celebrated_round = current_round
         st.markdown(
             f"""
             <div class="celebration-bounce-card" style="
@@ -253,7 +259,7 @@ if st.session_state.quiz_done:
     elif percentage >= 50:
         st.info("ผลการประเมิน: ระดับผ่านเกณฑ์ มีความเข้าใจพื้นฐานที่ดี สามารถทบทวนเพิ่มเติมในหัวข้อที่ตอบผิดได้จากหน้าบทเรียน")
     else:
-        st.warning("ผลการประเมิน: ควรทบทวนเพิ่มเติม แนะนำให้ลองใช้เครื่องมือจำลองในหน้าพื้นที่ระหว่างเส้นโค้งและการแทนตัวแปรเพื่อทบทวนแนวคิด")
+        st.warning(get_review_recommendation(QUIZ_TOPIC))
 
     st.divider()
     st.markdown("### สรุปคำตอบและคำอธิบายรายข้อ")
@@ -411,7 +417,6 @@ else:
 
         else:
             if current_choice == q["answer"]:
-                st.balloons()
                 st.markdown(
                     """
                     <div class="celebration-bounce-card" style="

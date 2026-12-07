@@ -89,7 +89,7 @@ preview_math_expr(st.session_state.get("solver_expr", ""))
 render_syntax_guide()
 
 # Math Keypad Reusable Component
-render_math_keypad(target_key="solver_expr", key_prefix="solver_kp", expanded=True, include_infinity=True)
+render_math_keypad(target_key="solver_expr", key_prefix="solver_kp", expanded=True, include_infinity=False)
 
 # Quick Preset Examples based on operation
 st.caption("ตัวอย่างโจทย์ยอดนิยม (คลิกเพื่อทดสอบทันที):")

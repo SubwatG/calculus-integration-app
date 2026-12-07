@@ -11,6 +11,9 @@ render_hero(
     "เว็บแอปพลิเคชันสำหรับฝึกฝนและเรียนรู้แคลคูลัสผ่านกราฟเชิงโต้ตอบและการคำนวณทีละขั้น",
 )
 
+if "home_celebrated_score_sig" not in st.session_state:
+    st.session_state["home_celebrated_score_sig"] = None
+
 st.markdown(
     """
     <style>
@@ -228,7 +231,10 @@ if latest_score is not None:
             st.switch_page("pages/history.py")
     st.progress(min(1.0, max(0.0, s / t)) if t > 0 else 0.0)
     if s == t and t > 0:
-        st.balloons()
+        score_sig = (latest_score["topic_key"], s, t, score_summary["topics_completed"])
+        if st.session_state["home_celebrated_score_sig"] != score_sig:
+            st.balloons()
+            st.session_state["home_celebrated_score_sig"] = score_sig
         st.success("ทำคะแนนเต็มในหมวดล่าสุด", icon=":material/check_circle:")
 else:
     col_sc1, col_sc2 = st.columns([3, 1])
