@@ -233,7 +233,6 @@ else:
             lambda: plot_area_between(res["f_expr"], res["g_expr"], a_val, b_val),
         )
 
-        st.markdown("### ขั้นตอนการคำนวณอย่างละเอียด")
-        render_steps(res["steps"])
+        render_steps(res["steps"], title="### ขั้นตอนการคำนวณอย่างละเอียด")
     else:
         st.error(res["error"])

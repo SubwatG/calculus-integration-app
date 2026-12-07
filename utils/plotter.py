@@ -66,7 +66,7 @@ def render_plotly_or_static(
 
 def _apply_default_layout(
     fig: Any,
-    title: str,
+    title: str | dict[str, Any],
     xaxis_title: str = "x",
     yaxis_title: str = "y",
     height: int | None = None,
@@ -917,10 +917,18 @@ def plot_area_between_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"พื้นที่ระหว่างเส้นโค้งบนช่วง [{a:g}, {b:g}]",
+        title=dict(
+            text=f"พื้นที่ระหว่างเส้นโค้งบนช่วง [{a:g}, {b:g}]",
+            x=0.02,
+            xanchor="left",
+            y=1.0,
+            yref="paper",
+            yanchor="bottom",
+            pad=dict(b=12),
+        ),
         xaxis_title=var_name,
         yaxis_title="y",
-        margin=dict(l=40, r=20, t=56, b=110),
+        margin=dict(l=40, r=20, t=76, b=110),
         legend=dict(
             orientation="h",
             yanchor="top",
@@ -1673,10 +1681,18 @@ def plot_improper_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"ปริพันธ์ไม่ตรงแบบ ({shade_label})",
+        title=dict(
+            text=f"ปริพันธ์ไม่ตรงแบบ ({shade_label})",
+            x=0.02,
+            xanchor="left",
+            y=1.0,
+            yref="paper",
+            yanchor="bottom",
+            pad=dict(b=12),
+        ),
         xaxis_title=var_name,
         yaxis_title="y",
-        margin=dict(l=40, r=20, t=56, b=95),
+        margin=dict(l=40, r=20, t=76, b=95),
         legend=dict(
             orientation="h",
             yanchor="top",

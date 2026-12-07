@@ -138,7 +138,7 @@ _MATH_SCROLL_CSS = """
     max-width: 100% !important;
     min-width: 0 !important;
     margin: 0.45rem 0 !important;
-    padding: 0.75rem 0.5rem 0.5rem 0.5rem !important;
+    padding: 0.75rem 0.2rem 0.5rem 0.2rem !important;
     box-sizing: border-box !important;
     overflow-x: auto !important;
     overflow-y: visible !important;

@@ -309,6 +309,25 @@ def test_plot_tangent_and_limit_handle_odd_roots_on_negative_domain():
         plt.close(fig_lm)
 
 
+def test_plot_area_and_improper_title_clears_mobile_modebar():
+    """U1 visual: Area and improper Plotly titles sit below the top-right modebar and keep legend at bottom."""
+    from utils.plotter import plot_area_between_plotly, plot_improper_plotly
+
+    x = sp.Symbol("x")
+    fig_area = plot_area_between_plotly(sp.cos(x), x, 0.0, 1.6, crossings=[0.739085])
+    assert fig_area.layout.margin.t >= 70
+    assert fig_area.layout.title.yref == "paper"
+    assert fig_area.layout.title.yanchor == "bottom"
+    assert fig_area.layout.legend.y < 0
+
+    fig_imp = plot_improper_plotly(1 / x**2, 1.0, "inf")
+    assert fig_imp.layout.margin.t >= 70
+    assert fig_imp.layout.title.yref == "paper"
+    assert fig_imp.layout.title.yanchor == "bottom"
+    assert fig_imp.layout.legend.y < 0
+
+
+
 
 
 
