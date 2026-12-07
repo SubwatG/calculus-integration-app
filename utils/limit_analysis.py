@@ -20,6 +20,39 @@ def to_sympy_point(value: float | int | sp.Expr) -> sp.Expr:
     return sp.Rational(str(value))
 
 
+def real_odd_root_branch(expr: sp.Expr, h: sp.Symbol | None = None) -> sp.Expr:
+    """Rewrite rational powers with an odd denominator to their real-valued branch.
+
+    SymPy uses the principal complex branch for negative bases (e.g. ``(-1)**(1/3)``
+    becomes ``exp(I*pi/3)``), whereas real calculus treats odd roots as real-valued
+    on all of R: ``|base|**(p/q)`` for even ``p`` and ``sign(base)*|base|**(p/q)``
+    for odd ``p``. When ``h`` (positive infinitesimal approaching 0+) is provided,
+    resolve the local sign via ``_leading_sign`` so SymPy gets a clean sign-free
+    power expression near ``h = 0+``.
+    """
+    if not isinstance(expr, sp.Basic):
+        return expr
+    if getattr(expr, "is_Pow", False):
+        base, exp = expr.as_base_exp()
+        base = real_odd_root_branch(base, h=h)
+        exp = real_odd_root_branch(exp, h=h)
+        if exp.is_Rational and exp.q > 1 and exp.q % 2 == 1:
+            p, q = int(exp.p), int(exp.q)
+            if h is not None:
+                lead_pos = _leading_sign(base, h)
+                if lead_pos is True:
+                    return sp.Pow(base, sp.Rational(p, q))
+                if lead_pos is False:
+                    magnitude = sp.Pow(-base, sp.Rational(p, q))
+                    return -magnitude if p % 2 else magnitude
+            magnitude = sp.Abs(base) ** sp.Rational(p, q)
+            return sp.sign(base) * magnitude if p % 2 else magnitude
+        return sp.Pow(base, exp)
+    if not expr.args:
+        return expr
+    return expr.func(*[real_odd_root_branch(arg, h=h) for arg in expr.args])
+
+
 def _leading_sign(expr: sp.Expr, h: sp.Symbol) -> bool | None:
     """Sign of ``expr`` for sufficiently small positive ``h``.
 
@@ -176,16 +209,17 @@ def _classify(left, right) -> str:
 
 def _is_defined_real_at_point(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> bool:
     """True when ``expr`` is defined as a finite real number at ``var = point``."""
-    check_expr = expr
+    real_expr = real_odd_root_branch(expr)
+    check_expr = real_expr
     if expr.has(sp.Piecewise):
         try:
-            check_expr = expr.subs(var, point)
+            check_expr = real_expr.subs(var, point)
         except Exception:
             return False
     else:
         for log_atom in expr.atoms(sp.log):
             try:
-                arg_val = log_atom.args[0].subs(var, point)
+                arg_val = real_odd_root_branch(log_atom.args[0]).subs(var, point)
                 if arg_val.has(sp.nan, sp.zoo, sp.oo, -sp.oo, sp.I):
                     return False
                 if arg_val.is_real is False or arg_val.is_positive is False:
@@ -199,7 +233,7 @@ def _is_defined_real_at_point(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> 
         for power in expr.atoms(sp.Pow):
             base, exponent = power.as_base_exp()
             try:
-                b_val = base.subs(var, point)
+                b_val = real_odd_root_branch(base).subs(var, point)
                 if b_val.has(sp.nan, sp.zoo, sp.oo, -sp.oo, sp.I):
                     return False
                 if exponent.is_negative is True and (b_val == 0 or b_val.is_zero is True):
@@ -216,7 +250,7 @@ def _is_defined_real_at_point(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> 
                 return False
 
     try:
-        val = check_expr if expr.has(sp.Piecewise) else expr.subs(var, point)
+        val = check_expr if expr.has(sp.Piecewise) else real_expr.subs(var, point)
         if val.has(sp.nan, sp.zoo, sp.oo, -sp.oo, sp.I):
             return False
         if val.is_extended_real is False or val.is_finite is False:
@@ -231,7 +265,10 @@ def _is_defined_real_at_point(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> 
 
 def analyze_finite_limit(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> dict:
     h = sp.Dummy("h", positive=True)
-    left_expr, right_expr = (_nearby_piece(expr.subs(var, point + sign * h)) for sign in (-1, 1))
+    left_expr, right_expr = (
+        real_odd_root_branch(_nearby_piece(expr.subs(var, point + sign * h)), h=h)
+        for sign in (-1, 1)
+    )
     left_real = _approaches_zero(left_expr, h)
     right_real = _approaches_zero(right_expr, h)
     left = _one_sided_limit(left_expr, h) if left_real else None

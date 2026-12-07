@@ -334,6 +334,44 @@ class TestSolveSubstitution:
         assert res["result"].free_symbols <= {x}
         assert sp.simplify(sp.diff(res["result"], x) - sp.asin(x)) == 0
 
+    @pytest.mark.parametrize(
+        "expr_str,expected_u",
+        [
+            ("x*sqrt(x+1)", "x + 1"),
+            ("x*sqrt(2*x+1)", "2*x + 1"),
+            ("x/(x+1)", "x + 1"),
+            ("x*(x+3)**4", "x + 3"),
+        ],
+    )
+    def test_solve_substitution_algebraic_adjustment_cases(self, expr_str, expected_u):
+        """Auto-solver must use substitution with algebraic adjustment instead of standard fallback."""
+        res = solve_substitution(expr_str)
+        assert res["ok"] is True, expr_str
+        assert res["method"] == "substitution", expr_str
+        assert str(res["u_candidate"]) == expected_u, expr_str
+        steps_text = "\n".join(res["steps"])
+        assert "จัดรูปพีชคณิตเสริม" in steps_text
+        assert "สูตรพื้นฐานของแคลคูลัส" not in steps_text
+        assert r"\frac{du}{1}" not in steps_text
+        # Verify derivative recovers integrand on a positive real sample point
+        x = sp.Symbol("x", real=True)
+        antideriv = res["result"].subs(sp.Symbol("x"), x)
+        orig = sp.sympify(expr_str).subs(sp.Symbol("x"), x)
+        diff_val = float(sp.diff(antideriv, x).subs(x, 2.0).evalf())
+        orig_val = float(orig.subs(x, 2.0).evalf())
+        assert diff_val == pytest.approx(orig_val, abs=1e-9)
+
+    @pytest.mark.parametrize("expr_str", ["2^x*cos(x)", "x*2^x"])
+    def test_solve_substitution_general_base_exponential_routes_to_by_parts(self, expr_str):
+        """General base exponentials (a^x) multiplied by trig/poly must recommend by_parts."""
+        res = solve_substitution(expr_str)
+        assert res["ok"] is True, expr_str
+        assert res["method"] == "by_parts", expr_str
+        assert res["u_candidate"] is None
+        x = sp.Symbol("x")
+        orig = sp.sympify(expr_str.replace("^", "**"))
+        assert sp.simplify(sp.diff(res["result"], x) - orig) == 0
+
 
 def test_substitution_page_apptest_render():
     from pathlib import Path

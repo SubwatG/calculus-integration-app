@@ -1,7 +1,7 @@
 import re
 from typing import Any
 import sympy as sp
-from utils.limit_analysis import analyze_finite_limit, to_sympy_point
+from utils.limit_analysis import analyze_finite_limit, real_odd_root_branch, to_sympy_point
 from sympy.calculus.accumulationbounds import AccumulationBounds
 from sympy.parsing.sympy_parser import (
     convert_xor,
@@ -211,13 +211,43 @@ def _integrate_via_exp_substitution(expr: sp.Expr, var: sp.Symbol) -> sp.Expr | 
     return None
 
 
+def _diff_real(expr: sp.Expr, var: sp.Symbol) -> sp.Expr:
+    """Differentiate with a real assumption when Abs is present to avoid complex re()/im() forms."""
+    if expr.has(sp.Abs):
+        var_real = sp.Symbol(var.name, real=True)
+        return sp.diff(expr.subs(var, var_real), var_real).subs(var_real, var)
+    return sp.diff(expr, var)
+
+
+def _integrate_real_abs(expr: sp.Expr, var: sp.Symbol) -> sp.Expr | None:
+    """Integrate real-valued expressions containing Abs on R."""
+    if not expr.has(sp.Abs):
+        return None
+    if expr == sp.Abs(var):
+        return var * sp.Abs(var) / sp.Integer(2)
+    var_real = sp.Symbol(var.name, real=True)
+    try:
+        res_real = sp.integrate(expr.subs(var, var_real), var_real)
+        if not res_real.has(sp.Integral):
+            return res_real.subs(var_real, var)
+    except Exception:
+        return None
+    return None
+
+
 def _integrate_prefer_real(expr: sp.Expr, var: sp.Symbol) -> tuple[sp.Expr, sp.Expr]:
-    """Integrate, retrying a real exponential substitution when SymPy returns RootSum/unevaluated forms.
+    """Integrate, retrying real Abs or exponential substitution when SymPy returns RootSum/unevaluated forms.
 
     Returns (antiderivative, expression actually integrated). A fallback is accepted only when its
     derivative recovers the original integrand exactly.
     """
+    if expr == sp.Abs(var):
+        return var * sp.Abs(var) / sp.Integer(2), expr
     result = sp.integrate(expr, var)
+    if result.has(sp.Integral) and expr.has(sp.Abs):
+        abs_candidate = _integrate_real_abs(expr, var)
+        if abs_candidate is not None:
+            return abs_candidate, expr
     if result.has(sp.RootSum) or result.has(sp.Integral):
         candidate = _integrate_via_exp_substitution(expr, var)
         if candidate is not None:
@@ -395,7 +425,8 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
             )
             sub_results = []
             for term in terms:
-                sub_res = sp.integrate(term, var_sym)
+                sub_res, _ = _integrate_prefer_real(term, var_sym)
+                sub_res = _wrap_new_logs(sub_res, term)
                 sub_results.append(f"\\int \\left({_to_latex(term)}\\right) \\, d{v_lat} = {_to_latex(sub_res)}")
             steps.append(
                 f"คำนวณอินทิเกรตทีละพจน์: "
@@ -450,6 +481,21 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
             steps.append(
                 f"ตรวจสอบความถูกต้องโดยการหาอนุพันธ์กลับ: "
                 f"\\frac{{d}}{{d{v_lat}}}[\\ln|{v_lat}| + C] = \\frac{{1}}{{{v_lat}}}"
+            )
+        elif expr == sp.Abs(var_sym):
+            steps.append(
+                f"แยกพิจารณานิยามค่าสัมบูรณ์บนจำนวนจริง: "
+                f"เมื่อ ${v_lat} \\ge 0$ จะได้ $|{v_lat}| = {v_lat}$ มีปฏิยานุพันธ์ $\\frac{{{v_lat}^2}}{{2}}$ "
+                f"และเมื่อ ${v_lat} < 0$ จะได้ $|{v_lat}| = -{v_lat}$ มีปฏิยานุพันธ์ $-\\frac{{{v_lat}^2}}{{2}}$"
+            )
+            steps.append(
+                f"รวมคำตอบในรูปปิดเดียว: "
+                f"ทั้งสองกรณีรวมเขียนเป็นนิพจน์เดียวได้ว่า:\n"
+                f"\\int |{v_lat}| \\, d{v_lat} = \\frac{{{v_lat}|{v_lat}|}}{{2}} + C"
+            )
+            steps.append(
+                f"ตรวจสอบความถูกต้องโดยการหาอนุพันธ์กลับ: "
+                f"\\frac{{d}}{{d{v_lat}}}\\left[\\frac{{{v_lat}|{v_lat}|}}{{2}} + C\\right] = |{v_lat}|"
             )
         else:
             u_cand = None
@@ -530,7 +576,7 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
         else:
             var_sym = var
 
-        result = sp.diff(expr, var_sym)
+        result = _diff_real(expr, var_sym)
         v_lat = _to_latex(var_sym)
 
         steps: list[str] = [
@@ -585,7 +631,7 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
             )
             sub_results = []
             for term in terms:
-                sub_res = sp.diff(term, var_sym)
+                sub_res = _diff_real(term, var_sym)
                 sub_results.append(f"\\frac{{d}}{{d{v_lat}}}\\left[{_to_latex(term)}\\right] = {_to_latex(sub_res)}")
             steps.append(
                 f"หาอนุพันธ์ของแต่ละพจน์: "
@@ -599,8 +645,8 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
             )
         numer, denom = expr.as_numer_denom()
         if denom != 1 and denom.has(var_sym) and numer.has(var_sym):
-            du = sp.diff(numer, var_sym)
-            dv = sp.diff(denom, var_sym)
+            du = _diff_real(numer, var_sym)
+            dv = _diff_real(denom, var_sym)
             u_lat = _to_latex(numer)
             denom_lat = _to_latex(denom)
             du_lat = _to_latex(du)
@@ -628,7 +674,7 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
             )
         elif expr.func in (sp.sin, sp.cos, sp.tan, sp.exp, sp.log, sp.asin, sp.atan, sp.acos) and expr.args[0] != var_sym and expr.args[0].has(var_sym):
             g = expr.args[0]
-            du = sp.diff(g, var_sym)
+            du = _diff_real(g, var_sym)
             u_sym = sp.Symbol("u")
             outer_f = expr.func(u_sym)
             df_du = sp.diff(outer_f, u_sym).subs(u_sym, g)
@@ -657,7 +703,7 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
         elif isinstance(expr, sp.Pow) and expr.args[0] != var_sym and expr.args[0].has(var_sym) and expr.args[1].is_number:
             g = expr.args[0]
             n = expr.args[1]
-            du = sp.diff(g, var_sym)
+            du = _diff_real(g, var_sym)
             g_lat = _to_latex(g)
             n_lat = _to_latex(n)
             nm1_lat = _to_latex(n - 1)
@@ -686,8 +732,8 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
                 )
                 steps.append(
                     f"กำหนดฟังก์ชันย่อย: "
-                    f"u = {_to_latex(u)} \\implies \\frac{{du}}{{d{v_lat}}} = {_to_latex(sp.diff(u, var_sym))}\n"
-                    f"v = {_to_latex(v)} \\implies \\frac{{dv}}{{d{v_lat}}} = {_to_latex(sp.diff(v, var_sym))}"
+                    f"u = {_to_latex(u)} \\implies \\frac{{du}}{{d{v_lat}}} = {_to_latex(_diff_real(u, var_sym))}\n"
+                    f"v = {_to_latex(v)} \\implies \\frac{{dv}}{{d{v_lat}}} = {_to_latex(_diff_real(v, var_sym))}"
                 )
                 steps.append(
                     f"แทนค่าในสูตรผลคูณและจัดรูป: "
@@ -722,6 +768,20 @@ def differentiate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str
             steps.append(
                 f"ใช้สูตรอนุพันธ์ของฟังก์ชันลอการิทึมธรรมชาติ: "
                 f"\\frac{{d}}{{d{v_lat}}}[\\ln({v_lat})] = \\frac{{1}}{{{v_lat}}} \\quad ({v_lat} > 0)"
+            )
+        elif expr == sp.Abs(var_sym):
+            steps.append(
+                f"ใช้สูตรอนุพันธ์ของฟังก์ชันค่าสัมบูรณ์บนจำนวนจริง: "
+                f"เมื่อ ${v_lat} > 0$ ได้ความชัน $+1$ และเมื่อ ${v_lat} < 0$ ได้ความชัน $-1$ (ไม่มีอนุพันธ์ที่ ${v_lat} = 0$ เพราะเป็นจุดหักมุม):\n"
+                f"\\frac{{d}}{{d{v_lat}}}[|{v_lat}|] = \\operatorname{{sign}}({v_lat}) \\quad ({v_lat} \\neq 0)"
+            )
+        elif isinstance(expr, sp.Abs) and expr.args[0].has(var_sym):
+            g = expr.args[0]
+            du = _diff_real(g, var_sym)
+            steps.append(
+                f"ใช้กฎลูกโซ่สำหรับฟังก์ชันค่าสัมบูรณ์บนจำนวนจริง: "
+                f"กำหนด $u = {_to_latex(g)}$ จะได้ $\\frac{{d}}{{d{v_lat}}}[|u|] = \\operatorname{{sign}}(u) \\cdot \\frac{{du}}{{d{v_lat}}}$ เมื่อ $u \\neq 0$:\n"
+                f"\\frac{{d}}{{d{v_lat}}}\\left[{_to_latex(expr)}\\right] = \\operatorname{{sign}}\\left({_to_latex(g)}\\right) \\cdot \\left({_to_latex(du)}\\right) = {_to_latex(result)}"
             )
         else:
             steps.append(
@@ -845,7 +905,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
             latex_str = f"\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) = {res_latex}"
 
             try:
-                direct_val = expr.subs(var_sym, a_sp)
+                direct_val = real_odd_root_branch(expr).subs(var_sym, a_sp)
                 if direct_val.is_number and direct_val.is_finite and (direct_val - result).is_zero is True:
                     steps.append(
                         f"ทดสอบการแทนค่าโดยตรง: ฟังก์ชันต่อเนื่องที่จุดนี้ สามารถแทนค่าได้ทันที\nf({pt_str}) = {_to_latex(direct_val)}"

@@ -37,6 +37,26 @@ SPECIAL_FUNCTIONS: dict[str, tuple[str, str, str]] = {
         r"$\operatorname{Ci}(x)=-\int_x^\infty \frac{\cos t}{t}\,dt$",
         r"\operatorname{Ci}",
     ),
+    "Shi": (
+        "ฟังก์ชันปริพันธ์ไฮเปอร์โบลิกไซน์",
+        r"$\operatorname{Shi}(x)=\int_0^x \frac{\sinh t}{t}\,dt$",
+        r"\operatorname{Shi}",
+    ),
+    "Chi": (
+        "ฟังก์ชันปริพันธ์ไฮเปอร์โบลิกโคไซน์",
+        r"$\operatorname{Chi}(x)=\gamma+\ln x+\int_0^x \frac{\cosh t - 1}{t}\,dt$",
+        r"\operatorname{Chi}",
+    ),
+    "fresnels": (
+        "ฟังก์ชันเฟรสเนลไซน์",
+        r"$S(x)=\int_0^x \sin\left(\frac{\pi t^2}{2}\right)\,dt$",
+        r"S",
+    ),
+    "fresnelc": (
+        "ฟังก์ชันเฟรสเนลโคไซน์",
+        r"$C(x)=\int_0^x \cos\left(\frac{\pi t^2}{2}\right)\,dt$",
+        r"C",
+    ),
     "li": (
         "ฟังก์ชันปริพันธ์ลอการิทึม",
         r"$\operatorname{li}(x)=\int_0^x \frac{dt}{\ln t}$",

@@ -33,7 +33,7 @@ from utils.sympy_solver import (
     _get_variable,
     sanitize_math_input,
 )
-from utils.limit_analysis import analyze_finite_limit
+from utils.limit_analysis import analyze_finite_limit, real_odd_root_branch
 
 LOCAL_MATH_DICT = {
     "e": sp.E,
@@ -518,7 +518,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             )
 
             try:
-                lim_val = sp.limit(expr, var_sym, a_sp)
+                lim_val = sp.limit(real_odd_root_branch(expr), var_sym, a_sp)
             except Exception:
                 lim_val = None
 
@@ -679,7 +679,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             # Pedagogical Decision Hierarchy (Levels 1-5)
             # -----------------------------------------------------
             try:
-                f_a = _safe_simplify(expr.subs(var_sym, a_sp))
+                f_a = _safe_simplify(real_odd_root_branch(expr).subs(var_sym, a_sp))
             except Exception:
                 f_a = None
             f_a_num = _as_finite_float(f_a)

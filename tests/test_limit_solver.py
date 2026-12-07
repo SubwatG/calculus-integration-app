@@ -523,3 +523,51 @@ class TestCalculatorSharesRealDomainAnalysis:
         ):
             res = compute_limit(expr, a)
             assert (res["status"], res["left_limit"], res["right_limit"]) == (status, left, right), expr
+
+
+class TestOddRootRealDomainLimits:
+    """Odd rational powers are defined on all of R, including negative bases."""
+
+    @pytest.mark.parametrize(
+        "expr,a,expected",
+        [
+            ("x**(1/3)", 0, sp.Integer(0)),
+            ("x**(1/3)", -1, sp.Integer(-1)),
+            ("x**(2/3)", 0, sp.Integer(0)),
+            ("(x-1)**(1/3)", 1, sp.Integer(0)),
+            ("x**(1/5)", 0, sp.Integer(0)),
+            ("(x**(1/3)+1)/(x+1)", -1, sp.Rational(1, 3)),
+        ],
+    )
+    def test_odd_roots_have_two_sided_finite_limits(self, expr, a, expected):
+        from utils.sympy_solver import compute_limit
+
+        for solve in (compute_limit_near, compute_limit):
+            res = solve(expr, a)
+            assert res["ok"] is True, (solve.__name__, expr, a)
+            assert res["status"] == "finite", (solve.__name__, expr, a, res)
+            assert res["left_limit"] == expected, (solve.__name__, expr, a)
+            assert res["right_limit"] == expected, (solve.__name__, expr, a)
+            assert float(res["result"]) == pytest.approx(float(expected))
+
+    def test_odd_root_poles_and_nested_even_root_domain(self):
+        from utils.sympy_solver import compute_limit
+
+        for solve in (compute_limit_near, compute_limit):
+            r_odd_pole = solve("1/x**(1/3)", 0)
+            assert (r_odd_pole["status"], r_odd_pole["left_limit"], r_odd_pole["right_limit"]) == ("dne", -sp.oo, sp.oo)
+
+            r_even_num_pole = solve("1/x**(2/3)", 0)
+            assert (r_even_num_pole["status"], r_even_num_pole["left_limit"], r_even_num_pole["right_limit"]) == ("infinite", sp.oo, sp.oo)
+
+            r_shifted_pole = solve("1/(x**(1/3)+1)", -1)
+            assert (r_shifted_pole["status"], r_shifted_pole["left_limit"], r_shifted_pole["right_limit"]) == ("dne", -sp.oo, sp.oo)
+
+            r_sqrt_cbrt = solve("sqrt(x**(1/3))", 0)
+            assert (r_sqrt_cbrt["status"], r_sqrt_cbrt["left_limit"], r_sqrt_cbrt["right_limit"]) == ("right_only", None, 0)
+
+    def test_odd_root_at_negative_infinity(self):
+        res = compute_limit_near("x**(1/3)", "-inf")
+        assert res["ok"] is True
+        assert res["status"] == "infinite"
+        assert res["left_limit"] == -sp.oo

@@ -116,7 +116,7 @@ calculus-integration-app/
 ├── data/
 │   ├── lessons/                # เอกสารอ้างอิง Markdown ภาษาไทย (cal1/cal2)
 │   └── quizzes/                # คลังข้อสอบ JSON (6 บทเรียนหลัก 60 ข้อ)
-├── tests/                      # ชุดทดสอบอัตโนมัติ (pytest tests/ -v ผ่านครบ 507/507 เคส)
+├── tests/                      # ชุดทดสอบอัตโนมัติ (pytest tests/ -v ผ่านครบ 535/535 เคส)
 └── docs/                       # ศูนย์รวมเอกสารโครงการ (ดูรายละเอียดใน docs/README.md)
 ```
 

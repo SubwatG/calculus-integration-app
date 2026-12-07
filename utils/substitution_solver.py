@@ -186,8 +186,12 @@ def _detect_exp_rational_u(expr: sp.Expr, var: sp.Symbol) -> tuple[sp.Expr, sp.E
 
 
 def _format_dx_from_du(du_expr: sp.Expr, var_sym: sp.Symbol) -> str:
-    """Format dx in terms of du, avoiding compound fractions like du/(1/x)."""
+    """Format dx in terms of du, avoiding compound fractions like du/(1/x) or du/1."""
     try:
+        if du_expr == 1 or du_expr == sp.Integer(1):
+            return "du"
+        if du_expr == -1 or du_expr == sp.Integer(-1):
+            return "-du"
         numer, denom = du_expr.as_numer_denom()
         if denom != 1 and denom != sp.Integer(1):
             inv_du = sp.cancel(1 / du_expr)
@@ -197,6 +201,68 @@ def _format_dx_from_du(du_expr: sp.Expr, var_sym: sp.Symbol) -> str:
         return f"\\frac{{du}}{{{_to_latex(du_expr)}}}"
     except Exception:
         return f"\\frac{{du}}{{{_to_latex(du_expr)}}}"
+
+
+def _detect_algebraic_u_candidate(
+    expr: sp.Expr,
+    var: sp.Symbol = X,
+) -> tuple[sp.Expr, sp.Expr, sp.Expr, sp.Expr] | None:
+    """Detect affine u = a*var + b requiring algebraic back-substitution (e.g. x*sqrt(x+1)).
+
+    Returns (u_candidate, du_candidate, var_in_terms_of_u, expanded_integrand_u) or None.
+    Only accepts candidates whose transformed integrand expands into standard integrable terms.
+    """
+    candidates: list[sp.Expr] = []
+    for node in expr.atoms(sp.Pow):
+        base = node.base
+        if (
+            base != var
+            and base.has(var)
+            and not base.is_number
+            and _is_affine_in(base, var)
+            and (not node.exp.is_Integer or abs(int(node.exp)) >= 2)
+        ):
+            candidates.append(base)
+
+    numer, denom = expr.as_numer_denom()
+    if denom != 1 and denom != var and denom.has(var) and _is_affine_in(denom, var):
+        candidates.append(denom)
+
+    u_sym = sp.Symbol("u", real=True)
+    seen: set[sp.Expr] = set()
+    for c in candidates:
+        if c in seen:
+            continue
+        seen.add(c)
+        du = sp.diff(c, var)
+        if du == 0 or du.has(var):
+            continue
+        try:
+            sols = sp.solve(sp.Eq(u_sym, c), var)
+            if len(sols) != 1:
+                continue
+            x_sol = sols[0]
+            subbed = sp.expand(sp.simplify((expr / du).subs(var, x_sol)))
+            if not (subbed.free_symbols <= {u_sym}):
+                continue
+            if sp.simplify(du * subbed.subs(u_sym, c) - expr) != 0:
+                continue
+            if not check_standard_form(subbed, u_sym):
+                continue
+            int_u = sp.integrate(subbed, u_sym)
+            if int_u.has(sp.Integral) or any(int_u.has(f) for f in SPECIAL_FUNCS):
+                continue
+            return c, du, x_sol, subbed
+        except Exception:
+            continue
+    return None
+
+
+def _is_exp_factor(factor: sp.Expr, var: sp.Symbol) -> bool:
+    """True when factor contains e^(...) or a^g(var) with numeric base a."""
+    if factor.has(sp.exp):
+        return True
+    return any(node.base.is_number and node.exp.has(var) for node in factor.atoms(sp.Pow))
 
 
 def _detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, sp.Expr, str] | None:
@@ -213,7 +279,7 @@ def _detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr,
     log_factors = [f for f in factors if f.has(sp.log)]
     inv_trig_factors = [f for f in factors if any(f.has(cls) for cls in (sp.atan, sp.asin, sp.acos))]
     poly_factors = [f for f in factors if f.is_polynomial(var)]
-    exp_factors = [f for f in factors if f.has(sp.exp)]
+    exp_factors = [f for f in factors if _is_exp_factor(f, var)]
     trig_factors = [f for f in factors if any(f.has(cls) for cls in (sp.sin, sp.cos, sp.tan))]
 
     # LIATE Rule:
@@ -420,6 +486,12 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         if not is_clean_usub:
             parts_cand = _detect_parts_candidate(expr, var_sym)
 
+        algebraic_x_sol = None
+        if u_cand is None and parts_cand is None:
+            alg_u = _detect_algebraic_u_candidate(expr, var_sym)
+            if alg_u is not None:
+                u_cand, du_cand, algebraic_x_sol, integrand_u_override = alg_u
+
         # Route B: Integration by Parts
         if parts_cand is not None:
             u_p, dv_p, parts_reason = parts_cand
@@ -492,17 +564,31 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
             integral_u_disp = _wrap_new_logs(integral_u, integrand_u)
 
             steps.append(
-                f"เลือกวิธี: การเปลี่ยนตัวแปร (Integration by Substitution) โดยเลือกฟังก์ชันก้อนในที่มีอนุพันธ์คูณร่วมอยู่"
+                "เลือกวิธี: การเปลี่ยนตัวแปรพร้อมการจัดรูปพีชคณิตเสริม (Integration by Substitution)"
+                if algebraic_x_sol is not None
+                else "เลือกวิธี: การเปลี่ยนตัวแปร (Integration by Substitution) โดยเลือกฟังก์ชันก้อนในที่มีอนุพันธ์คูณร่วมอยู่"
             )
             dx_lat = _format_dx_from_du(du_cand, var_sym)
-            steps.append(
-                f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = {_to_latex(du_cand)} \\, d{v_lat}$ หรือ $d{v_lat} = {dx_lat}$"
+            if du_cand == 1 or du_cand == sp.Integer(1):
+                du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = d{v_lat}$"
+            else:
+                du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = {_to_latex(du_cand)} \\, d{v_lat}$ หรือ $d{v_lat} = {dx_lat}$"
+            steps.append(du_step)
+            if algebraic_x_sol is not None:
+                steps.append(
+                    f"จัดรูปพีชคณิตเสริม: จาก $u = {_to_latex(u_cand)}$ แก้สมการหา ${v_lat}$ ในรูปของ $u$ ได้เป็น "
+                    f"${v_lat} = {_to_latex(algebraic_x_sol)}$ เพื่อนำไปแทนตัวแปร ${v_lat}$ ที่ยังเหลืออยู่"
+                )
+            integrand_u_tex = (
+                f"\\left({_to_latex(integrand_u)}\\right)"
+                if isinstance(integrand_u, sp.Add)
+                else _to_latex(integrand_u)
             )
             steps.append(
-                f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(integrand_u)} \\, du$"
+                f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {integrand_u_tex} \\, du$"
             )
             steps.append(
-                f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(integrand_u)} \\, du = {_to_latex(integral_u_disp)} + C$"
+                f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {integrand_u_tex} \\, du = {_to_latex(integral_u_disp)} + C$"
             )
             steps.append(
                 f"แทนค่ากลับ: แทนค่า $u = {_to_latex(u_cand)}$ กลับคืน:\n${_to_latex(antideriv)} + C$"

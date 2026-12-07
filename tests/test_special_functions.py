@@ -90,3 +90,11 @@ def test_descriptions_use_consistent_thai_integral_terminology():
     for name, (thai_name, desc, _) in SPECIAL_FUNCTIONS.items():
         assert "อินทิกรัล" not in thai_name, (name, thai_name)
         assert "อินทิกรัล" not in desc, (name, desc)
+
+
+def test_fresnel_and_hyperbolic_integrals_are_detected():
+    assert special_functions_in(sp.fresnels(x)) == ["fresnels"]
+    assert special_functions_in(sp.fresnelc(x)) == ["fresnelc"]
+    assert special_functions_in(sp.Shi(x)) == ["Shi"]
+    assert special_functions_in(sp.Chi(x)) == ["Chi"]
+    assert "เฟรสเนล" in describe_special_functions(["fresnels"])

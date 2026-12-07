@@ -12,7 +12,9 @@ from sympy.parsing.sympy_parser import (
     standard_transformations,
 )
 
+from utils.special_functions import has_special_function
 from utils.substitution_solver import (
+    SPECIAL_FUNCS,
     _detect_u_candidate,
     _get_domain_note,
     _to_latex,
@@ -208,6 +210,30 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
         v_lat = _to_latex(var_sym)
         domain_note = _get_domain_note(expr, var_sym)
         antideriv = sp.integrate(expr, var_sym)
+
+        has_special = (
+            not antideriv.has(sp.Integral)
+            and (has_special_function(antideriv) or any(antideriv.has(f) for f in SPECIAL_FUNCS))
+        )
+        if has_special:
+            antideriv = _wrap_new_logs(antideriv, expr)
+            warning = "ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน (Non-Elementary Antiderivative)"
+            return {
+                "ok": True,
+                "result": antideriv,
+                "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
+                "steps": [
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    "ข้อสังเกตเชิงแนวคิด: ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน (Non-Elementary Antiderivative) ตามทฤษฎีบทของ Liouville จึงไม่สามารถหาคำตอบในรูปมูลฐานด้วยวิธีอินทิเกรตทีละส่วนหรือสูตรพื้นฐานได้",
+                    f"ผลลัพธ์อยู่ในรูปฟังก์ชันพิเศษระดับสูง: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
+                    domain_note,
+                ],
+                "status": "non_elementary",
+                "warning": warning,
+                "error": None,
+                "variable": str(var_sym.name),
+                "parts_info": None,
+            }
 
         # Check whether the problem clearly fits u-substitution first
         u_cand, du_cand = _detect_u_candidate(expr, var_sym)

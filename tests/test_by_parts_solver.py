@@ -192,3 +192,15 @@ class TestByPartsSolver:
         d_csc = sp.diff(res_csc["result"].subs(x_sym, x_real), x_real)
         assert abs(float((d_csc - x_real * sp.csc(2*x_real + 1)**2).subs(x_real, 0.5))) < 1e-9
         assert "sin(2 x + 1)" in res_csc["steps"][-1]
+
+    @pytest.mark.parametrize("expr_str", ["exp(-x**2)", "sin(x)/x", "exp(x**2)", "sin(x^2)", "1/ln(x)"])
+    def test_special_function_antiderivatives_flagged_as_non_elementary(self, expr_str):
+        """Non-elementary integrals yielding special functions must not claim basic-formula integration."""
+        res = solve_by_parts(expr_str)
+        assert res["ok"] is True, expr_str
+        assert res["status"] == "non_elementary", expr_str
+        assert res["parts_info"] is None, expr_str
+        assert res["warning"] and "มูลฐาน" in res["warning"]
+        steps_text = "\n".join(res["steps"])
+        assert "สามารถอินทิเกรตด้วยสูตรพื้นฐานได้" not in steps_text
+        assert "ฟังก์ชันพิเศษ" in steps_text or "Liouville" in steps_text

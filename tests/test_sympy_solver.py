@@ -268,3 +268,49 @@ class TestIntegrandLatexMetadata:
             assert r"\operatorname{re}" not in res[field]
             assert r"\operatorname{im}" not in res[field]
             assert "Derivative" not in res[field]
+
+
+class TestRealAbsoluteValueCalculus:
+    @pytest.mark.parametrize(
+        "expr_str,expected_str",
+        [
+            ("abs(x)", "sign(x)"),
+            ("abs(2*x - 1)", "2*sign(2*x - 1)"),
+            ("abs(x**2 - 1)", "2*x*sign(x**2 - 1)"),
+            ("abs(x) + x**2", "2*x + sign(x)"),
+        ],
+    )
+    def test_differentiate_abs_uses_real_sign_without_complex_parts(self, expr_str, expected_str):
+        res = differentiate(expr_str)
+        assert res["ok"] is True
+        assert expr_eq(res["result"], expected_str)
+        assert r"\operatorname{re}" not in res["latex"]
+        assert r"\operatorname{im}" not in res["latex"]
+        for step in res["steps"]:
+            assert r"\operatorname{re}" not in step
+            assert r"\operatorname{im}" not in step
+
+    def test_integrate_abs_x_returns_closed_real_antiderivative(self):
+        res = integrate("abs(x)")
+        assert res["ok"] is True
+        assert res.get("status") != "non_elementary"
+        x = sp.Symbol("x", real=True)
+        antideriv = res["result"].subs(sp.Symbol("x"), x)
+        assert sp.simplify(antideriv - x * sp.Abs(x) / 2) == 0
+        assert r"\int" in res["latex"]
+        assert not any("ไม่มีปฏิยานุพันธ์" in s for s in res["steps"])
+
+    @pytest.mark.parametrize("expr_str", ["abs(2*x - 1)", "x*abs(x)", "abs(x) + x**2"])
+    def test_integrate_compound_abs_succeeds_on_reals(self, expr_str):
+        res = integrate(expr_str)
+        assert res["ok"] is True
+        assert res["result"] is not None
+        assert not res["result"].has(sp.Integral)
+        # Verify derivative matches integrand at non-kink real sample points
+        x_real = sp.Symbol("x", real=True)
+        expr_real = sp.sympify(expr_str.replace("abs", "Abs")).subs(sp.Symbol("x"), x_real)
+        antideriv_real = res["result"].subs(sp.Symbol("x"), x_real)
+        for pt in (-2.3, 0.17, 1.7):
+            diff_val = float(sp.diff(antideriv_real, x_real).subs(x_real, pt).evalf())
+            orig_val = float(expr_real.subs(x_real, pt).evalf())
+            assert diff_val == pytest.approx(orig_val, abs=1e-9)
