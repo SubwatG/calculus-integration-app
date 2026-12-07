@@ -256,7 +256,36 @@ class TestPedagogicalHierarchy:
         res = compute_limit_near("sin(1/x)", 0)
         assert res["is_oscillating"] is True
         assert res["status"] == "dne"
-        assert "แกว่งกวัด" in _steps_text(res)
+        text = _steps_text(res)
+        assert "แกว่งกวัด" in text
+        assert "-1, 1" in text
+
+    def test_level6_oscillating_reports_actual_bounds_not_hardcoded(self):
+        res_scaled = compute_limit_near("5*sin(1/x)", 0)
+        assert res_scaled["is_oscillating"] is True
+        assert res_scaled["status"] == "dne"
+        text_scaled = _steps_text(res_scaled)
+        assert "-5, 5" in text_scaled
+        assert "-1, 1" not in text_scaled
+
+        res_shifted = compute_limit_near("cos(1/x) + 3", 0)
+        assert res_shifted["is_oscillating"] is True
+        assert res_shifted["status"] == "dne"
+        text_shifted = _steps_text(res_shifted)
+        assert "2, 4" in text_shifted
+        assert "-1, 1" not in text_shifted
+
+        res_one_sided = compute_limit_near("(1 + sign(x))*sin(1/x)", 0)
+        assert res_one_sided["is_oscillating"] is True
+        assert res_one_sided["status"] == "dne"
+        text_one_sided = _steps_text(res_one_sided)
+        assert "ทางขวา" in text_one_sided
+        assert "-2, 2" in text_one_sided
+
+        res_inf = compute_limit_near("5*sin(x)", "inf")
+        assert res_inf["is_oscillating"] is True
+        assert res_inf["status"] == "dne"
+        assert "-5, 5" in _steps_text(res_inf)
 
     def test_level7_end_behavior_intact(self):
         res = compute_limit_near("1/x", "inf")

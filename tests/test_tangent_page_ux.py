@@ -194,9 +194,11 @@ class TestTruthfulWording:
         assert "จุดนิ่ง" in fb
         assert "ไม่จำเป็นต้องเป็นจุดวกกลับ" in fb
         assert "แนวนอน" in fb
-        # every mention of inflection/turning point in the page is the corrective statement
-        assert PAGE_SRC.count("จุดวกกลับ") == PAGE_SRC.count("ไม่จำเป็นต้องเป็นจุดวกกลับ") == 2
-        assert "(จุดวกกลับ/จุดวิกฤต)" not in PAGE_SRC
+        # every mention of inflection/turning point in the page/solver feedback is the corrective statement
+        solver_src = (Path(__file__).resolve().parent.parent / "utils" / "tangent_solver.py").read_text(encoding="utf-8")
+        combined_src = PAGE_SRC + "\n" + solver_src
+        assert combined_src.count("จุดวกกลับ") == combined_src.count("ไม่จำเป็นต้องเป็นจุดวกกลับ") == 2
+        assert "(จุดวกกลับ/จุดวิกฤต)" not in combined_src
 
 
 # ---------------------------------------------------------------------------

@@ -21,7 +21,11 @@ from utils.math_render import (
     render_syntax_guide,
 )
 from utils.plotter import plot_tangent, plot_tangent_plotly, render_plotly_or_static
-from utils.tangent_solver import compute_tangent
+from utils.tangent_solver import (
+    compute_tangent,
+    format_tangent_case_feedback,
+    format_tangent_slope,
+)
 from utils.theme import render_hero
 
 render_hero("เส้นสัมผัสและอนุพันธ์", "สำรวจความชันเส้นสัมผัสและอนุพันธ์แบบโต้ตอบ")
@@ -35,62 +39,6 @@ if "tangent_a" not in st.session_state:
 def _set_tangent_preset(expr_val: str, a_val: float) -> None:
     st.session_state["tangent_expr"] = expr_val
     st.session_state["tangent_a"] = a_val
-
-
-def _format_slope(value: float) -> str:
-    rounded = f"{value:.4f}"
-    return f"{value:.6g}" if value != 0 and float(rounded) == 0 else rounded
-
-
-def _short_case_feedback(res: dict) -> tuple[str, str]:
-    """Short per-case summary built only from fields the solver actually reports.
-
-    The solver returns the exact derivative f'(a) computed with sympy.diff. This helper
-    only describes the reported case; it never replaces the exact derivative with a
-    finite difference and never claims the difference quotient is defined at h = 0.
-
-    Returns (level, text) where level is one of success/info/warning.
-    """
-    status = res.get("status")
-    result = res.get("result")
-
-    if status == "finite" and result is not None:
-        value = float(result)
-        if value == 0:
-            return "info", (
-                "**สรุป:** ความชันที่จุด a เท่ากับ 0 เส้นสัมผัสเป็นแนวนอน "
-                "(จุดนิ่ง) โดยจุดนิ่งไม่จำเป็นต้องเป็นจุดวกกลับ "
-                "หรือจุดสูงสุด/ต่ำสุดเสมอไป"
-            )
-        if value > 0:
-            return "success", (
-                f"**สรุป:** ความชันที่จุด a แสดงเป็น {_format_slope(value)} เป็นค่าบวก "
-                "กราฟกำลังเพิ่มขึ้นที่จุดนี้ เส้นสัมผัสจึงชันขึ้นจากซ้ายไปขวา"
-            )
-        return "success", (
-            f"**สรุป:** ความชันที่จุด a แสดงเป็น {_format_slope(value)} เป็นค่าลบ "
-            "กราฟกำลังลดลงที่จุดนี้ เส้นสัมผัสจึงลาดลงจากซ้ายไปขวา"
-        )
-
-    if status == "vertical" or res.get("is_vertical"):
-        return "warning", (
-            "**สรุป:** เส้นสัมผัสเป็นแนวดิ่ง "
-            "ความชันไม่มีค่าจำกัดเป็นจำนวนจริง ณ จุดนี้"
-        )
-    if status == "non_differentiable":
-        return "warning", (
-            "**สรุป:** ระบบรายงานว่าฟังก์ชันหาอนุพันธ์ไม่ได้ที่จุดนี้ "
-            "จึงไม่มีเส้นสัมผัสที่มีความชันเป็นจำนวนจริงจำกัด "
-            "เปิดวิธีทำเพื่อดูพฤติกรรมของอัตราส่วนผลต่างจากแต่ละด้าน"
-        )
-    if status == "undefined_point":
-        return "warning", (
-            "**สรุป:** ฟังก์ชันไม่นิยามที่จุด a (หรือไม่อยู่ในโดเมนจำนวนจริง) "
-            "จึงไม่มีเส้นสัมผัส ณ จุดนี้"
-        )
-    if status == "unsupported":
-        return "info", "**สรุป:** ระบบยังระบุเส้นสัมผัสได้ไม่แน่ชัด"
-    return "warning", "**สรุป:** ระบบยังคำนวณเส้นสัมผัสไม่ได้ โปรดดูรายละเอียดข้อผิดพลาดที่แสดง"
 
 
 # ---------------------------------------------------------------------------
@@ -199,7 +147,7 @@ else:
             status = res.get("status")
             metric_label = "ความชันเส้นสัมผัส m = f'(a)"
             if status == "finite" and res["result"] is not None:
-                m_str = _format_slope(res["result"])
+                m_str = format_tangent_slope(res["result"])
             elif status == "vertical" or res.get("is_vertical"):
                 metric_label = "เส้นสัมผัส"
                 m_str = "∞ (แนวดิ่ง)"
@@ -207,13 +155,13 @@ else:
                 m_str = "ไม่มีค่า (หาอนุพันธ์ไม่ได้)"
             else:
                 m_val = res["result"]
-                m_str = _format_slope(m_val) if m_val is not None else "-"
+                m_str = format_tangent_slope(m_val) if m_val is not None else "-"
             st.metric(label=metric_label, value=m_str)
         with col_m2:
             render_latex(res["latex"])
 
         # Concise summary per case (with slope value) placed near result
-        feedback_kind, feedback_text = _short_case_feedback(res)
+        feedback_kind, feedback_text = format_tangent_case_feedback(res)
         if feedback_kind == "success":
             st.success(feedback_text)
         elif feedback_kind == "warning":
@@ -244,7 +192,7 @@ else:
         render_steps(res["steps"], title=None)
     else:
         st.error(res["error"])
-        feedback_kind, feedback_text = _short_case_feedback(res)
+        feedback_kind, feedback_text = format_tangent_case_feedback(res)
         if feedback_kind == "warning":
             st.warning(feedback_text)
         else:

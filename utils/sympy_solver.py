@@ -837,7 +837,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
                     f"และในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้"
                 )
             steps.append(
-                f"สรุป: ลิมิต ณ จุดนี้ไม่นิยาม \\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
+                f"สรุป: ลิมิต ณ จุดนี้ไม่นิยาม\n\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
             )
         elif status == "finite":
             result = left
@@ -852,10 +852,10 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
                     )
                 else:
                     steps.append(
-                        f"พิจารณาลิมิตทางซ้าย: สัญลักษณ์ ${v_lat} \\to {pt_str}^-$ หมายถึงให้ค่า ${v_lat}$ ค่อย ๆ ขยับเข้าใกล้ {pt_str} จากฝั่งซ้ายของเส้นจำนวน (ค่าน้อยกว่า {pt_str} เสมอ หรือ ${v_lat} < {pt_str}$ เช่น ${v_lat} = {s_left_ex} \\dots$)\nเมื่อ ${v_lat}$ วิ่งเฉียดเข้าหา {pt_str} ทางซ้าย ค่าของฟังก์ชันมีแนวโน้มลู่เข้าหา {_to_latex(left)}\n\\lim_{{{v_lat} \\to {pt_str}^-}} \\left({_to_latex(expr)}\\right) = {_to_latex(left)}"
+                        f"พิจารณาลิมิตทางซ้าย: สัญลักษณ์ ${v_lat} \\to {pt_str}^-$ หมายถึงให้ค่า ${v_lat}$ ค่อย ๆ ขยับเข้าใกล้ {pt_str} จากฝั่งซ้ายของเส้นจำนวน (ค่าน้อยกว่า {pt_str} เสมอ หรือ ${v_lat} < {pt_str}$ เช่น ${v_lat} = {s_left_ex} \\dots$)\nเมื่อ ${v_lat}$ วิ่งเฉียดเข้าหา {pt_str} ทางซ้าย ค่าของฟังก์ชันมีแนวโน้มลู่เข้าหา ${_to_latex(left)}$\n\\lim_{{{v_lat} \\to {pt_str}^-}} \\left({_to_latex(expr)}\\right) = {_to_latex(left)}"
                     )
                     steps.append(
-                        f"พิจารณาลิมิตทางขวา: สัญลักษณ์ ${v_lat} \\to {pt_str}^+$ หมายถึงให้ค่า ${v_lat}$ ค่อย ๆ ขยับเข้าใกล้ {pt_str} จากฝั่งขวาบนเส้นจำนวน (ค่ามากกว่า {pt_str} เสมอ หรือ ${v_lat} > {pt_str}$ เช่น ${v_lat} = {s_right_ex} \\dots$)\nเมื่อ ${v_lat}$ วิ่งเฉียดเข้าหา {pt_str} ทางขวา ค่าของฟังก์ชันมีแนวโน้มลู่เข้าหา {_to_latex(right)}\n\\lim_{{{v_lat} \\to {pt_str}^+}} \\left({_to_latex(expr)}\\right) = {_to_latex(right)}"
+                        f"พิจารณาลิมิตทางขวา: สัญลักษณ์ ${v_lat} \\to {pt_str}^+$ หมายถึงให้ค่า ${v_lat}$ ค่อย ๆ ขยับเข้าใกล้ {pt_str} จากฝั่งขวาบนเส้นจำนวน (ค่ามากกว่า {pt_str} เสมอ หรือ ${v_lat} > {pt_str}$ เช่น ${v_lat} = {s_right_ex} \\dots$)\nเมื่อ ${v_lat}$ วิ่งเฉียดเข้าหา {pt_str} ทางขวา ค่าของฟังก์ชันมีแนวโน้มลู่เข้าหา ${_to_latex(right)}$\n\\lim_{{{v_lat} \\to {pt_str}^+}} \\left({_to_latex(expr)}\\right) = {_to_latex(right)}"
                     )
             except Exception:
                 steps.append(
@@ -891,7 +891,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
                     if isinstance(value, AccumulationBounds):
                         steps.append(
                             f"พิจารณาการแกว่งทาง{side}: ค่าฟังก์ชันไม่เข้าใกล้จำนวนเดียว "
-                            f"โดยระบบคืนขอบเขตสะสม {_to_latex(value)} ซึ่งไม่ใช่ค่าลิมิต "
+                            f"โดยระบบคืนขอบเขตสะสม ${_to_latex(value)}$ ซึ่งไม่ใช่ค่าลิมิต "
                             f"ลิมิตทาง{side}ไม่มีอยู่เนื่องจากการแกว่ง"
                         )
                     else:
@@ -901,7 +901,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
                         )
                 steps.append(
                     f"สรุป: ไม่มีลิมิตสองด้าน เพราะอย่างน้อยหนึ่งด้านไม่มีลิมิตจากการแกว่ง\n"
-                    rf"\lim_{{{v_lat} \to {pt_str}}} \left({_to_latex(expr)}\right) \quad \\text{{(หาค่าไม่ได้)}}"
+                    rf"\lim_{{{v_lat} \to {pt_str}}} \left({_to_latex(expr)}\right) \quad \text{{(หาค่าไม่ได้)}}"
                 )
             else:
                 steps.append(

@@ -2,8 +2,6 @@ import streamlit as st
 from utils.math_render import format_math_spacing
 from utils.quiz_engine import (
     ACTIVE_QUIZ_QUESTION_COUNT,
-    ACTIVE_QUIZ_TOPIC_KEYS,
-    QUIZ_TOPIC_LABELS,
     apply_quiz_submission,
     get_quiz_questions,
     get_review_recommendation,
@@ -11,8 +9,6 @@ from utils.quiz_engine import (
     resolve_question_topic_label,
 )
 from utils.theme import inject_css, render_hero
-
-ALL_TOPIC_KEYS = list(ACTIVE_QUIZ_TOPIC_KEYS)
 
 QUIZ_OPTIONS = {
     f"[ทั้งหมด] ทำโจทย์ทุกบท ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)": "all",
@@ -22,11 +18,6 @@ QUIZ_OPTIONS = {
     "[บทที่ 5] พื้นที่ระหว่างเส้นโค้ง (10 ข้อ)": "area_between",
     "[บทที่ 6] ปริพันธ์ไม่ตรงแบบ (10 ข้อ)": "improper_integrals",
     "[พื้นฐานปริพันธ์] กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
-}
-
-TOPIC_LABELS = {
-    **QUIZ_TOPIC_LABELS,
-    "all": "รวมโจทย์ทุกบท",
 }
 
 inject_css()
@@ -141,6 +132,8 @@ if "quiz_last_wrong_choice" not in st.session_state:
     st.session_state.quiz_last_wrong_choice = None
 if "quiz_celebrated_round" not in st.session_state:
     st.session_state.quiz_celebrated_round = None
+if "quiz_celebrated_questions" not in st.session_state:
+    st.session_state.quiz_celebrated_questions = set()
 
 # self-contained init
 if "quiz_scores" not in st.session_state:
@@ -162,6 +155,7 @@ def reset_quiz() -> None:
     st.session_state.quiz_attempt_count = 0
     st.session_state.quiz_scored_indices = set()
     st.session_state.quiz_last_wrong_choice = None
+    st.session_state.quiz_celebrated_questions = set()
 
 
 def init_quiz_session(topic: str) -> None:
@@ -417,6 +411,10 @@ else:
 
         else:
             if current_choice == q["answer"]:
+                celebration_sig = (st.session_state.get("quiz_round", 0), q_idx)
+                if celebration_sig not in st.session_state.quiz_celebrated_questions:
+                    st.balloons()
+                    st.session_state.quiz_celebrated_questions.add(celebration_sig)
                 st.markdown(
                     """
                     <div class="celebration-bounce-card" style="

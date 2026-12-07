@@ -133,7 +133,7 @@ def test_quiz_all_mode_shows_current_question_chapter_badge():
     assert expected_label in md_text
 
 
-def test_quiz_balloons_skip_per_question_and_trigger_once_on_completion(monkeypatch):
+def test_quiz_balloons_trigger_once_per_correct_question_and_once_on_completion(monkeypatch):
     import streamlit as st
 
     balloon_calls: list[int] = []
@@ -143,7 +143,7 @@ def test_quiz_balloons_skip_per_question_and_trigger_once_on_completion(monkeypa
     at.run()
     assert not at.exception
 
-    # Answering a single question correctly must NOT trigger balloons
+    # Answering a question correctly triggers balloons once, and does not repeat on rerun
     q0 = at.session_state.quiz_questions[0]
     correct_idx = q0["choices"].index(q0["answer"])
     r_key = f"radio_choice_{at.session_state.quiz_round}_0_{at.session_state.quiz_attempt_count}"
@@ -151,7 +151,11 @@ def test_quiz_balloons_skip_per_question_and_trigger_once_on_completion(monkeypa
     at.button(key="btn_submit_0").click().run()
     assert not at.exception
     assert at.session_state.quiz_revealed is True
-    assert len(balloon_calls) == 0
+    assert len(balloon_calls) == 1
+
+    at.run()
+    assert not at.exception
+    assert len(balloon_calls) == 1
 
     # Completing the quiz with >= 80% triggers balloons once, not on subsequent reruns
     total_q = len(at.session_state.quiz_questions)
@@ -159,11 +163,11 @@ def test_quiz_balloons_skip_per_question_and_trigger_once_on_completion(monkeypa
     at.session_state["quiz_done"] = True
     at.run()
     assert not at.exception
-    assert len(balloon_calls) == 1
+    assert len(balloon_calls) == 2
 
     at.run()
     assert not at.exception
-    assert len(balloon_calls) == 1
+    assert len(balloon_calls) == 2
 
 
 def test_quiz_low_score_shows_topic_specific_review_recommendation():

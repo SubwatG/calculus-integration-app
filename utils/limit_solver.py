@@ -529,7 +529,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 latex_str = f"\\lim_{{{v_lat} \\to {dir_tex}}} {_to_latex(expr)} \\quad \\text{{(does not exist)}}"
                 steps = [
                     f"กำหนดโจทย์ลิมิตที่อนันต์ (End Behavior): เมื่อตัวแปร ${v_lat}$ {x_desc}\n\\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right)",
-                    f"การวิเคราะห์พฤติกรรม: ฟังก์ชันมีการแกว่งกวัดขึ้นลงไม่สิ้นสุด (Oscillating) เมื่อ ${v_lat} \\to {dir_tex}$ จึงไม่ลู่เข้าหาค่าคงที่ใด",
+                    f"การวิเคราะห์พฤติกรรม: ฟังก์ชันมีการแกว่งกวัดขึ้นลงไม่สิ้นสุด (Oscillating) ในช่วง ${_to_latex(lim_val)}$ เมื่อ ${v_lat} \\to {dir_tex}$ จึงไม่ลู่เข้าหาค่าคงที่ใด",
                     f"สรุปผล (ไม่มีลิมิตเนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(does not exist)}}",
                 ]
             elif lim_val in (sp.oo, -sp.oo):
@@ -632,16 +632,43 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                     f"ลิมิต ณ จุดนี้จึงไม่นิยามในระบบจำนวนจริง"
                 )
             steps.append(
-                f"สรุปผล: ไม่สามารถหาลิมิตได้ \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
+                f"สรุปผล: ไม่สามารถหาลิมิตได้\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
             )
             result = None
             latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
         elif is_oscillating:
-            # Level 6: Oscillating Singularity
+            # Level 6: Oscillating behavior
             status = "dne"
-            steps.append(
-                f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดในช่วง $\\langle -1, 1\\rangle$ เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
-            )
+            left_osc = isinstance(lim_left, AccumulationBounds)
+            right_osc = isinstance(lim_right, AccumulationBounds)
+            if left_osc and right_osc:
+                if lim_left == lim_right:
+                    obs_text = (
+                        f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดในช่วง ${_to_latex(lim_left)}$ "
+                        f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                    )
+                else:
+                    obs_text = (
+                        f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดทางซ้ายในช่วง ${_to_latex(lim_left)}$ "
+                        f"และทางขวาในช่วง ${_to_latex(lim_right)}$ "
+                        f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                    )
+            elif left_osc:
+                obs_text = (
+                    f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดทางซ้ายในช่วง ${_to_latex(lim_left)}$ "
+                    f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                )
+            elif right_osc:
+                obs_text = (
+                    f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดทางขวาในช่วง ${_to_latex(lim_right)}$ "
+                    f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                )
+            else:
+                obs_text = (
+                    f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดเมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ "
+                    f"ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                )
+            steps.append(obs_text)
             steps.append(
                 f"สรุปผล (ไม่มีลิมิตเนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
             )
@@ -765,3 +792,116 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             "left_limit": None,
             "right_limit": None,
         }
+
+
+def is_function_undefined_at_point(res: dict) -> bool:
+    """True only when f(a) is provably undefined (nan/zoo); never guessed.
+
+    Used to label a removable discontinuity (a hole); it is not used to infer the
+    solving method.
+    """
+    expr = res.get("expr")
+    a_sp = res.get("a_sp")
+    var_name = res.get("variable", "x")
+    if expr is None or a_sp is None or a_sp in (sp.oo, -sp.oo):
+        return False
+    try:
+        value = expr.subs(sp.Symbol(var_name), a_sp)
+        return bool(value.has(sp.nan, sp.zoo))
+    except Exception:
+        return False
+
+
+def format_one_sided_limit(value) -> str | None:
+    """Short unicode label for a one-sided limit value, or None when unknown."""
+    if value is None:
+        return None
+    if value == sp.oo:
+        return "+∞"
+    if value == -sp.oo:
+        return "-∞"
+    try:
+        if getattr(value, "is_finite", None) is True and getattr(value, "is_real", None) is True:
+            f = float(value)
+            if f.is_integer():
+                return str(int(f))
+            return f"{f:.4f}"
+    except Exception:
+        return None
+    return None
+
+
+def format_limit_case_feedback(res: dict) -> tuple[str, str]:
+    """Short per-case summary built only from fields the solver actually reports.
+
+    Deliberately avoids inventing a method: a finite limit is not assumed to come
+    from substitution/algebra (it may be an end-behaviour limit or a transcendental
+    value); an "infinite" status is not assumed to come from a vanishing denominator;
+    and a "dne" is not assumed to come from unequal one-sided values, because
+    oscillation also yields "dne".
+
+    Returns (level, text) where level is one of success/info/warning.
+    """
+    status = res.get("status")
+    result = res.get("result")
+
+    if status == "finite" and result is not None:
+        if res.get("is_infinite"):
+            return "success", (
+                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
+                f"ค่าฟังก์ชันลู่เข้าสู่ค่าคงที่ {result:.4f}"
+            )
+        if is_function_undefined_at_point(res):
+            return "success", (
+                f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f} "
+                "แม้ฟังก์ชันไม่นิยามที่จุด a "
+                "ลิมิตจึงไม่ขึ้นกับค่าของฟังก์ชันที่จุดนั้น"
+            )
+        return "success", f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f}"
+
+    if status == "infinite":
+        if res.get("is_infinite"):
+            return "warning", (
+                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
+                "ค่าฟังก์ชันลู่ออกอย่างไม่มีขอบเขต จึงไม่มีค่าลิมิตเป็นจำนวนจริง"
+            )
+        return "warning", (
+            "**สรุป:** ค่าฟังก์ชันลู่ออกสู่อนันต์ทั้งสองฝั่งเมื่อเข้าใกล้จุด a "
+            "(เส้นกำกับแนวดิ่ง) ลิมิตจึงไม่เป็นจำนวนจริง"
+        )
+
+    if status == "dne":
+        if res.get("has_real_approach") is False:
+            if res.get("defined_at_point"):
+                return "info", (
+                    "**สรุป:** ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดนี้เท่านั้น "
+                    "แต่ไม่มีจุดอื่นในโดเมนจริงรอบจุดให้เข้าใกล้ "
+                    "ลิมิต ณ จุดนี้จึงไม่นิยาม"
+                )
+            return "info", (
+                "**สรุป:** ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดนี้และในย่านใกล้เคียง "
+                "จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้ ลิมิต ณ จุดนี้จึงไม่นิยาม"
+            )
+        if res.get("is_oscillating"):
+            return "warning", (
+                "**สรุป:** ค่าฟังก์ชันแกว่งกวัดไม่หยุดนิ่งเมื่อเข้าใกล้จุดนี้ "
+                "จึงไม่ลู่เข้าหาค่าใดค่าหนึ่ง ลิมิตหาค่าไม่ได้"
+            )
+        left_s = format_one_sided_limit(res.get("left_limit"))
+        right_s = format_one_sided_limit(res.get("right_limit"))
+        if left_s is not None and right_s is not None:
+            return "warning", (
+                f"**สรุป:** ลิมิตทางซ้าย ({left_s}) "
+                f"ไม่เท่ากับลิมิตทางขวา ({right_s}) ลิมิตสองด้านจึงหาค่าไม่ได้"
+            )
+        return "warning", "**สรุป:** ลิมิตสองด้านหาค่าไม่ได้"
+
+    if status == "right_only":
+        return "info", (
+            "**สรุป:** ฟังก์ชันไม่นิยามทางซ้ายของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางขวา"
+        )
+    if status == "left_only":
+        return "info", (
+            "**สรุป:** ฟังก์ชันไม่นิยามทางขวาของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางซ้าย"
+        )
+    return "info", "**สรุป:** ระบบยังสรุปค่าไม่ได้ ต้องพิจารณาเพิ่มเติม"

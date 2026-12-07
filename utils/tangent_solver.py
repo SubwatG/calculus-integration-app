@@ -425,12 +425,12 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                 if f_left != f_right:
                     disc_desc = (
                         f"ลิมิตทางซ้ายและทางขวาไม่เท่ากัน "
-                        f"(\\lim_{{{v_lat} \\to {a_lat}^-}} f({v_lat}) = {f_left_lat} \\neq {f_right_lat} = \\lim_{{{v_lat} \\to {a_lat}^+}} f({v_lat}))"
+                        f"($\\lim_{{{v_lat} \\to {a_lat}^-}} f({v_lat}) = {f_left_lat} \\neq {f_right_lat} = \\lim_{{{v_lat} \\to {a_lat}^+}} f({v_lat})$)"
                     )
                 else:
                     disc_desc = (
                         f"ลิมิตของฟังก์ชันไม่เท่ากับค่าของฟังก์ชันที่จุดนั้น "
-                        f"(\\lim_{{{v_lat} \\to {a_lat}}} f({v_lat}) = {f_left_lat} \\neq {fa_lat} = f({a_lat}))"
+                        f"($\\lim_{{{v_lat} \\to {a_lat}}} f({v_lat}) = {f_left_lat} \\neq {fa_lat} = f({a_lat})$)"
                     )
                 return {
                     "ok": True,
@@ -654,3 +654,60 @@ def compute_tangent(expr_str: str, a: float) -> dict:
             "error": f"ไม่สามารถคำนวณได้: {e}",
             "status": "error",
         }
+
+
+def format_tangent_slope(value: float) -> str:
+    """Format a finite slope value without rounding tiny nonzero slopes to zero."""
+    rounded = f"{value:.4f}"
+    return f"{value:.6g}" if value != 0 and float(rounded) == 0 else rounded
+
+
+def format_tangent_case_feedback(res: dict) -> tuple[str, str]:
+    """Short per-case summary built only from fields the solver actually reports.
+
+    The solver returns the exact derivative f'(a) computed with sympy.diff. This helper
+    only describes the reported case; it never replaces the exact derivative with a
+    finite difference and never claims the difference quotient is defined at h = 0.
+
+    Returns (level, text) where level is one of success/info/warning.
+    """
+    status = res.get("status")
+    result = res.get("result")
+
+    if status == "finite" and result is not None:
+        value = float(result)
+        if value == 0:
+            return "info", (
+                "**สรุป:** ความชันที่จุด a เท่ากับ 0 เส้นสัมผัสเป็นแนวนอน "
+                "(จุดนิ่ง) โดยจุดนิ่งไม่จำเป็นต้องเป็นจุดวกกลับ "
+                "หรือจุดสูงสุด/ต่ำสุดเสมอไป"
+            )
+        if value > 0:
+            return "success", (
+                f"**สรุป:** ความชันที่จุด a แสดงเป็น {format_tangent_slope(value)} เป็นค่าบวก "
+                "กราฟกำลังเพิ่มขึ้นที่จุดนี้ เส้นสัมผัสจึงชันขึ้นจากซ้ายไปขวา"
+            )
+        return "success", (
+            f"**สรุป:** ความชันที่จุด a แสดงเป็น {format_tangent_slope(value)} เป็นค่าลบ "
+            "กราฟกำลังลดลงที่จุดนี้ เส้นสัมผัสจึงลาดลงจากซ้ายไปขวา"
+        )
+
+    if status == "vertical" or res.get("is_vertical"):
+        return "warning", (
+            "**สรุป:** เส้นสัมผัสเป็นแนวดิ่ง "
+            "ความชันไม่มีค่าจำกัดเป็นจำนวนจริง ณ จุดนี้"
+        )
+    if status == "non_differentiable":
+        return "warning", (
+            "**สรุป:** ระบบรายงานว่าฟังก์ชันหาอนุพันธ์ไม่ได้ที่จุดนี้ "
+            "จึงไม่มีเส้นสัมผัสที่มีความชันเป็นจำนวนจริงจำกัด "
+            "เปิดวิธีทำเพื่อดูพฤติกรรมของอัตราส่วนผลต่างจากแต่ละด้าน"
+        )
+    if status == "undefined_point":
+        return "warning", (
+            "**สรุป:** ฟังก์ชันไม่นิยามที่จุด a (หรือไม่อยู่ในโดเมนจำนวนจริง) "
+            "จึงไม่มีเส้นสัมผัส ณ จุดนี้"
+        )
+    if status == "unsupported":
+        return "info", "**สรุป:** ระบบยังระบุเส้นสัมผัสได้ไม่แน่ชัด"
+    return "warning", "**สรุป:** ระบบยังคำนวณเส้นสัมผัสไม่ได้ โปรดดูรายละเอียดข้อผิดพลาดที่แสดง"

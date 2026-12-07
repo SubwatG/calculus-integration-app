@@ -11,7 +11,7 @@ import streamlit as st
 import sympy as sp
 
 from utils.keypad import render_math_keypad
-from utils.limit_solver import compute_limit_near
+from utils.limit_solver import compute_limit_near, format_limit_case_feedback
 from utils.math_render import (
     preview_math_expr,
     render_latex,
@@ -36,119 +36,6 @@ def _set_target_point(val: str) -> None:
 def _set_limit_preset(expr_val: str, a_val: str) -> None:
     st.session_state["limit_expr"] = expr_val
     st.session_state["limit_a_str"] = a_val
-
-
-def _function_undefined_at_a(res: dict) -> bool:
-    """True only when f(a) is provably undefined (nan/zoo); never guessed.
-
-    Used to label a removable discontinuity (a hole); it is not used to infer the
-    solving method.
-    """
-    expr = res.get("expr")
-    a_sp = res.get("a_sp")
-    var_name = res.get("variable", "x")
-    if expr is None or a_sp is None or a_sp in (sp.oo, -sp.oo):
-        return False
-    try:
-        value = expr.subs(sp.Symbol(var_name), a_sp)
-        return bool(value.has(sp.nan, sp.zoo))
-    except Exception:
-        return False
-
-
-def _one_sided_limit_str(value) -> str | None:
-    """Short unicode label for a one-sided limit value, or None when unknown."""
-    if value is None:
-        return None
-    if value == sp.oo:
-        return "+∞"
-    if value == -sp.oo:
-        return "-∞"
-    try:
-        if getattr(value, "is_finite", None) is True and getattr(value, "is_real", None) is True:
-            f = float(value)
-            if f.is_integer():
-                return str(int(f))
-            return f"{f:.4f}"
-    except Exception:
-        return None
-    return None
-
-
-def _short_case_feedback(res: dict) -> tuple[str, str]:
-    """Short per-case summary built only from fields the solver actually reports.
-
-    Deliberately avoids inventing a method: a finite limit is not assumed to come
-    from substitution/algebra (it may be an end-behaviour limit or a transcendental
-    value); an "infinite" status is not assumed to come from a vanishing denominator;
-    and a "dne" is not assumed to come from unequal one-sided values, because
-    oscillation also yields "dne".
-
-    Returns (level, text) where level is one of success/info/warning.
-    """
-    status = res.get("status")
-    result = res.get("result")
-
-    if status == "finite" and result is not None:
-        if res.get("is_infinite"):
-            return "success", (
-                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
-                f"ค่าฟังก์ชันลู่เข้าสู่ค่าคงที่ {result:.4f}"
-            )
-        if _function_undefined_at_a(res):
-            return "success", (
-                f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f} "
-                "แม้ฟังก์ชันไม่นิยามที่จุด a "
-                "ลิมิตจึงไม่ขึ้นกับค่าของฟังก์ชันที่จุดนั้น"
-            )
-        return "success", f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f}"
-
-    if status == "infinite":
-        if res.get("is_infinite"):
-            return "warning", (
-                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
-                "ค่าฟังก์ชันลู่ออกอย่างไม่มีขอบเขต จึงไม่มีค่าลิมิตเป็นจำนวนจริง"
-            )
-        return "warning", (
-            "**สรุป:** ค่าฟังก์ชันลู่ออกสู่อนันต์ทั้งสองฝั่งเมื่อเข้าใกล้จุด a "
-            "(เส้นกำกับแนวดิ่ง) ลิมิตจึงไม่เป็นจำนวนจริง"
-        )
-
-    if status == "dne":
-        if res.get("has_real_approach") is False:
-            if res.get("defined_at_point"):
-                return "info", (
-                    "**สรุป:** ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดนี้เท่านั้น "
-                    "แต่ไม่มีจุดอื่นในโดเมนจริงรอบจุดให้เข้าใกล้ "
-                    "ลิมิต ณ จุดนี้จึงไม่นิยาม"
-                )
-            return "info", (
-                "**สรุป:** ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดนี้และในย่านใกล้เคียง "
-                "จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้ ลิมิต ณ จุดนี้จึงไม่นิยาม"
-            )
-        if res.get("is_oscillating"):
-            return "warning", (
-                "**สรุป:** ค่าฟังก์ชันแกว่งกวัดไม่หยุดนิ่งเมื่อเข้าใกล้จุดนี้ "
-                "จึงไม่ลู่เข้าหาค่าใดค่าหนึ่ง ลิมิตหาค่าไม่ได้"
-            )
-        left_s = _one_sided_limit_str(res.get("left_limit"))
-        right_s = _one_sided_limit_str(res.get("right_limit"))
-        if left_s is not None and right_s is not None:
-            return "warning", (
-                f"**สรุป:** ลิมิตทางซ้าย ({left_s}) "
-                f"ไม่เท่ากับลิมิตทางขวา ({right_s}) ลิมิตสองด้านจึงหาค่าไม่ได้"
-            )
-        return "warning", "**สรุป:** ลิมิตสองด้านหาค่าไม่ได้"
-
-    if status == "right_only":
-        return "info", (
-            "**สรุป:** ฟังก์ชันไม่นิยามทางซ้ายของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางขวา"
-        )
-    if status == "left_only":
-        return "info", (
-            "**สรุป:** ฟังก์ชันไม่นิยามทางขวาของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางซ้าย"
-        )
-    return "info", "**สรุป:** ระบบยังสรุปค่าไม่ได้ ต้องพิจารณาเพิ่มเติม"
 
 
 # Responsive Table Styling Protection for Mobile
@@ -398,7 +285,7 @@ else:
             render_latex(res["latex"])
 
         # Concise summary per case (with limit value) placed near result
-        feedback_kind, feedback_text = _short_case_feedback(res)
+        feedback_kind, feedback_text = format_limit_case_feedback(res)
         if feedback_kind == "success":
             st.success(feedback_text)
         elif feedback_kind == "warning":

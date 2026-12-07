@@ -61,3 +61,74 @@ def test_preview_math_expr_blocks_unsafe_payload():
     with patch("streamlit.caption"), patch("streamlit.latex") as mock_latex:
         assert preview_math_expr("__import__('os').system('id')") is False
         mock_latex.assert_not_called()
+
+
+def _assert_no_raw_latex_in_markdown_calls(steps):
+    """Render steps via render_steps and verify no markdown call leaks bare LaTeX commands."""
+    import re
+
+    md_texts = []
+    latex_texts = []
+
+    def _capture_md(text, **kwargs):
+        if not kwargs.get("unsafe_allow_html"):
+            md_texts.append(str(text))
+
+    with patch("streamlit.markdown", side_effect=_capture_md), patch(
+        "streamlit.latex", side_effect=lambda expr: latex_texts.append(str(expr))
+    ):
+        render_steps(steps)
+
+    for text in md_texts:
+        stripped = re.sub(r"\$\$.*?\$\$", "", text, flags=re.S)
+        stripped = re.sub(r"\$.*?\$", "", stripped, flags=re.S)
+        bare = re.findall(r"\\[a-zA-Z]+", stripped)
+        assert not bare, f"Raw LaTeX leaked into markdown: {bare} in {text!r}"
+
+    for expr in latex_texts:
+        assert r"\\text{" not in expr, f"Double-escaped \\\\text found in st.latex: {expr!r}"
+
+
+def test_limit_m7_and_oscillating_steps_render_without_raw_latex():
+    """M7 domain-isolated/outside-domain and oscillating limit steps must not leak raw LaTeX."""
+    from utils.limit_solver import compute_limit_near
+    from utils.sympy_solver import compute_limit
+
+    for expr, pt in [("sqrt(x)", "-1"), ("ln(x)", "-2"), ("sqrt(-x**2)", "0"), ("sin(1/x)", "0")]:
+        res_near = compute_limit_near(expr, pt)
+        assert res_near["ok"]
+        _assert_no_raw_latex_in_markdown_calls(res_near["steps"])
+
+    for expr, pt in [("sqrt(x)", -1), ("ln(x)", -2), ("sqrt(-x**2)", 0), ("sin(1/x)", 0), ("(2**x - 1)/x", 0)]:
+        res_sym = compute_limit(expr, pt)
+        assert res_sym["ok"]
+        _assert_no_raw_latex_in_markdown_calls(res_sym["steps"])
+
+
+def test_discontinuous_tangent_steps_render_without_raw_latex():
+    """Piecewise/sign discontinuity steps from compute_tangent must delimit LaTeX cleanly."""
+    from utils.tangent_solver import compute_tangent
+
+    res = compute_tangent("sign(x)", 0.0)
+    assert res["ok"]
+    assert res["status"] == "non_differentiable"
+    _assert_no_raw_latex_in_markdown_calls(res["steps"])
+
+
+def test_extracted_case_feedback_helpers_in_utils():
+    """Extracted limit and tangent case feedback helpers in utils/ behave consistently."""
+    from utils.limit_solver import compute_limit_near, format_limit_case_feedback
+    from utils.tangent_solver import (
+        compute_tangent,
+        format_tangent_case_feedback,
+        format_tangent_slope,
+    )
+
+    level, text = format_limit_case_feedback(compute_limit_near("sqrt(x)", "-1"))
+    assert level == "info"
+    assert "ไม่นิยามบนระบบจำนวนจริง" in text
+
+    assert format_tangent_slope(1e-6) == "1e-06"
+    t_level, t_text = format_tangent_case_feedback(compute_tangent("x^2", 0.0))
+    assert t_level == "info"
+    assert "จุดนิ่ง" in t_text
