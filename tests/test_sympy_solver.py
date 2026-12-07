@@ -66,6 +66,13 @@ class TestIntegrate:
         assert res["ok"] is False
         assert res["error"]
 
+    def test_non_elementary_unevaluated_integral_rejected(self):
+        res = integrate("x*tan(x)")
+        assert res["ok"] is False
+        assert res.get("status") == "non_elementary"
+        assert res["result"] is None
+        assert res["error"]
+
 
 class TestDifferentiate:
     def test_power_rule(self):

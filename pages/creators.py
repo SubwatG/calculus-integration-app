@@ -233,7 +233,7 @@ st.markdown(
             <span class="material-symbols-rounded" style="font-size: 26px; color: #D97706;">lightbulb</span>
             <div>
                 <div style="font-family: 'Outfit', 'Fredoka', sans-serif; font-size: 15.5px; font-weight: 800; color: #18181B;">{ACTIVE_QUIZ_QUESTION_COUNT} ข้อแบบทดสอบ</div>
-                <div style="font-family: 'Mali', sans-serif; font-size: 12px; color: #4B5563;">มีคำใบ้ 2 ระดับ & สุ่มตัวเลือก</div>
+                <div style="font-family: 'Mali', sans-serif; font-size: 12px; color: #4B5563;">มีคำใบ้ & สุ่มตัวเลือก</div>
             </div>
         </div>
         <div class="stat-chip">

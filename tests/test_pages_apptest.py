@@ -65,3 +65,38 @@ def test_solver_preset_variable_detection_clean():
         assert at.session_state.solver_custom_var == "x"
 
 
+def test_solver_limit_m7_outside_domain_vs_isolated_point():
+    """Solver page distinguishes undefined-at-point (sqrt(x) at -1) from isolated point (sqrt(-x**2) at 0)."""
+    solver_page = str(PAGES_DIR / "solver.py")
+
+    at = AppTest.from_file(solver_page, default_timeout=30)
+    at.session_state["solver_op"] = "ลิมิต"
+    at.session_state["solver_expr"] = "sqrt(x)"
+    at.session_state["limit_point"] = -1.0
+    at.run(timeout=15)
+    assert not at.exception
+    md_text = "\n".join(m.value for m in at.markdown)
+    assert "ไม่มีจุดอื่นในโดเมนจริง" not in md_text
+    assert "ไม่นิยามบนระบบจำนวนจริงทั้งที่จุดเป้าหมาย" in md_text
+
+    at2 = AppTest.from_file(solver_page, default_timeout=30)
+    at2.session_state["solver_op"] = "ลิมิต"
+    at2.session_state["solver_expr"] = "sqrt(-x**2)"
+    at2.session_state["limit_point"] = 0.0
+    at2.run(timeout=15)
+    assert not at2.exception
+    md_text2 = "\n".join(m.value for m in at2.markdown)
+    assert "เฉพาะที่จุดเป้าหมายเท่านั้น" in md_text2
+
+
+def test_solver_non_elementary_integral_shows_warning():
+    """Solver page warns instead of printing unevaluated Integral(...) + C for x*tan(x)."""
+    solver_page = str(PAGES_DIR / "solver.py")
+    at = AppTest.from_file(solver_page, default_timeout=30)
+    at.session_state["solver_op"] = "อินทิเกรต"
+    at.session_state["solver_expr"] = "x*tan(x)"
+    at.run(timeout=15)
+    assert not at.exception
+    assert any("ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน" in w.value for w in at.warning)
+
+

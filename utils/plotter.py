@@ -260,26 +260,6 @@ def plot_riemann(
     return fig, ax
 
 
-# ---------------------------------------------------------------------------
-# Plotter stubs for interactive lessons
-# TODO: Implement actual plotting logic for each function (refer to plot_riemann above)
-# Note: plot labels must be English only (matplotlib lacks Thai fonts)
-# ---------------------------------------------------------------------------
-
-def _stub_figure(title: str) -> tuple:
-    """Create a placeholder figure with a TODO note to prevent UI errors."""
-    fig, ax = _create_figure()
-    ax.text(
-        0.5, 0.5,
-        f"{title}\n(TODO: ยังไม่ implement กราฟนี้)",
-        ha="center", va="center", fontsize=12, color="#9ca3af",
-        transform=ax.transAxes,
-    )
-    ax.axis("off")
-    fig.tight_layout()
-    return fig, ax
-
-
 def plot_tangent(
     expr: sp.Expr,
     a: float,

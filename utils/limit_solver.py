@@ -27,6 +27,14 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
+from utils.sympy_solver import (
+    TRIG_FUNCTION_ALIASES,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
+from utils.limit_analysis import analyze_finite_limit
+
 LOCAL_MATH_DICT = {
     "e": sp.E,
     "E": sp.E,
@@ -35,11 +43,10 @@ LOCAL_MATH_DICT = {
     "inf": sp.oo,
     "infinity": sp.oo,
     "oo": sp.oo,
+    **TRIG_FUNCTION_ALIASES,
 }
 
 X = sp.Symbol("x")
-from utils.sympy_solver import _clean_calculus_input, _get_variable
-from utils.limit_analysis import analyze_finite_limit
 
 
 def _to_latex(sym_obj) -> str:
@@ -55,6 +62,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการหาลิมิต")
+    clean = sanitize_math_input(clean)
     try:
         parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
     except Exception as exc:
@@ -80,6 +88,7 @@ def _parse_target_a(a_val: float | int | str | sp.Expr) -> sp.Expr:
         return sp.oo
     if s_clean in ("-inf", "-oo", "-infinity"):
         return -sp.oo
+    s = sanitize_math_input(s)
     return parse_expr(s, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
 
 

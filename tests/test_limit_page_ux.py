@@ -264,6 +264,11 @@ class TestShortCaseFeedbackAccuracy:
         assert "เส้นกำกับแนวดิ่ง" not in fb
         assert "ตัวส่วนลู่เข้าศูนย์" not in fb
 
+    @pytest.mark.parametrize("expr,a", [("-1/x**2", "0"), ("-x**2", "inf")])
+    def test_negative_infinite_limit_metric_shows_negative_sign(self, expr, a):
+        at = _render(expr, a)
+        assert [m.value for m in at.metric] == ["-∞ (ลบอนันต์)"]
+
     def test_oscillating_dne_is_not_reported_as_unequal_one_sided_values(self):
         at = _render("sin(1/x)", "0")
         assert [m.value for m in at.metric] == ["ลิมิตหาค่าไม่ได้"]

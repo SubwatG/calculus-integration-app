@@ -6,11 +6,11 @@
 import streamlit as st
 
 from utils.improper_solver import compute_improper
+from utils.keypad import render_math_keypad
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
 from utils.plotter import plot_improper, plot_improper_plotly, render_plotly_or_static
 from utils.special_functions import special_functions_in
 from utils.theme import inject_css, render_hero
-from utils.theory import THEORY_CONTENT
 
 inject_css()
 render_hero("ปริพันธ์ไม่ตรงแบบ", "สำรวจการลู่เข้าหรือลู่ออกของปริพันธ์บนช่วงอนันต์และจุดที่ฟังก์ชันไม่ต่อเนื่อง")
@@ -59,8 +59,6 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-
-theory = THEORY_CONTENT["improper"]
 
 # ---------------------------------------------------------------------------
 # Concept Anchor & What to Observe
@@ -130,7 +128,6 @@ expr_input = st.text_input(
 preview_math_expr(expr_input)
 render_syntax_guide()
 
-from utils.keypad import render_math_keypad
 render_math_keypad(target_key="improper_expr", key_prefix="imp_kp", expanded=False)
 
 col_a, col_b = st.columns(2)

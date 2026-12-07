@@ -300,6 +300,21 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
                     expr = simp_expr
                     result = res_simp
 
+        if result.has(sp.Integral):
+            steps.append(
+                "ข้อจำกัดการหาปฏิยานุพันธ์: "
+                "ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน หรือระบบสัญลักษณ์ยังไม่สามารถหาคำตอบในรูปปิดได้"
+            )
+            return {
+                "ok": False,
+                "status": "non_elementary",
+                "result": None,
+                "latex": "",
+                "steps": steps,
+                "error": "ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน หรือระบบสัญลักษณ์ยังไม่สามารถหาคำตอบในรูปปิดได้",
+                "variable": str(var_sym.name),
+            }
+
         if not expr.has(var_sym):
             steps.append(
                 f"ดึงค่าคงที่ออกจากเครื่องหมายปริพันธ์: "

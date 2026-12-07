@@ -6,10 +6,10 @@
 import streamlit as st
 
 from utils.area_solver import compute_area_between, find_curve_intersections
+from utils.keypad import render_math_keypad
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
 from utils.plotter import plot_area_between, plot_area_between_plotly, render_plotly_or_static
 from utils.theme import inject_css, render_hero
-from utils.theory import THEORY_CONTENT
 
 inject_css()
 render_hero("พื้นที่ระหว่างเส้นโค้ง", "วิเคราะห์จุดตัดและคำนวณพื้นที่ระหว่างเส้นโค้งสองเส้น")
@@ -22,8 +22,6 @@ if "area_a" not in st.session_state:
     st.session_state["area_a"] = 0.0
 if "area_b" not in st.session_state:
     st.session_state["area_b"] = 1.0
-
-theory = THEORY_CONTENT["area_between"]
 
 # ---------------------------------------------------------------------------
 # Concept Anchor & What to Observe
@@ -106,7 +104,6 @@ with col_g:
 
 render_syntax_guide()
 
-from utils.keypad import render_math_keypad
 render_math_keypad(target_key="area_f", key_prefix="area_f_kp", title="แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (พิมพ์ลงใน f(x))", expanded=False)
 
 # ---------------------------------------------------------------------------

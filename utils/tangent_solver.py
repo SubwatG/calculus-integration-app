@@ -25,15 +25,14 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
-LOCAL_MATH_DICT = {
-    "e": sp.E,
-    "E": sp.E,
-    "pi": sp.pi,
-    "ln": sp.log,
-}
+from utils.sympy_solver import (
+    LOCAL_MATH_DICT,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
 
 X = sp.Symbol("x")
-from utils.sympy_solver import _clean_calculus_input, _get_variable
 
 
 def _to_latex(sym_obj) -> str:
@@ -52,6 +51,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการหาเส้นสัมผัส")
+    clean = sanitize_math_input(clean)
     try:
         parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
     except Exception as exc:

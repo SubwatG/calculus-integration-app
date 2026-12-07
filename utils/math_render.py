@@ -322,13 +322,16 @@ def preview_math_expr(expr_str: str, label: str = "สมการที่ร�
             parse_expr,
             standard_transformations,
         )
+        from utils.sympy_solver import LOCAL_MATH_DICT, _get_variable, sanitize_math_input
 
+        sanitized = sanitize_math_input(clean)
         transformations = standard_transformations + (
             implicit_multiplication_application,
             convert_xor,
         )
-        local_dict = {"e": sp.E, "E": sp.E, "pi": sp.pi, "ln": sp.log}
-        parsed = parse_expr(clean, transformations=transformations, local_dict=local_dict)
+        parsed = parse_expr(sanitized, transformations=transformations, local_dict=LOCAL_MATH_DICT)
+        if not isinstance(parsed, sp.Basic):
+            raise ValueError("Invalid math expression")
         latex_str = format_inverse_trig(sp.latex(parsed, inv_trig_style="full", ln_notation=True))
 
         # Define function names e.g. f(x), g(x), R(x), r(x)
@@ -342,8 +345,9 @@ def preview_math_expr(expr_str: str, label: str = "สมการที่ร�
             else:
                 var_name = "f"
 
+        indep_var = _get_variable(parsed).name
         st.caption(f"{label}:")
-        st.latex(f"{var_name}(x) = {latex_str}")
+        st.latex(f"{var_name}({indep_var}) = {latex_str}")
         return True
     except Exception:
         st.caption("[คำแนะนำ] ตรวจสอบวงเล็บและรูปแบบฟังก์ชัน เช่น x^2, 2x, sin(x), e^x, sqrt(x), ln(x), arctan(x)")

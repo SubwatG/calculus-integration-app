@@ -21,6 +21,13 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
+from utils.sympy_solver import (
+    TRIG_FUNCTION_ALIASES,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
+
 LOCAL_MATH_DICT = {
     "e": sp.E,
     "E": sp.E,
@@ -29,10 +36,10 @@ LOCAL_MATH_DICT = {
     "inf": sp.oo,
     "infinity": sp.oo,
     "oo": sp.oo,
+    **TRIG_FUNCTION_ALIASES,
 }
 
 X = sp.Symbol("x")
-from utils.sympy_solver import _clean_calculus_input, _get_variable
 
 
 def _to_latex(sym_obj) -> str:
@@ -64,6 +71,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการคำนวณ")
+    clean = sanitize_math_input(clean)
     try:
         parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
     except Exception as exc:
@@ -366,6 +374,7 @@ def _parse_bound(val: float | int | str | sp.Expr | None, is_upper: bool = False
             return sp.oo
         if s_low in ("-inf", "-oo", "-infinity"):
             return -sp.oo
+        s = sanitize_math_input(s)
         try:
             parsed = parse_expr(s, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
         except Exception as exc:
@@ -970,14 +979,14 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                 if is_sinc_case:
                     steps.append(
                         f"ฟังก์ชันไม่นิยามที่ ${v_lat} = 0$ แต่มีลิมิตเข้าใกล้ $1$ "
-                        f"จึงแยกช่วงคำนวณตามนิยามปริพันธ์ไม่ตรงแบบ (Interior Singularity ที่ ${v_lat} = 0$):\n"
+                        f"จึงแยกช่วงคำนวณตามนิยามปริพันธ์ไม่ตรงแบบที่จุดไม่ต่อเนื่องภายในช่วง ${v_lat} = 0$:\n"
                         f"$$\\int_{{{lower_latex}}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat} = "
                         f"\\lim_{{t \\to 0^-}} \\int_{{{lower_latex}}}^{{t}} f({v_lat})\\,d{v_lat} + "
                         f"\\lim_{{s \\to 0^+}} \\int_{{s}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat}$$"
                     )
                 else:
                     steps.append(
-                        f"แยกช่วงคำนวณตามนิยามปริพันธ์ไม่ตรงแบบชนิดที่ 2 ที่จุดไม่ต่อเนื่องภายในช่วง (Interior Singularity) ${v_lat} = {c_latex}$:\n"
+                        f"แยกช่วงคำนวณตามนิยามปริพันธ์ไม่ตรงแบบชนิดที่ 2 ที่จุดไม่ต่อเนื่องภายในช่วง ${v_lat} = {c_latex}$:\n"
                         f"$$\\int_{{{lower_latex}}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat} = "
                         f"\\lim_{{t \\to {c_latex}^-}} \\int_{{{lower_latex}}}^{{t}} f({v_lat})\\,d{v_lat} + "
                         f"\\lim_{{s \\to {c_latex}^+}} \\int_{{s}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat}$$"
@@ -1063,7 +1072,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                     for p, q in zip(coarse_bounds, coarse_bounds[1:])
                 )
                 steps.append(
-                    f"แยกช่วงคำนวณตามนิยามปริพันธ์ไม่ตรงแบบชนิดที่ 2 ที่จุดไม่ต่อเนื่องภายในช่วง (Interior Singularities) {split_labels}:\n"
+                    f"แยกช่วงคำนวณตามนิยามปริพันธ์ไม่ตรงแบบชนิดที่ 2 ที่จุดไม่ต่อเนื่องภายในช่วง {split_labels}:\n"
                     f"$$\\int_{{{lower_latex}}}^{{{bound_latex}}} f({v_lat})\\,d{v_lat} = {coarse_sum_tex}$$\n"
                     f"(สำหรับช่วงย่อยที่มีจุดไม่ต่อเนื่องที่ปลายทั้งสองฝั่ง ให้แยกเพิ่มที่จุดกึ่งกลางเพื่อให้แต่ละช่วงย่อยมีลิมิตเพียงด้านเดียว)"
                 )

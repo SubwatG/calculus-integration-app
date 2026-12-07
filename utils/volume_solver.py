@@ -20,15 +20,9 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
-LOCAL_MATH_DICT = {
-    "e": sp.E,
-    "E": sp.E,
-    "pi": sp.pi,
-    "ln": sp.log,
-}
+from utils.sympy_solver import LOCAL_MATH_DICT, _get_variable, sanitize_math_input
 
 X = sp.Symbol("x")
-from utils.sympy_solver import _get_variable
 
 
 def _validate_washer_radii(
@@ -79,9 +73,7 @@ def _to_latex(sym_obj) -> str:
 
 
 def _parse_input(expr_str: str) -> sp.Expr:
-    clean = (expr_str or "").strip()
-    if not clean:
-        raise ValueError("Empty input string")
+    clean = sanitize_math_input(expr_str)
     return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
 
 

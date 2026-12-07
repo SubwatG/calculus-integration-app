@@ -224,7 +224,10 @@ if res:
                     elif status == "infinite":
                         status_desc = f"ลู่ไปสู่ทิศทางอนันต์ (${res_val_tex}$) ฟังก์ชันพุ่งขึ้นหรือลงอย่างไร้ขอบเขต เกิดเส้นกำกับแนวดิ่ง ${res_var} = {pt_disp}$"
                     elif status == "dne" and res.get("has_real_approach") is False:
-                        status_desc = "ไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้จุดเป้าหมาย"
+                        if res.get("defined_at_point"):
+                            status_desc = "ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดเป้าหมายเท่านั้น ไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
+                        else:
+                            status_desc = "ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดเป้าหมายและในย่านใกล้เคียง จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้"
                     elif status == "dne" and res.get("is_oscillating"):
                         status_desc = "ไม่มีลิมิตสองด้าน เพราะค่าฟังก์ชันอย่างน้อยหนึ่งด้านแกว่งและไม่ลู่เข้าสู่ค่าเดียว"
                     elif status == "dne":
@@ -248,4 +251,9 @@ if res:
         # Render step-by-step solution cleanly
         render_steps(res["steps"])
     else:
-        st.error(res["error"])
+        if res.get("status") == "non_elementary":
+            st.warning(res["error"])
+            if res.get("steps"):
+                render_steps(res["steps"])
+        else:
+            st.error(res["error"])

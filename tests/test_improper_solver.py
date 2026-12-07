@@ -71,7 +71,7 @@ class TestComputeImproper:
         assert res["status"] == "divergent"
         assert res["result"] is None
         assert len(res["interior_singularities"]) >= 1
-        assert any("Interior Singularity" in step for step in res["steps"])
+        assert any("จุดไม่ต่อเนื่องภายในช่วง" in step for step in res["steps"])
 
     def test_interior_singularity_shifted(self):
         res = compute_improper('1/(x-1)**2', 0, 2)
@@ -248,7 +248,7 @@ class TestComputeImproper:
         assert res["result"] is None
         assert 0 in [float(s) for s in res["interior_singularities"]]
         steps_text = " ".join(res["steps"])
-        assert "Interior Singularity" in steps_text
+        assert "จุดไม่ต่อเนื่องภายในช่วง" in steps_text
         assert "ต่อเนื่องตลอดช่วงปิด" not in steps_text
         assert "\\text{outside domain}" not in res["latex"]
 

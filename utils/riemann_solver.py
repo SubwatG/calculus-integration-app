@@ -21,7 +21,12 @@ from sympy.parsing.sympy_parser import (
     parse_expr,
     standard_transformations,
 )
-from utils.sympy_solver import sanitize_math_input
+from utils.sympy_solver import (
+    LOCAL_MATH_DICT,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
 
 # NOTE: Do not use auto_symbol - broken in sympy 1.14.0 (same as sympy_solver.py)
 TRANSFORMATIONS = standard_transformations + (
@@ -29,16 +34,7 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
-LOCAL_MATH_DICT = {
-    "e": sp.E,
-    "E": sp.E,
-    "pi": sp.pi,
-    "ln": sp.log,
-}
-
 X = sp.Symbol("x")
-
-from utils.sympy_solver import _clean_calculus_input, _get_variable
 
 
 def _to_latex(sym_obj) -> str:

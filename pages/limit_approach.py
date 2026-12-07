@@ -20,11 +20,8 @@ from utils.math_render import (
 )
 from utils.plotter import plot_limit_near, plot_limit_plotly, render_plotly_or_static
 from utils.theme import render_hero
-from utils.theory import THEORY_CONTENT
 
 render_hero("ลิมิตเข้าใกล้จุด", "สำรวจค่าลิมิตสองด้านและการลู่เข้าเมื่อ x เข้าใกล้จุด a")
-
-theory = THEORY_CONTENT["limit"]
 
 if "limit_expr" not in st.session_state:
     st.session_state["limit_expr"] = "(x**2 - 4)/(x - 2)"
@@ -373,7 +370,8 @@ else:
             if status == "finite" and res["result"] is not None:
                 l_str = f"{res['result']:.4f}"
             elif status == "infinite":
-                l_str = "∞ (อนันต์)"
+                inf_val = res.get("right_limit") if res.get("right_limit") in (sp.oo, -sp.oo) else res.get("left_limit")
+                l_str = "-∞ (ลบอนันต์)" if inf_val == -sp.oo else "∞ (อนันต์)"
             elif status == "dne":
                 l_str = "ลิมิตหาค่าไม่ได้"
             elif status == "unsupported":

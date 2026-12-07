@@ -59,7 +59,7 @@ class TestQuizData:
         with open(filepath, "r", encoding="utf-8") as f:
             raw_text = f.read()
 
-        forbidden_terms = ("เอกฐาน", "มโนทัศน์", "ดิฟ", "\u2014", "\u2192")
+        forbidden_terms = ("เอกฐาน", "Singularity", "มโนทัศน์", "ดิฟ", "\u2014", "\u2192")
         for term in forbidden_terms:
             assert term not in raw_text, f"{filepath} contains forbidden term {term!r}"
 

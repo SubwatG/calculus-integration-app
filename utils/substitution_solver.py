@@ -22,6 +22,7 @@ from utils.sympy_solver import (
     _clean_calculus_input,
     _get_variable,
     _integrate_prefer_real,
+    sanitize_math_input,
 )
 
 X = sp.Symbol("x")
@@ -78,6 +79,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุนิพจน์ที่ต้องการคำนวณ")
+    clean = sanitize_math_input(clean)
     try:
         parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
     except Exception as exc:

@@ -19,12 +19,15 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
+from utils.sympy_solver import TRIG_FUNCTION_ALIASES, sanitize_math_input
+
 LOCAL_MATH_DICT = {
     "x": sp.Symbol("x", real=True),
     "e": sp.E,
     "E": sp.E,
     "pi": sp.pi,
     "ln": sp.log,
+    **TRIG_FUNCTION_ALIASES,
 }
 
 X = sp.Symbol("x", real=True)
@@ -88,6 +91,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุฟังก์ชัน (ข้อความเป็นค่าว่าง)")
+    clean = sanitize_math_input(clean)
     try:
         parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
     except Exception as exc:

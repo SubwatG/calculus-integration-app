@@ -6,7 +6,7 @@ Ensures compliance with Learning Scaffold pedagogy and AGENTS.md rules.
 
 from unittest.mock import MagicMock, patch
 import pytest
-from utils.math_render import render_steps
+from utils.math_render import preview_math_expr, render_steps
 
 
 def test_render_steps_empty():
@@ -40,3 +40,24 @@ def test_render_steps_renders_all_directly_without_expander():
         assert mock_md.call_count >= 3
         # Ensure no expander or dropdown is used
         mock_exp.assert_not_called()
+
+
+def test_preview_math_expr_supports_inverse_trig_and_variable_detection():
+    """preview_math_expr should parse arctan(x) properly and show the detected variable."""
+    with patch("streamlit.caption"), patch("streamlit.latex") as mock_latex:
+        assert preview_math_expr("arctan(x)") is True
+        rendered = mock_latex.call_args[0][0]
+        assert r"\arctan" in rendered
+        assert "a^{2}" not in rendered
+
+    with patch("streamlit.caption"), patch("streamlit.latex") as mock_latex:
+        assert preview_math_expr("t^2 + 1") is True
+        rendered = mock_latex.call_args[0][0]
+        assert rendered.startswith("f(t) =")
+
+
+def test_preview_math_expr_blocks_unsafe_payload():
+    """preview_math_expr must sanitize input before calling parse_expr."""
+    with patch("streamlit.caption"), patch("streamlit.latex") as mock_latex:
+        assert preview_math_expr("__import__('os').system('id')") is False
+        mock_latex.assert_not_called()

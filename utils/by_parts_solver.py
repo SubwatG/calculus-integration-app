@@ -19,7 +19,12 @@ from utils.substitution_solver import (
     _wrap_new_logs,
     check_standard_form,
 )
-from utils.sympy_solver import LOCAL_MATH_DICT, _clean_calculus_input, _get_variable
+from utils.sympy_solver import (
+    LOCAL_MATH_DICT,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
 
 TRANSFORMATIONS = standard_transformations + (
     implicit_multiplication_application,
@@ -33,6 +38,7 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการคำนวณ")
+    clean = sanitize_math_input(clean)
     try:
         parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
     except Exception as exc:
