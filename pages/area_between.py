@@ -113,7 +113,18 @@ render_math_keypad(target_key="area_f", key_prefix="area_f_kp", title="แผง
 # Step 1: Analyze intersection points before choosing integration interval
 # ---------------------------------------------------------------------------
 if f_input.strip() and g_input.strip():
-    inter_res = find_curve_intersections(f_input, g_input)
+    cur_a = st.session_state.get("area_a")
+    cur_b = st.session_state.get("area_b")
+    has_valid_bounds = (
+        isinstance(cur_a, (int, float))
+        and isinstance(cur_b, (int, float))
+        and float(cur_a) < float(cur_b)
+    )
+    inter_res = find_curve_intersections(
+        f_input,
+        g_input,
+        bounds=(float(cur_a), float(cur_b)) if has_valid_bounds else None,
+    )
 
     with st.container(border=True):
         st.markdown("#### การวิเคราะห์จุดตัดของเส้นโค้ง ($f(x) = g(x)$)")
@@ -125,12 +136,12 @@ if f_input.strip() and g_input.strip():
 
             if count == -1:
                 st.info(inter_res.get("message", "เส้นโค้งทั้งสองทับกันพอดีทุกจุด (ไม่มีพื้นที่ปิดล้อมระหว่างเส้นโค้ง)"))
-            elif count >= 2:
-                st.success(inter_res.get("message", f"พบจุดตัด {count} จุด: เส้นโค้งตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ"))
+            elif inter_res.get("can_enclose_area") and inter_res.get("natural_bounds"):
+                st.success(inter_res.get("message", f"พบจุดตัด {count} จุด: เส้นโค้งตัดกันและปิดล้อมพื้นที่จำกัดได้เอง"))
 
                 # Shortcut buttons to select integration interval based on detected intersections
                 nat_a, nat_b = inter_res["natural_bounds"]
-                btn_cols = st.columns(min(len(roots), 3))
+                btn_cols = st.columns(min(max(len(roots), 1), 3))
                 with btn_cols[0]:
                     st.button(
                         f"ใช้จุดตัดขอบนอก [{roots_latex[0]}, {roots_latex[-1]}] เป็นช่วงอินทิเกรต",
@@ -143,32 +154,35 @@ if f_input.strip() and g_input.strip():
                 if count > 2:
                     sub_intervals = inter_res.get("sub_intervals", [])
                     for idx, (sub_l, sub_r) in enumerate(sub_intervals[:2], start=1):
-                        with btn_cols[idx]:
-                            st.button(
-                                f"ใช้ช่วงย่อยที่ {idx} [{roots_latex[idx-1]}, {roots_latex[idx]}]",
-                                key=f"btn_apply_sub_loop_{idx}",
-                                use_container_width=True,
-                                on_click=_apply_bounds,
-                                args=(sub_l, sub_r),
-                            )
+                        if idx < len(btn_cols):
+                            with btn_cols[idx]:
+                                st.button(
+                                    f"ใช้ช่วงย่อยที่ {idx} [{roots_latex[idx-1]}, {roots_latex[idx]}]",
+                                    key=f"btn_apply_sub_loop_{idx}",
+                                    use_container_width=True,
+                                    on_click=_apply_bounds,
+                                    args=(sub_l, sub_r),
+                                )
+            elif has_valid_bounds:
+                st.info(inter_res.get("message", f"ใช้ช่วงที่กำหนด [{cur_a:g}, {cur_b:g}] ในการคำนวณพื้นที่"))
             elif count == 1:
                 st.warning(
                     inter_res.get(
                         "message",
-                        f"พบจุดตัดเพียง 1 จุดที่ ${v} = {roots_latex[0]}$: เส้นโค้งไม่สามารถปิดล้อมพื้นที่จำกัดได้ด้วยตัวเอง "
-                        "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อคำนวณพื้นที่ในช่วงที่ต้องการ",
+                        f"พบจุดตัด 1 จุดที่ ${v} = {roots_latex[0]}$ เส้นโค้งไม่ได้ปิดล้อมพื้นที่จำกัดด้วยตัวเอง "
+                        "กรุณากำหนดขอบเขต $a$ และ $b$ ด้านล่าง เพื่อคำนวณพื้นที่ในช่วงที่ต้องการ",
                     )
                 )
             else:
                 st.info(
                     inter_res.get(
                         "message",
-                        "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน): เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดโดยธรรมชาติ "
-                        "จำเป็นต้องระบุขอบเขต $a$ และ $b$ ด้านล่าง เพื่อหาพื้นที่ในช่วงที่สนใจ",
+                        "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน) จึงไม่เกิดพื้นที่ปิดล้อมด้วยตัวเอง "
+                        "กรุณากำหนดขอบเขต $a$ และ $b$ ด้านล่าง เพื่อหาพื้นที่ในช่วงที่สนใจ",
                     )
                 )
         else:
-            st.warning(f"ไม่สามารถหาจุดตัดได้อัตโนมัติ: {inter_res.get('error')}")
+            st.error(inter_res.get("error", "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บและสัญลักษณ์อีกครั้ง"))
 
 # ---------------------------------------------------------------------------
 # Step 2: Select or specify integration interval [a, b]

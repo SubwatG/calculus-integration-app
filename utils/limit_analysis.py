@@ -6,6 +6,7 @@ does not, e.g. ``sin(x)/sqrt(x)`` at 0 has no real left side although the
 complex limit is 0.  Nothing here may treat a finite sample as proof of the
 domain: real-valuedness and the side domain are decided symbolically.
 """
+import math
 import sympy as sp
 from sympy.calculus.accumulationbounds import AccumulationBounds
 from sympy.calculus.util import continuous_domain
@@ -173,6 +174,61 @@ def _classify(left, right) -> str:
     return "unsupported"
 
 
+def _is_defined_real_at_point(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> bool:
+    """True when ``expr`` is defined as a finite real number at ``var = point``."""
+    check_expr = expr
+    if expr.has(sp.Piecewise):
+        try:
+            check_expr = expr.subs(var, point)
+        except Exception:
+            return False
+    else:
+        for log_atom in expr.atoms(sp.log):
+            try:
+                arg_val = log_atom.args[0].subs(var, point)
+                if arg_val.has(sp.nan, sp.zoo, sp.oo, -sp.oo, sp.I):
+                    return False
+                if arg_val.is_real is False or arg_val.is_positive is False:
+                    return False
+                c = complex(arg_val.evalf())
+                if abs(c.imag) > 1e-12 or not math.isfinite(c.real) or c.real <= 0:
+                    return False
+            except Exception:
+                return False
+
+        for power in expr.atoms(sp.Pow):
+            base, exponent = power.as_base_exp()
+            try:
+                b_val = base.subs(var, point)
+                if b_val.has(sp.nan, sp.zoo, sp.oo, -sp.oo, sp.I):
+                    return False
+                if exponent.is_negative is True and (b_val == 0 or b_val.is_zero is True):
+                    return False
+                if exponent.is_Rational and exponent.q % 2 == 0:
+                    if b_val.is_negative is True:
+                        return False
+                    c = complex(b_val.evalf())
+                    if abs(c.imag) > 1e-12 or not math.isfinite(c.real) or c.real < 0:
+                        return False
+                    if exponent.p < 0 and c.real == 0:
+                        return False
+            except Exception:
+                return False
+
+    try:
+        val = check_expr if expr.has(sp.Piecewise) else expr.subs(var, point)
+        if val.has(sp.nan, sp.zoo, sp.oo, -sp.oo, sp.I):
+            return False
+        if val.is_extended_real is False or val.is_finite is False:
+            return False
+        if val.is_real is True and val.is_finite is True:
+            return True
+        c = complex(val.evalf())
+        return abs(c.imag) <= 1e-12 and math.isfinite(c.real)
+    except Exception:
+        return False
+
+
 def analyze_finite_limit(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> dict:
     h = sp.Dummy("h", positive=True)
     left_expr, right_expr = (_nearby_piece(expr.subs(var, point + sign * h)) for sign in (-1, 1))
@@ -194,10 +250,14 @@ def analyze_finite_limit(expr: sp.Expr, var: sp.Symbol, point: sp.Expr) -> dict:
     else:
         status = _classify(left, right)
 
+    has_real_approach = left_real is not False or right_real is not False
+    defined_at_point = _is_defined_real_at_point(expr, var, point)
+
     return {
         "left_limit": left,
         "right_limit": right,
-        "has_real_approach": left_real is not False or right_real is not False,
+        "has_real_approach": has_real_approach,
+        "defined_at_point": defined_at_point,
         "status": status,
         "is_oscillating": is_oscillating and status == "dne",
     }

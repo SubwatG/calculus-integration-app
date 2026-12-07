@@ -884,9 +884,17 @@ def plot_area_between_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"กราฟพื้นที่ระหว่างเส้นโค้งบนช่วง [{a:g}, {b:g}] (Interactive)",
+        title=f"พื้นที่ระหว่างเส้นโค้งบนช่วง [{a:g}, {b:g}]",
         xaxis_title=var_name,
         yaxis_title="y",
+        margin=dict(l=40, r=20, t=56, b=110),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.22,
+            xanchor="center",
+            x=0.5,
+        ),
     )
 
 

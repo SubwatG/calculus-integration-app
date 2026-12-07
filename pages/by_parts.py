@@ -204,7 +204,7 @@ with bp_cols2[3]:
     st.button("2^x cos(x)", key="pre_bp_8", use_container_width=True, on_click=_set_byparts_preset, args=("2^x*cos(x)",))
 
 expr_input = st.text_input(
-    "ใส่นิพจน์อินทิกรัลที่ต้องการคำนวณ",
+    "ใส่นิพจน์ปริพันธ์ที่ต้องการคำนวณ",
     placeholder="เช่น x*exp(x), x*ln(x), exp(x)*cos(x)",
     key="byparts_expr",
 )

@@ -330,6 +330,29 @@ class TestComputeAreaBetween:
         assert res["ok"] is False
         assert "ข้อจำกัด" in res["error"] or "ขีดจำกัด" in res["error"]
 
+    def test_m4_abs_two_crossings_no_false_touch_point(self):
+        res = compute_area_between("Abs(x)", "1/2", -1, 1)
+        assert res["ok"] is True
+        assert res["result"] == pytest.approx(0.5, abs=1e-9)
+        assert res["crossings"] == pytest.approx([-0.5, 0.5], abs=1e-6)
+        assert res.get("touch_points", []) == []
+
+    def test_m4_abs_cusp_touch_still_detected(self):
+        res = compute_area_between("Abs(x)", "0", -2, 1)
+        assert res["ok"] is True
+        assert res["result"] == pytest.approx(2.5, abs=1e-9)
+        assert res["crossings"] == []
+        assert res.get("touch_points", []) == pytest.approx([0.0], abs=1e-6)
+
+    def test_m5_close_roots_exact_rational_accuracy(self):
+        from fractions import Fraction
+        expected = float(Fraction(10**8, 12) - Fraction(1, 4) + Fraction(1, 30000))
+        res = compute_area_between("1e8*(x-0.5)**2", "0.25", 0, 1)
+        assert res["ok"] is True
+        assert res["crossings"] == pytest.approx([0.49995, 0.50005], abs=1e-6)
+        assert res.get("touch_points", []) == []
+        assert abs(res["result"] - expected) <= 1e-8
+
 
 
 

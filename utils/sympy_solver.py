@@ -809,9 +809,16 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
         elif status == "dne" and not has_real_approach:
             result = None
             latex_str = f"\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
-            steps.append(
-                f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนจำนวนจริงในย่านใกล้ ${v_lat} = {pt_str}$ ยกเว้นที่จุดนั้นเอง จึงไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
-            )
+            if analysis.get("defined_at_point"):
+                steps.append(
+                    f"ข้อสังเกตโดเมน: ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุด ${v_lat} = {pt_str}$ เท่านั้น "
+                    f"แต่ไม่นิยามในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
+                )
+            else:
+                steps.append(
+                    f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุด ${v_lat} = {pt_str}$ "
+                    f"และในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้"
+                )
             steps.append(
                 f"สรุป: ลิมิต ณ จุดนี้ไม่นิยาม \\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
             )
@@ -907,6 +914,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
             "left_limit": left,
             "right_limit": right,
             "has_real_approach": has_real_approach,
+            "defined_at_point": analysis.get("defined_at_point", False),
             "is_oscillating": analysis.get("is_oscillating", False),
             "variable": str(var_sym.name),
         }

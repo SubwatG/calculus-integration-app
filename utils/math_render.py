@@ -110,6 +110,106 @@ def format_math_spacing(text: str) -> str:
     return s
 
 
+_MATH_SCROLL_CSS = """
+<style>
+[data-testid="stVerticalBlock"],
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stElementContainer"],
+[data-testid="stMarkdownContainer"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+[data-testid="stMarkdownContainer"]:has(table) {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+[data-testid="stLatex"],
+.stLatex {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+.katex-display {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0.45rem 0 !important;
+    padding: 0.9rem 0.75rem 0.75rem 0.75rem !important;
+    box-sizing: border-box !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: #71717A #F4F4F5 !important;
+    background-color: #FFFFFF !important;
+    border: 1.5px solid #D4D4D8 !important;
+    border-radius: 10px !important;
+    background-image:
+        linear-gradient(to right, #FFFFFF, #FFFFFF),
+        linear-gradient(to right, #FFFFFF, #FFFFFF),
+        linear-gradient(to right, rgba(24, 24, 27, 0.16), rgba(24, 24, 27, 0)),
+        linear-gradient(to left, rgba(24, 24, 27, 0.16), rgba(24, 24, 27, 0)) !important;
+    background-position: left center, right center, left center, right center !important;
+    background-repeat: no-repeat !important;
+    background-size: 20px 100%, 20px 100%, 14px 100%, 14px 100% !important;
+    background-attachment: local, local, scroll, scroll !important;
+}
+.katex-display > .katex {
+    display: inline-block !important;
+    min-width: 100% !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+}
+.katex-display::-webkit-scrollbar {
+    height: 6px !important;
+}
+.katex-display::-webkit-scrollbar-track {
+    background: #F4F4F5 !important;
+    border-radius: 999px !important;
+}
+.katex-display::-webkit-scrollbar-thumb {
+    background: #71717A !important;
+    border-radius: 999px !important;
+}
+.math-scroll-cue {
+    display: none;
+    font-size: 0.78rem;
+    color: #52525B;
+    text-align: left;
+    margin-top: -0.2rem;
+    margin-bottom: 0.4rem;
+}
+@media (max-width: 768px) {
+    .math-scroll-cue {
+        display: block;
+    }
+}
+</style>
+"""
+
+
+def _ensure_math_scroll_css() -> None:
+    """Inject responsive scrollable math-frame CSS once per Streamlit script run."""
+    st.markdown(_MATH_SCROLL_CSS, unsafe_allow_html=True)
+
+
+def _render_display_latex(core: str) -> None:
+    """Render a display LaTeX block inside a scrollable frame with a narrow-screen scroll cue when long."""
+    try:
+        st.latex(core)
+    except Exception:
+        st.markdown(f"$${core}$$")
+    if len(core) >= 55:
+        st.markdown(
+            '<div class="math-scroll-cue">เลื่อนซ้าย-ขวาภายในกรอบสมการเพื่ออ่านให้ครบ</div>',
+            unsafe_allow_html=True,
+        )
+
+
 def render_latex(expr: str, *, label: Optional[str] = None) -> None:
     """Render pure LaTeX with st.latex; fall back to markdown if mixed."""
     if expr is None:
@@ -117,6 +217,7 @@ def render_latex(expr: str, *, label: Optional[str] = None) -> None:
     s = str(expr).strip()
     if not s:
         return
+    _ensure_math_scroll_css()
     if label:
         st.markdown(f"**{label}**")
 
@@ -129,10 +230,7 @@ def render_latex(expr: str, *, label: Optional[str] = None) -> None:
         return
 
     core = strip_math_delimiters(s)
-    try:
-        st.latex(core)
-    except Exception:
-        st.markdown(f"$${core}$$")
+    _render_display_latex(core)
 
 
 def _render_single_step(i: int, step) -> None:
@@ -148,7 +246,7 @@ def _render_single_step(i: int, step) -> None:
         if latex_expr:
             core_lex = strip_math_delimiters(latex_expr)
             if is_pure_latex(core_lex):
-                st.latex(core_lex)
+                _render_display_latex(core_lex)
             else:
                 st.markdown(format_math_spacing(latex_expr))
         return
@@ -176,10 +274,7 @@ def _render_single_step(i: int, step) -> None:
                 if has_thai(core_sub, ignore_latex_text=True) or not is_pure_latex(core_sub):
                     st.markdown(format_math_spacing(sub_line))
                 elif core_sub:
-                    try:
-                        st.latex(core_sub)
-                    except Exception:
-                        st.markdown(f"$${core_sub}$$")
+                    _render_display_latex(core_sub)
         else:
             core_math = strip_math_delimiters(math_part)
 
@@ -187,10 +282,7 @@ def _render_single_step(i: int, step) -> None:
             if has_thai(core_math, ignore_latex_text=True) or not is_pure_latex(core_math):
                 st.markdown(format_math_spacing(math_part))
             elif core_math:
-                try:
-                    st.latex(core_math)
-                except Exception:
-                    st.markdown(f"$${core_math}$$")
+                _render_display_latex(core_math)
     else:
         # Case without colon (:)
         if "$" in clean_s:
@@ -198,10 +290,7 @@ def _render_single_step(i: int, step) -> None:
             st.markdown(format_math_spacing(clean_s))
         elif is_pure_latex(clean_s) or ("\\" in clean_s) or ("=" in clean_s):
             st.markdown(f"**ขั้นที่ {i}**")
-            try:
-                st.latex(strip_math_delimiters(clean_s))
-            except Exception:
-                st.markdown(f"$${clean_s}$$")
+            _render_display_latex(strip_math_delimiters(clean_s))
         else:
             st.markdown(f"**ขั้นที่ {i}:** {format_math_spacing(clean_s)}")
 
@@ -211,6 +300,7 @@ def render_steps(steps, title: Optional[str] = "### วิธีทำทีล�
     if not steps:
         return
 
+    _ensure_math_scroll_css()
     if title:
         st.markdown(title)
 

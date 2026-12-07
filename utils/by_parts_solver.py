@@ -32,8 +32,16 @@ X = sp.Symbol("x")
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการคำนวณ")
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น x*exp(x), x*sin(x), ln(x))"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _is_exponential(f: sp.Expr, var: sp.Symbol) -> bool:
@@ -174,7 +182,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             "steps": [],
             "status": "error",
             "warning": None,
-            "error": "กรุณาระบุนิพจน์อินทิกรัลที่ต้องการคำนวณ",
+            "error": "กรุณาระบุนิพจน์ปริพันธ์ที่ต้องการคำนวณ",
             "variable": "x",
         }
 
@@ -212,7 +220,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                     "result": antideriv,
                     "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                     "steps": [
-                        f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                        f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                         f"ข้อสังเกต: โจทย์ข้อนี้มีพจน์อนุพันธ์ร่วม และเหมาะกับการใช้การแทนตัวแปร u (u-Substitution) มากกว่า โดยเลือก $u = {_to_latex(u_cand)}$",
                         f"ผลลัพธ์การคำนวณ: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                         domain_note,
@@ -235,7 +243,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                 "result": antideriv,
                 "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                 "steps": [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     "ข้อสังเกต: โจทย์ข้อนี้ไม่ได้อยู่ในรูปผลคูณของสองฟังก์ชันที่ต้องใช้วิธี By Parts โดยตรง สามารถอินทิเกรตด้วยสูตรพื้นฐานได้",
                     f"สรุปผลลัพธ์: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                     domain_note,
@@ -276,7 +284,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             antideriv = _wrap_new_logs(antideriv, expr)
 
             steps = [
-                f"กำหนดโจทย์อินทิกรัล: $\\int {expr_lat} \\, d{v_lat}$",
+                f"กำหนดโจทย์ปริพันธ์: $\\int {expr_lat} \\, d{v_lat}$",
                 f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
                 (
                     f"การอินทิเกรตทีละส่วนรอบที่ 1 (First Integration by Parts):\n"
@@ -324,7 +332,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                         "result": None,
                         "latex": "",
                         "steps": [
-                            f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                            f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                             f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
                             f"เมื่อแทนค่าลงในสูตร By Parts ระบบยังหาปฏิยานุพันธ์ของ $\\int {_to_latex(v_du)} \\, d{v_lat}$ ไม่ได้",
                         ],
@@ -346,7 +354,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             antideriv = _wrap_new_logs(antideriv, expr)
             rem_integral_disp = _wrap_new_logs(_clean_trig(rem_integral), v_du)
             steps = [
-                f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                 f"เลือกวิธี: การอินทิเกรตทีละส่วน (Integration by parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$",
                 f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
                 f"กำหนดตัวแปรและหาอนุพันธ์:\n"

@@ -6,6 +6,7 @@ from utils.quiz_engine import (
     ACTIVE_QUIZ_QUESTION_COUNT,
     ACTIVE_QUIZ_TOPIC_KEYS,
     QUIZ_TOPIC_LABELS,
+    apply_quiz_submission,
     load_quiz,
 )
 from utils.theme import inject_css, render_hero
@@ -14,12 +15,12 @@ ALL_TOPIC_KEYS = list(ACTIVE_QUIZ_TOPIC_KEYS)
 
 QUIZ_OPTIONS = {
     f"[ทั้งหมด] ทำโจทย์ทุกบท ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)": "all",
-    "[เส้นสัมผัส] 1. เส้นสัมผัสและอนุพันธ์ (10 ข้อ)": "tangent",
-    "[ลิมิต] 2. ลิมิตและความต่อเนื่อง (10 ข้อ)": "limits",
-    "[กฎพื้นฐาน] 3. กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
-    "[เทคนิค] 4. เทคนิคการเปลี่ยนตัวแปร & By Parts (10 ข้อ)": "techniques",
-    "[พื้นที่ระหว่างเส้น] 5. พื้นที่ระหว่างเส้นโค้ง (10 ข้อ)": "area_between",
-    "[ปริพันธ์ไม่ตรงแบบ] 6. ปริพันธ์ไม่ตรงแบบ (10 ข้อ)": "improper_integrals",
+    "[บทที่ 1] ลิมิตและความต่อเนื่อง (10 ข้อ)": "limits",
+    "[บทที่ 2] เส้นสัมผัสและอนุพันธ์ (10 ข้อ)": "tangent",
+    "[บทที่ 3-4] การแทนตัวแปรและปริพันธ์ทีละส่วน (10 ข้อ)": "techniques",
+    "[บทที่ 5] พื้นที่ระหว่างเส้นโค้ง (10 ข้อ)": "area_between",
+    "[บทที่ 6] ปริพันธ์ไม่ตรงแบบ (10 ข้อ)": "improper_integrals",
+    "[พื้นฐานปริพันธ์] กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
 }
 
 TOPIC_LABELS = {
@@ -159,6 +160,10 @@ if "quiz_current_choice" not in st.session_state:
     st.session_state.quiz_current_choice = None
 if "quiz_attempt_count" not in st.session_state:
     st.session_state.quiz_attempt_count = 0
+if "quiz_scored_indices" not in st.session_state:
+    st.session_state.quiz_scored_indices = set()
+if "quiz_last_wrong_choice" not in st.session_state:
+    st.session_state.quiz_last_wrong_choice = None
 
 # self-contained init
 if "quiz_scores" not in st.session_state:
@@ -178,6 +183,8 @@ def reset_quiz() -> None:
     st.session_state.quiz_done = False
     st.session_state.quiz_current_choice = None
     st.session_state.quiz_attempt_count = 0
+    st.session_state.quiz_scored_indices = set()
+    st.session_state.quiz_last_wrong_choice = None
 
 
 def init_quiz_session(topic: str) -> None:
@@ -260,7 +267,7 @@ if st.session_state.quiz_done:
     elif percentage >= 50:
         st.info("ผลการประเมิน: ระดับผ่านเกณฑ์ มีความเข้าใจพื้นฐานที่ดี สามารถทบทวนเพิ่มเติมในหัวข้อที่ตอบผิดได้จากหน้าบทเรียน")
     else:
-        st.warning("ผลการประเมิน: ควรทบทวนเพิ่มเติม แนะนำให้ใช้เครื่องมือจำลองในหน้ารีมันน์และการแทนค่าตัวแปรเพื่อสร้างแนวคิด")
+        st.warning("ผลการประเมิน: ควรทบทวนเพิ่มเติม แนะนำให้ลองใช้เครื่องมือจำลองในหน้าพื้นที่ระหว่างเส้นโค้งและการแทนตัวแปรเพื่อทบทวนแนวคิด")
 
     st.divider()
     st.markdown("### สรุปคำตอบและคำอธิบายรายข้อ")
@@ -350,6 +357,9 @@ else:
         correct_prefix = choice_prefixes[correct_idx]
 
         if not revealed:
+            if st.session_state.get("quiz_last_wrong_choice") is not None:
+                st.error("ยังไม่ถูกต้อง ลองเลือกคำตอบใหม่อีกครั้ง หรือกด 'ขอคำใบ้' หรือ 'ขอดูเฉลยและวิธีทำ'")
+
             if show_hint:
                 st.warning(
                     f"**[คำแนะนำ / แนวคิดสำหรับทดลอง]:**\n\n"
@@ -367,7 +377,7 @@ else:
             )
 
             st.write("")
-            col_act1, col_act2 = st.columns([1, 1])
+            col_act1, col_act2, col_act3 = st.columns([1, 1, 1])
             with col_act1:
                 can_submit = selected_idx is not None
                 if st.button(
@@ -379,32 +389,46 @@ else:
                 ):
                     chosen = q["choices"][selected_idx]
                     st.session_state.quiz_current_choice = chosen
-                    st.session_state.quiz_user_answers[q_idx] = chosen
-
-                    if chosen == q["answer"]:
-                        st.session_state.quiz_score += 1
-                        st.session_state.quiz_revealed = True
+                    outcome = apply_quiz_submission(
+                        q_idx=q_idx,
+                        chosen=chosen,
+                        correct_answer=q["answer"],
+                        score=st.session_state.quiz_score,
+                        scored_indices=st.session_state.get("quiz_scored_indices", set()),
+                        user_answers=st.session_state.quiz_user_answers,
+                        attempt_count=st.session_state.quiz_attempt_count,
+                        already_revealed=st.session_state.quiz_revealed,
+                    )
+                    st.session_state.quiz_score = outcome["score"]
+                    st.session_state.quiz_scored_indices = outcome["scored_indices"]
+                    st.session_state.quiz_user_answers = outcome["user_answers"]
+                    st.session_state.quiz_revealed = outcome["revealed"]
+                    st.session_state.quiz_attempt_count = outcome["attempt_count"]
+                    st.session_state.quiz_last_wrong_choice = outcome["last_wrong_choice"]
+                    if outcome["is_correct"]:
                         st.session_state.quiz_show_hint = False
-                    else:
-                        if not show_hint:
-                            st.session_state.quiz_show_hint = True
-                            st.session_state.quiz_revealed = False
-                            st.session_state.quiz_attempt_count += 1
-                        else:
-                            st.session_state.quiz_revealed = True
-                            st.session_state.quiz_show_hint = False
                     st.rerun()
 
             with col_act2:
-                if show_hint:
-                    if st.button(
-                        "ขอดูเฉลยและวิธีทำ",
-                        use_container_width=True,
-                        key=f"btn_force_reveal_{q_idx}",
-                    ):
-                        st.session_state.quiz_revealed = True
-                        st.session_state.quiz_show_hint = False
-                        st.rerun()
+                if st.button(
+                    "ขอคำใบ้",
+                    disabled=show_hint,
+                    use_container_width=True,
+                    key=f"btn_show_hint_{q_idx}",
+                ):
+                    st.session_state.quiz_show_hint = True
+                    st.rerun()
+
+            with col_act3:
+                if st.button(
+                    "ขอดูเฉลยและวิธีทำ",
+                    use_container_width=True,
+                    key=f"btn_force_reveal_{q_idx}",
+                ):
+                    st.session_state.quiz_revealed = True
+                    st.session_state.quiz_show_hint = False
+                    st.session_state.quiz_last_wrong_choice = None
+                    st.rerun()
 
         else:
             if current_choice == q["answer"]:
@@ -455,6 +479,7 @@ else:
                     st.session_state.quiz_show_hint = False
                     st.session_state.quiz_current_choice = None
                     st.session_state.quiz_attempt_count = 0
+                    st.session_state.quiz_last_wrong_choice = None
                 else:
                     st.session_state.quiz_done = True
                     st.session_state.quiz_scores.pop(QUIZ_TOPIC, None)

@@ -19,8 +19,8 @@ from utils.substitution_solver import (
 from utils.theme import render_hero
 
 render_hero(
-    "การอินทิเกรตโดยการแทนตัวแปร (Integration by Substitution)",
-    "หลักการและขั้นตอนการเลือกตัวแปร u และ du เพื่อลดรูปอินทิกรัลให้อยู่ในรูปพื้นฐาน",
+    "การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)",
+    "หลักการและขั้นตอนการเลือกตัวแปร u และ du เพื่อลดรูปปริพันธ์ให้อยู่ในรูปพื้นฐาน",
 )
 # Custom Tactile Bauhaus styling & responsive table protection (matching Quiz UX)
 st.markdown(
@@ -147,9 +147,9 @@ with st.container(border=True):
 with st.expander("อ่านเป้าหมายและหลักการเปลี่ยนตัวแปร u เพิ่มเติม", expanded=False):
     st.markdown(
         r"""
-- **เป้าหมายหลัก:** แปลงอินทิกรัลให้อยู่ในรูปพื้นฐาน $\int f(u)\,du$ โดยมีหลักสำคัญคือ **ตัวแปร $x$ จะต้องถูกตัดทอนได้หมด**
+- **เป้าหมายหลัก:** แปลงปริพันธ์ให้อยู่ในรูปพื้นฐาน $\int f(u)\,du$ โดยมีหลักสำคัญคือ **ตัวแปร $x$ จะต้องถูกตัดทอนได้หมด**
 - **วิธีตรวจสอบ:** เมื่อหาอนุพันธ์ของ $u$ ได้ $du = g'(x)\,dx$ แล้วแทน $dx = \frac{du}{g'(x)}$ ตัวแปร $x$ ทั้งหมดต้องตัดทอนกันหายไป เหลือเฉพาะตัวแปร $u$
-- **หากยังเหลือตัวแปร $x$:** ให้พิจารณาว่าสามารถจัดรูป $x$ ในเทอมของ $u$ มาแทนค่าเพิ่มได้หรือไม่ หากไม่ได้ อาจต้องใช้วิธีอื่น เช่น อินทิเกรตทีละส่วน (By Parts)
+- **หากยังเหลือตัวแปร $x$:** ให้พิจารณาว่าสามารถจัดรูป $x$ ในเทอมของ $u$ มาแทนค่าเพิ่มได้หรือไม่ หากไม่ได้ อาจต้องใช้วิธีอื่น เช่น ปริพันธ์ทีละส่วน (By Parts)
         """
     )
 
@@ -183,6 +183,11 @@ if "substitution_expr" not in st.session_state:
 
 def _set_sub_preset(val: str) -> None:
     st.session_state["substitution_expr"] = val
+    st.session_state["user_u_input"] = ""
+
+
+def _set_user_u_candidate(cand: str) -> None:
+    st.session_state["user_u_input"] = cand
 
 st.markdown("**ตัวอย่างโจทย์:**")
 p_cols1 = st.columns(4)
@@ -204,7 +209,7 @@ with p_cols2[2]:
     st.button("x e^x (เหมาะกับ By Parts)", key="pre_sub_7", use_container_width=True, on_click=_set_sub_preset, args=("x*exp(x)",))
 
 expr_input = st.text_input(
-    "ใส่นิพจน์อินทิกรัลที่ต้องการคำนวณ",
+    "ใส่นิพจน์ปริพันธ์ที่ต้องการคำนวณ",
     placeholder="เช่น 2x*sqrt(x^2+1), ln(x)/x, x*sqrt(x+1)",
     key="substitution_expr",
 )
@@ -218,39 +223,41 @@ with tab_user:
     st.markdown("#### ทดลองกำหนดตัวแปร u ด้วยตนเอง")
 
     candidates = get_suggested_u_candidates(expr_input)
+    if "user_u_input" not in st.session_state:
+        st.session_state["user_u_input"] = ""
     if st.session_state.get("_prev_sub_expr") != expr_input:
         st.session_state["_prev_sub_expr"] = expr_input
-        if candidates:
-            st.session_state["user_u_input"] = candidates[0]
-        else:
-            st.session_state["user_u_input"] = ""
+        st.session_state["user_u_input"] = ""
 
     if candidates:
-        st.markdown("**ตัวเลือกตัวแปร u ที่น่าสนใจในโจทย์นี้:**")
-        cand_cols = st.columns(min(len(candidates), 5))
-        for idx, cand_str in enumerate(candidates[:5]):
-            with cand_cols[idx]:
-                if st.button(
-                    f"u = {cand_str}",
-                    key=f"btn_cand_u_{idx}",
-                    use_container_width=True,
-                ):
-                    st.session_state["user_u_input"] = cand_str
+        with st.expander("ขอดูตัวเลือกตัวแปร u แนะนำ (หากต้องการคำใบ้)", expanded=False):
+            st.caption("คลิกเลือกได้หากต้องการลองตามคำแนะนำ หรือพิมพ์คำตอบเองในช่องด้านล่าง")
+            cand_cols = st.columns(min(len(candidates), 5))
+            for idx, cand_str in enumerate(candidates[:5]):
+                with cand_cols[idx]:
+                    st.button(
+                        f"u = {cand_str}",
+                        key=f"btn_cand_u_{idx}",
+                        use_container_width=True,
+                        on_click=_set_user_u_candidate,
+                        args=(cand_str,),
+                    )
     else:
-        st.info("โจทย์ข้อนี้เป็นรูปฟังก์ชันพื้นฐานของแคลคูลัส สามารถหาปริพันธ์ได้โดยตรงตามสูตรมาตรฐานโดยไม่ต้องใช้การแทนตัวแปร u (ท่านสามารถดูวิธีทำได้ที่แท็บ 'ระบบเฉลยวิธีทำโดยอัตโนมัติ')")
-
-    if "user_u_input" not in st.session_state:
-        st.session_state["user_u_input"] = candidates[0] if candidates else ""
+        st.info("โจทย์ข้อนี้เป็นรูปฟังก์ชันพื้นฐานของแคลคูลัส สามารถหาปริพันธ์ได้โดยตรงตามสูตรมาตรฐานโดยไม่ต้องใช้การแทนตัวแปร u (สามารถดูวิธีทำได้ที่แท็บ 'ระบบเฉลยวิธีทำโดยอัตโนมัติ')")
 
     u_input_val = st.text_input(
         "ระบุฟังก์ชัน u(x) ที่ท่านเลือก:",
-        placeholder="เช่น x^2 + 1, ln(x), cos(x)" if candidates else "โจทย์นี้เป็นสูตรพื้นฐาน ไม่จำเป็นต้องแทนตัวแปร u",
+        placeholder="พิมพ์ u(x) เช่น x^2 + 1, ln(x), cos(x)" if candidates else "โจทย์นี้เป็นสูตรพื้นฐาน ไม่จำเป็นต้องแทนตัวแปร u",
         key="user_u_input",
     )
 
-    if st.button("ตรวจสอบการเลือกตัวแปร u", type="primary", key="btn_check_u"):
+    can_check_u = bool(expr_input.strip()) and bool(u_input_val.strip())
+    if not u_input_val.strip() and expr_input.strip():
+        st.caption("กรุณาพิมพ์นิพจน์ u(x) ที่ต้องการลองก่อน เพื่อเปิดใช้งานปุ่มตรวจสอบ")
+
+    if st.button("ตรวจสอบการเลือกตัวแปร u", type="primary", key="btn_check_u", disabled=not can_check_u):
         if not expr_input.strip() or not u_input_val.strip():
-            st.error("กรุณาระบุทั้งโจทย์อินทิกรัลและฟังก์ชัน u")
+            st.error("กรุณาระบุทั้งโจทย์ปริพันธ์และฟังก์ชัน u")
         else:
             ver_res = verify_user_u_substitution(expr_input, u_input_val)
             st.divider()

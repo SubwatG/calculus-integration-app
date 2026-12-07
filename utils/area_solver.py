@@ -88,7 +88,15 @@ def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
         raise ValueError("กรุณาระบุฟังก์ชัน (ข้อความเป็นค่าว่าง)")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น x**2, cos(x), sqrt(x))"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _convert_real_roots(expr: sp.Expr) -> sp.Expr:
@@ -350,12 +358,38 @@ def _check_extreme_frequency(expr: sp.Expr, var: sp.Symbol, a_val: float, b_val:
     return False
 
 
+def _rationalize_floats(expr: sp.Expr) -> sp.Expr:
+    """Replace sp.Float atoms with exact sp.Rational values for lossless symbolic integration."""
+    if expr is None or not isinstance(expr, sp.Basic) or not expr.has(sp.Float):
+        return expr
+
+    def _repl(node):
+        try:
+            return sp.Rational(str(node))
+        except Exception:
+            return node
+
+    return expr.replace(lambda n: isinstance(n, sp.Float), _repl)
+
+
+def _is_approx_root(diff: sp.Expr, var: sp.Symbol, pt: sp.Expr | float, tol: float = 1e-9) -> bool:
+    """Return True when diff(pt) is genuinely zero (within numerical tolerance)."""
+    try:
+        val = diff.subs(var, pt).evalf(30)
+        c = complex(val)
+        return abs(c.imag) <= 1e-12 and math.isfinite(c.real) and abs(c.real) <= tol
+    except Exception:
+        return False
+
+
 def _find_crossings(diff: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = X) -> list[float]:
     """Find intersection points f(x) - g(x) = 0 on open interval (a, b)."""
     roots = []
     # 1. Check polynomial real roots
     try:
-        diff_rat = sp.nsimplify(diff, rational=True)
+        diff_rat = _rationalize_floats(diff)
+        if diff_rat.has(sp.Float):
+            diff_rat = sp.nsimplify(diff_rat, rational=True)
         poly = sp.Poly(diff_rat, var)
         if poly.is_univariate and poly.degree() >= 1:
             poly_q = poly.set_domain(sp.QQ)
@@ -368,9 +402,24 @@ def _find_crossings(diff: sp.Expr, a_val: float, b_val: float, var: sp.Symbol = 
     except Exception:
         pass
 
-    # 2. Odd-degree root or x = 0 origin crossing
-    if a_val < 0.0 < b_val and (diff.has(sp.real_root) or diff.has(sp.sign) or diff.has(sp.Abs)):
-        roots.append(0.0)
+    # 2. Check verified kink/cusp points (origin and zeros of Abs / odd-root arguments)
+    if diff.has(sp.real_root) or diff.has(sp.sign) or diff.has(sp.Abs):
+        kink_candidates: list[sp.Expr] = [sp.Integer(0)]
+        for abs_atom in diff.atoms(sp.Abs):
+            try:
+                for sol in sp.solve(abs_atom.args[0], var):
+                    if getattr(sol, "is_real", False):
+                        kink_candidates.append(sol)
+            except Exception:
+                pass
+        for cand in kink_candidates:
+            try:
+                cf = float(cand.evalf())
+            except Exception:
+                continue
+            if a_val < cf < b_val and not any(abs(cf - ex) < 1e-7 for ex in roots):
+                if _is_approx_root(diff, var, cand):
+                    roots.append(cf)
 
     # 3. Dense sign-change scan (supports high-frequency functions and scaled amplitudes)
     n_samples = 2401
@@ -507,16 +556,23 @@ def _classify_interior_roots(
         s_right = interval_signs[i + 1]
         if s_left * s_right < 0:
             true_crossings.append(r)
-        else:
+        elif _is_approx_root(diff_expr, var_sym, r, tol=1e-6):
             tangent_points.append(r)
 
     return true_crossings, tangent_points
 
 
-def find_curve_intersections(f_str: str, g_str: str, span: tuple[float, float] = (-15.0, 15.0)) -> dict:
+def find_curve_intersections(
+    f_str: str,
+    g_str: str,
+    span: tuple[float, float] = (-15.0, 15.0),
+    bounds: tuple[float, float] | None = None,
+) -> dict:
     """Find all curve intersection points f(x) = g(x) to assist user in selecting bounds.
 
-    Analyzes whether the two curves enclose a naturally bounded region.
+    Analyzes whether the two curves enclose a naturally bounded region. When valid
+    bounds ``(a, b)`` with ``a < b`` are already provided, the message acknowledges
+    those bounds instead of asking the user to enter them again.
     """
     try:
         f_raw = _parse_input(f_str)
@@ -612,22 +668,37 @@ def find_curve_intersections(f_str: str, g_str: str, span: tuple[float, float] =
         natural_bounds = (float(true_crossings[0]), float(true_crossings[-1])) if can_enclose else None
         sub_intervals = [(float(true_crossings[i]), float(true_crossings[i + 1])) for i in range(crossings_count - 1)] if can_enclose else []
 
+        has_valid_bounds = (
+            bounds is not None
+            and len(bounds) == 2
+            and isinstance(bounds[0], (int, float))
+            and isinstance(bounds[1], (int, float))
+            and math.isfinite(float(bounds[0]))
+            and math.isfinite(float(bounds[1]))
+            and float(bounds[0]) < float(bounds[1])
+        )
+        bounds_note = (
+            f"ระบบจึงใช้ช่วงที่กำหนด $[{_format_bound_latex(bounds[0])}, {_format_bound_latex(bounds[1])}]$ ในการคำนวณพื้นที่"
+            if has_valid_bounds
+            else "จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพื่อคำนวณพื้นที่ในช่วงที่สนใจ"
+        )
+
         if crossings_count >= 2:
             r_str = ", ".join(f"${v_name} = {_format_bound_latex(rl)}$" for rl in true_crossings)
-            msg = f"พบจุดตัด {crossings_count} จุดที่ {r_str} เส้นโค้งทั้งสองตัดกันและปิดล้อมพื้นที่จำกัดโดยธรรมชาติ"
+            msg = f"พบจุดตัด {crossings_count} จุดที่ {r_str} เส้นโค้งทั้งสองตัดกันและปิดล้อมพื้นที่จำกัดได้เอง"
             if tangent_count > 0:
                 t_str = ", ".join(f"${v_name} = {_format_bound_latex(tl)}$" for tl in tangent_pts)
                 msg += f" (และพบจุดสัมผัสที่ไม่ตัดสลับฝั่งที่ {t_str})"
         elif crossings_count == 1:
-            msg = f"พบจุดตัดเพียง 1 จุดที่ ${v_name} = {_format_bound_latex(true_crossings[0])}$ เส้นโค้งไม่ปิดล้อมพื้นที่จำกัดด้วยตัวเองตามธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพื่อหาพื้นที่ในช่วงที่สนใจ"
+            msg = f"พบจุดตัด 1 จุดที่ ${v_name} = {_format_bound_latex(true_crossings[0])}$ เส้นโค้งไม่ได้ปิดล้อมพื้นที่จำกัดด้วยตัวเอง {bounds_note}"
             if tangent_count > 0:
                 t_str = ", ".join(f"${v_name} = {_format_bound_latex(tl)}$" for tl in tangent_pts)
                 msg += f" (และพบจุดสัมผัสที่ไม่ตัดสลับฝั่งที่ {t_str})"
         elif tangent_count > 0:
             t_str = ", ".join(f"${v_name} = {_format_bound_latex(tl)}$" for tl in tangent_pts)
-            msg = f"พบจุดสัมผัส {tangent_count} จุดที่ {t_str} (เส้นโค้งสัมผัสกันแต่ไม่ตัดสลับฝั่ง) จึงไม่เกิดพื้นที่ปิดล้อมโดยธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพื่อคำนวณพื้นที่"
+            msg = f"พบจุดสัมผัส {tangent_count} จุดที่ {t_str} (เส้นโค้งสัมผัสกันแต่ไม่ตัดสลับฝั่ง) จึงไม่เกิดพื้นที่ปิดล้อมด้วยตัวเอง {bounds_note}"
         else:
-            msg = "ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน) จึงไม่เกิดพื้นที่ปิดล้อมโดยธรรมชาติ จำเป็นต้องกำหนดขอบเขต $a$ และ $b$ เพิ่มเติม (เช่น เส้นขอบที่โจทย์กำหนด) เพื่อคำนวณพื้นที่"
+            msg = f"ไม่พบจุดตัดระหว่างเส้นโค้งทั้งสอง (กราฟไม่ตัดกัน) จึงไม่เกิดพื้นที่ปิดล้อมด้วยตัวเอง {bounds_note}"
 
         return {
             "ok": True,
@@ -694,6 +765,9 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
         v_lat = _to_latex(var_sym)
         # Expand difference expression without factoring for clear readability
         diff_expr = sp.expand(f_expr - g_expr)
+        f_exact = _rationalize_floats(f_expr)
+        g_exact = _rationalize_floats(g_expr)
+        diff_exact = sp.expand(f_exact - g_exact)
 
         # Check if functions are identically equal (e.g. sin(x)^2 and 1-cos(x)^2)
         diff_simplified = None
@@ -756,7 +830,9 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
         interior_roots_sym = []
         is_poly = False
         try:
-            diff_rat = sp.nsimplify(diff_expr, rational=True)
+            diff_rat = diff_exact
+            if diff_rat.has(sp.Float):
+                diff_rat = sp.nsimplify(diff_rat, rational=True)
             poly = sp.Poly(diff_rat, var_sym)
             if poly.is_univariate and poly.degree() >= 1:
                 is_poly = True
@@ -794,10 +870,10 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
         total_area = sp.S.Zero
         piece_areas = []
 
-        # Precompute antiderivative once for performance (reduces O(N) integrate to O(1))
+        # Precompute antiderivative once using exact rational coefficients to prevent catastrophic cancellation
         antideriv_f_minus_g = None
         try:
-            anti_cand = sp.integrate(diff_expr, var_sym)
+            anti_cand = sp.integrate(diff_exact, var_sym)
             if not anti_cand.has(sp.Integral):
                 antideriv_f_minus_g = anti_cand
         except Exception:
@@ -806,15 +882,17 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
         for i, (left, right) in enumerate(zip(cuts, cuts[1:]), start=1):
             left_disp = _format_bound_latex(left)
             right_disp = _format_bound_latex(right)
-            sign_interval = _eval_interval_sign(diff_expr, var_sym, left, right)
+            sign_interval = _eval_interval_sign(diff_exact, var_sym, left, right)
             is_pos = (sign_interval >= 0)
 
             if is_pos:
                 integrand = sp.expand(f_expr - g_expr)
+                integrand_exact = diff_exact
                 curve_order_desc = f"$f({v_lat}) \\geq g({v_lat})$ (เส้นโค้ง $f$ อยู่บน $g$)"
                 antideriv = antideriv_f_minus_g
             else:
                 integrand = sp.expand(g_expr - f_expr)
+                integrand_exact = -diff_exact
                 curve_order_desc = f"$g({v_lat}) \\geq f({v_lat})$ (เส้นโค้ง $g$ อยู่บน $f$ จึงใช้ $g - f$)"
                 antideriv = -antideriv_f_minus_g if antideriv_f_minus_g is not None else None
 
@@ -828,14 +906,14 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
             if piece_integral is None or piece_integral.has(sp.Integral) or not (
                 getattr(piece_integral, "is_real", False) and getattr(piece_integral, "is_finite", False)
             ):
-                piece_integral = sp.integrate(integrand, (var_sym, left, right))
+                piece_integral = sp.integrate(integrand_exact, (var_sym, left, right))
                 if piece_integral.has(sp.Integral) or not (
                     getattr(piece_integral, "is_real", False) and getattr(piece_integral, "is_finite", False)
                 ):
-                    piece_integral = sp.Integral(integrand, (var_sym, left, right)).evalf()
+                    piece_integral = sp.Integral(integrand_exact, (var_sym, left, right)).evalf(30)
 
             try:
-                num_val = complex(piece_integral.evalf())
+                num_val = complex(piece_integral.evalf(30))
                 if abs(num_val.imag) > 1e-9:
                     raise ValueError("ผลการอินทิเกรตไม่เป็นจำนวนจริง (ฟังก์ชันอยู่นอกโดเมนของจำนวนจริง)")
             except ValueError:
@@ -848,7 +926,7 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
             piece_areas.append(piece_area)
 
             if len(cuts) <= 9 or i <= 3 or i == len(cuts) - 1:
-                piece_float = float(piece_area.evalf() if hasattr(piece_area, "evalf") else piece_area)
+                piece_float = float(piece_area.evalf(30) if hasattr(piece_area, "evalf") else piece_area)
                 piece_disp = _format_evaluated_value(piece_area, piece_float)
                 if antideriv is None:
                     antideriv = sp.integrate(integrand, var_sym)
@@ -856,18 +934,18 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
                     antideriv = _simplify_piecewise_on_interval(antideriv, var_sym, float(left), float(right))
                     anti_lat = _to_latex(antideriv, order="none")
                     sub_steps.append(
-                        f"ช่วงย่อยที่ {i} $[{left_disp}, {right_disp}]$ ({curve_order_desc}): "
-                        f"$A_{i} = \\int_{{{left_disp}}}^{{{right_disp}}} \\left({_to_latex(integrand, order='none')}\\right) \\, d{v_lat} = \\left[ {anti_lat} \\right]_{{{left_disp}}}^{{{right_disp}}} = {piece_disp}$"
+                        f"ช่วงย่อยที่ {i} $[{left_disp}, {right_disp}]$ ({curve_order_desc}):\n"
+                        f"A_{i} = \\int_{{{left_disp}}}^{{{right_disp}}} \\left({_to_latex(integrand, order='none')}\\right) \\, d{v_lat} = \\left[ {anti_lat} \\right]_{{{left_disp}}}^{{{right_disp}}} = {piece_disp}"
                     )
                 else:
                     sub_steps.append(
-                        f"ช่วงย่อยที่ {i} $[{left_disp}, {right_disp}]$ ({curve_order_desc}): "
-                        f"$A_{i} = \\int_{{{left_disp}}}^{{{right_disp}}} \\left({_to_latex(integrand, order='none')}\\right) \\, d{v_lat} = {piece_disp}$"
+                        f"ช่วงย่อยที่ {i} $[{left_disp}, {right_disp}]$ ({curve_order_desc}):\n"
+                        f"A_{i} = \\int_{{{left_disp}}}^{{{right_disp}}} \\left({_to_latex(integrand, order='none')}\\right) \\, d{v_lat} = {piece_disp}"
                     )
             elif i == 4 and len(cuts) > 9:
                 sub_steps.append(f"... (คำนวณช่วงย่อยที่ 4 ถึง {len(cuts) - 2} ในลักษณะเดียวกัน) ...")
 
-        res_float = float(total_area.evalf() if hasattr(total_area, "evalf") else total_area)
+        res_float = float(total_area.evalf(30) if hasattr(total_area, "evalf") else total_area)
         total_disp = _format_evaluated_value(total_area, res_float)
 
         # -------------------------------------------------------------
@@ -940,14 +1018,14 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
                 sum_str = " + ".join(f"A_{i}" for i in range(1, len(cuts)))
                 pieces_val_str = " + ".join(f"{_format_evaluated_value(p, float(p.evalf()))}" for p in piece_areas)
                 steps.append(
-                    f"รวมพื้นที่ทุกช่วงย่อย: $A = {sum_str} = {pieces_val_str} = {total_disp}$"
+                    f"รวมพื้นที่ทุกช่วงย่อย:\nA = {sum_str} = {pieces_val_str} = {total_disp}"
                 )
             else:
                 sum_str = f"A_1 + A_2 + A_3 + \\dots + A_{{{len(cuts)-1}}}"
                 first_vals = " + ".join(f"{_format_evaluated_value(piece_areas[k], float(piece_areas[k].evalf()))}" for k in range(3))
                 last_val = f"{_format_evaluated_value(piece_areas[-1], float(piece_areas[-1].evalf()))}"
                 steps.append(
-                    f"รวมพื้นที่ทุกช่วงย่อย: $A = {sum_str} = {first_vals} + \\dots + {last_val} = {total_disp}$"
+                    f"รวมพื้นที่ทุกช่วงย่อย:\nA = {sum_str} = {first_vals} + \\dots + {last_val} = {total_disp}"
                 )
         else:
             # No interior crossings
@@ -1017,6 +1095,18 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
             "touch_points": tangent_points_float,
             "error": None,
             "variable": str(var_sym.name),
+        }
+    except ValueError as e:
+        return {
+            "ok": False,
+            "result": None,
+            "latex": "",
+            "steps": [],
+            "expr": None,
+            "f_expr": None,
+            "g_expr": None,
+            "crossings": [],
+            "error": str(e),
         }
     except Exception as e:
         return {

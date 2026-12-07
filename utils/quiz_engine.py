@@ -9,12 +9,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 QUIZ_DIR = PROJECT_ROOT / "data" / "quizzes"
 
 ACTIVE_QUIZ_TOPIC_KEYS: tuple[str, ...] = (
-    "tangent",
     "limits",
-    "basic_rules",
+    "tangent",
     "techniques",
     "area_between",
     "improper_integrals",
+    "basic_rules",
 )
 
 ACTIVE_QUIZ_TOPIC_COUNT = len(ACTIVE_QUIZ_TOPIC_KEYS)
@@ -22,12 +22,12 @@ ACTIVE_QUIZ_QUESTION_COUNT = ACTIVE_QUIZ_TOPIC_COUNT * 10
 
 QUIZ_TOPIC_LABELS: dict[str, str] = {
     "all": f"แบบทดสอบรวมทุกบท ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)",
-    "tangent": "1. เส้นสัมผัสและอนุพันธ์",
-    "limits": "2. ลิมิตและความต่อเนื่อง",
-    "basic_rules": "3. กฎพื้นฐานและทฤษฎีบท",
-    "techniques": "4. เทคนิคการเปลี่ยนตัวแปร & By Parts",
-    "area_between": "5. พื้นที่ระหว่างเส้นโค้ง",
-    "improper_integrals": "6. ปริพันธ์ไม่ตรงแบบ",
+    "limits": "บทที่ 1: ลิมิตและความต่อเนื่อง",
+    "tangent": "บทที่ 2: เส้นสัมผัสและอนุพันธ์",
+    "techniques": "บทที่ 3-4: การแทนตัวแปรและปริพันธ์ทีละส่วน",
+    "area_between": "บทที่ 5: พื้นที่ระหว่างเส้นโค้ง",
+    "improper_integrals": "บทที่ 6: ปริพันธ์ไม่ตรงแบบ",
+    "basic_rules": "พื้นฐานปริพันธ์: กฎพื้นฐานและทฤษฎีบท",
 }
 
 LEGACY_QUIZ_TOPIC_LABELS: dict[str, str] = {
@@ -107,3 +107,52 @@ def grade_quiz(
             score += 1
 
     return {"score": score, "total": len(questions)}
+
+
+def apply_quiz_submission(
+    q_idx: int,
+    chosen: str,
+    correct_answer: str,
+    score: int,
+    scored_indices: set[int],
+    user_answers: dict[int, str],
+    attempt_count: int,
+    already_revealed: bool = False,
+) -> dict[str, Any]:
+    """Evaluate one quiz answer submission without auto-revealing on wrong attempts.
+
+    Correct submissions award +1 at most once per question index (and never if
+    the answer was already revealed). Wrong submissions leave revealed=False so
+    the learner can request a hint, try again, or explicitly reveal the solution.
+    """
+    updated_scored = set(scored_indices)
+    updated_answers = dict(user_answers)
+    updated_answers[q_idx] = chosen
+
+    if chosen == correct_answer:
+        awarded = (not already_revealed) and (q_idx not in updated_scored)
+        if awarded:
+            score += 1
+            updated_scored.add(q_idx)
+        return {
+            "is_correct": True,
+            "awarded": awarded,
+            "score": score,
+            "scored_indices": updated_scored,
+            "user_answers": updated_answers,
+            "revealed": True,
+            "show_hint": False,
+            "attempt_count": attempt_count,
+            "last_wrong_choice": None,
+        }
+
+    return {
+        "is_correct": False,
+        "awarded": False,
+        "score": score,
+        "scored_indices": updated_scored,
+        "user_answers": updated_answers,
+        "revealed": False,
+        "attempt_count": attempt_count + 1,
+        "last_wrong_choice": chosen,
+    }

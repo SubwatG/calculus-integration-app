@@ -700,15 +700,16 @@ $$ \int \cos ^ { n } \theta d\theta = \frac { \sin \theta \cos ^ { n - 1 } \thet
 1. $\int \cos^5 \theta d\theta$
 2. $\int \sin^8 \theta d\theta$
 
-วิธีทำ 1. $\int \cos^5 \theta d\theta = \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5}\int \cos^3 \theta d\theta$
-$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} \int \cos\theta d\theta \right]$
-$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} (\cos\theta) \right] + C$
+วิธีทำ 1. $\int \cos^5 \theta \, d\theta = \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5}\int \cos^3 \theta \, d\theta$
+$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} \int \cos\theta \, d\theta \right]$
+$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} (\sin\theta) \right] + C$
 $= \frac{\sin\theta\cos^4\theta}{5} + \frac{4\sin\theta\cos^2\theta}{15} + \frac{8\sin\theta}{15} + C$
 
-2. $\int \sin^8 \theta d\theta = \frac{-\cos\theta\sin^7\theta}{8} + \frac{7}{8} \int \sin^6 \theta d\theta$
-$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \int \sin^4 \theta d\theta \right)$
-$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} \int \sin^2 \theta d\theta \right) \right)$
-$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} (\cos\theta) \right) \right) + C$
+2. $\int \sin^8 \theta \, d\theta = \frac{-\cos\theta\sin^7\theta}{8} + \frac{7}{8} \int \sin^6 \theta \, d\theta$
+$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \int \sin^4 \theta \, d\theta \right)$
+$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} \int \sin^2 \theta \, d\theta \right) \right)$
+$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} \left( -\frac{\cos\theta\sin\theta}{2} + \frac{\theta}{2} \right) \right) \right) + C$
+$= -\frac{\cos\theta\sin^7\theta}{8} - \frac{7\cos\theta\sin^5\theta}{48} - \frac{35\cos\theta\sin^3\theta}{192} - \frac{35\cos\theta\sin\theta}{128} + \frac{35}{128}\theta + C$
 
 2.3.2 การหา $\int \tan^n \theta \sec^n \theta d\theta$
 จากเอกลักษณ์ตรีโกณมิติและความสัมพันธ์ของสูตรอนุพันธ์ของฟังก์ชัน tan และ sec ดังนี้

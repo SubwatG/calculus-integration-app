@@ -87,7 +87,11 @@ class TestQuizEngineSummary:
         assert len(ACTIVE_QUIZ_TOPIC_KEYS) == 6
         assert ACTIVE_QUIZ_QUESTION_COUNT == 60
         assert "60 ข้อ" in get_quiz_topic_label("all")
-        assert get_quiz_topic_label("limits") == "2. ลิมิตและความต่อเนื่อง"
+        assert get_quiz_topic_label("limits") == "บทที่ 1: ลิมิตและความต่อเนื่อง"
+        assert get_quiz_topic_label("tangent") == "บทที่ 2: เส้นสัมผัสและอนุพันธ์"
+        assert get_quiz_topic_label("techniques") == "บทที่ 3-4: การแทนตัวแปรและปริพันธ์ทีละส่วน"
+        assert get_quiz_topic_label("area_between") == "บทที่ 5: พื้นที่ระหว่างเส้นโค้ง"
+        assert get_quiz_topic_label("improper_integrals") == "บทที่ 6: ปริพันธ์ไม่ตรงแบบ"
 
         scores = {
             "tangent": {"score": 7, "total": 10},
@@ -104,3 +108,49 @@ class TestQuizEngineSummary:
         assert summary["latest"]["topic_key"] == "limits"
         assert summary["latest"]["score"] == 9
         assert summary["latest"]["total"] == 10
+
+    def test_u2_apply_quiz_submission_prevents_double_scoring_and_auto_reveal(self):
+        from utils.quiz_engine import apply_quiz_submission
+
+        # First wrong attempt -> not revealed, no score
+        r1 = apply_quiz_submission(0, "wrong1", "right", 0, set(), {}, 0)
+        assert r1["is_correct"] is False
+        assert r1["revealed"] is False
+        assert r1["score"] == 0
+        assert r1["attempt_count"] == 1
+
+        # Second wrong attempt -> still not revealed, no score
+        r2 = apply_quiz_submission(0, "wrong2", "right", r1["score"], r1["scored_indices"], r1["user_answers"], r1["attempt_count"])
+        assert r2["revealed"] is False
+        assert r2["score"] == 0
+        assert r2["attempt_count"] == 2
+
+        # Correct retry -> revealed, +1 point
+        r3 = apply_quiz_submission(0, "right", "right", r2["score"], r2["scored_indices"], r2["user_answers"], r2["attempt_count"])
+        assert r3["is_correct"] is True
+        assert r3["revealed"] is True
+        assert r3["awarded"] is True
+        assert r3["score"] == 1
+
+        # Re-submitting same question cannot increment score again
+        r4 = apply_quiz_submission(0, "right", "right", r3["score"], r3["scored_indices"], r3["user_answers"], r3["attempt_count"])
+        assert r4["awarded"] is False
+        assert r4["score"] == 1
+
+        # Submitting after manual reveal cannot award points
+        r5 = apply_quiz_submission(1, "right", "right", r4["score"], r4["scored_indices"], r4["user_answers"], 0, already_revealed=True)
+        assert r5["awarded"] is False
+        assert r5["score"] == 1
+
+    def test_t4_active_quiz_hints_do_not_point_to_hidden_pages(self):
+        from pathlib import Path
+        from utils.quiz_engine import ACTIVE_QUIZ_TOPIC_KEYS
+
+        for key in ACTIVE_QUIZ_TOPIC_KEYS:
+            path = Path(QUIZ_DIR) / f"{key}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            for q in data:
+                hint = q.get("hint", "")
+                assert "หน้า 'ผลบวกรีมันน์'" not in hint, (key, hint)
+                assert "หน้ารีมันน์" not in hint, (key, hint)
+                assert "หน้า 'ปริมาตร" not in hint, (key, hint)

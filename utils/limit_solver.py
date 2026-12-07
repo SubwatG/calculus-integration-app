@@ -54,8 +54,16 @@ def _to_latex(sym_obj) -> str:
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการหาลิมิต")
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น (x**2-4)/(x-2), sin(x)/x)"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _parse_target_a(a_val: float | int | str | sp.Expr) -> sp.Expr:
@@ -602,10 +610,18 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 result = float(lim_left)
             latex_str = f"\\lim_{{{v_lat} \\to {a_dir_left}}} {expr_tex} = {_to_latex(lim_left)}"
         elif not analysis["has_real_approach"]:
-            steps.append(
-                f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนจำนวนจริงในย่านใกล้ ${v_lat} = {a_str}$ ยกเว้นที่จุดนั้นเอง "
-                f"จึงไม่มีจุดอื่นในโดเมนจริงให้ ${v_lat}$ เข้าใกล้ ลิมิต ณ จุดนี้จึงไม่นิยาม (ไม่ได้เท่ากับค่าฟังก์ชันที่จุด)"
-            )
+            if analysis.get("defined_at_point"):
+                steps.append(
+                    f"ข้อสังเกตโดเมน: ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุด ${v_lat} = {a_str}$ เท่านั้น "
+                    f"แต่ไม่นิยามในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดอื่นในโดเมนจริงให้ ${v_lat}$ เข้าใกล้ "
+                    f"ลิมิต ณ จุดนี้จึงไม่นิยาม (ไม่ได้เท่ากับค่าฟังก์ชันที่จุด)"
+                )
+            else:
+                steps.append(
+                    f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุด ${v_lat} = {a_str}$ "
+                    f"และในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดในโดเมนจริงให้ ${v_lat}$ เข้าใกล้ "
+                    f"ลิมิต ณ จุดนี้จึงไม่นิยามในระบบจำนวนจริง"
+                )
             steps.append(
                 f"สรุปผล: ไม่สามารถหาลิมิตได้ \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
             )
@@ -719,6 +735,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             "left_limit": lim_left,
             "right_limit": lim_right,
             "has_real_approach": analysis["has_real_approach"],
+            "defined_at_point": analysis.get("defined_at_point", False),
             "is_oscillating": is_oscillating,
             "a_sp": a_sp,
             "a_str": a_str,

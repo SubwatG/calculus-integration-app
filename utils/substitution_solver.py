@@ -77,8 +77,16 @@ def _wrap_new_logs(antideriv: sp.Expr, orig_expr: sp.Expr) -> sp.Expr:
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุนิพจน์ที่ต้องการคำนวณ")
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น 2x*sqrt(x^2+1), ln(x)/x)"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _detect_u_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr | None, sp.Expr | None]:
@@ -290,7 +298,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
             "du_candidate": None,
             "status": "error",
             "warning": None,
-            "error": "กรุณาระบุนิพจน์อินทิกรัลที่ต้องการคำนวณ",
+            "error": "กรุณาระบุนิพจน์ปริพันธ์ที่ต้องการคำนวณ",
             "variable": "x",
         }
 
@@ -340,7 +348,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                 "result": None,
                 "latex": "",
                 "steps": [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     "ระบบไม่สามารถหาปฏิยานุพันธ์ของฟังก์ชันนี้ได้ในรูปแบบปิด (Unevaluated Integral)",
                 ],
                 "expr": expr,
@@ -355,7 +363,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         has_special = any(antideriv.has(f) for f in SPECIAL_FUNCS)
 
         steps = [
-            f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(orig_expr)} \\, d{v_lat}$",
+            f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(orig_expr)} \\, d{v_lat}$",
         ]
         if simplified_step:
             steps.append(simplified_step)
@@ -687,7 +695,7 @@ def verify_user_u_substitution(
             "ok": False,
             "status": "error",
             "status_th": "ข้อมูลไม่ครบถ้วน",
-            "message": "กรุณาระบุทั้งโจทย์อินทิกรัลและฟังก์ชัน u ที่ต้องการทดสอบ",
+            "message": "กรุณาระบุทั้งโจทย์ปริพันธ์และฟังก์ชัน u ที่ต้องการทดสอบ",
             "steps": [],
             "latex": "",
             "result": None,
@@ -717,7 +725,7 @@ def verify_user_u_substitution(
                 "status_th": "ตัวแปร u ไม่ถูกต้อง",
                 "message": f"ตัวแปร $u$ ต้องขึ้นอยู่กับตัวแปร ${v_lat}$ ไม่สามารถเป็นค่าคงที่ได้",
                 "steps": [
-                    f"โจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"โจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"ค่าที่เลือก: $u = {_to_latex(u_expr)}$ เป็นค่าคงที่ ไม่มีตัวแปร ${v_lat}$ จึงไม่สามารถหาอนุพันธ์เทียบกับ ${v_lat}$ ได้",
                 ],
                 "latex": "",
@@ -733,7 +741,7 @@ def verify_user_u_substitution(
                 "status_th": "ไม่มีการลดทอนความซับซ้อน",
                 "message": f"การกำหนด $u = {v_lat}$ เป็นเพียงการเปลี่ยนชื่อตัวอักษร ไม่ได้ช่วยให้อินทิเกรตง่ายขึ้น",
                 "steps": [
-                    f"โจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"โจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"กำหนด $u = {v_lat} \\implies du = d{v_lat}$",
                     f"แทนค่าแล้วได้: $\\int {_to_latex(expr.subs(var_sym, sp.Symbol('u')))} \\, du$ ซึ่งมีความซับซ้อนเท่ากับโจทย์เดิมทุกประการ",
                 ],
@@ -790,18 +798,18 @@ def verify_user_u_substitution(
                 elif is_exact_factor:
                     diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$"
                     sub_step = (
-                        f"แทนค่าลงในอินทิกรัลโดยจับกลุ่มตัวประกอบร่วม: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$\n"
+                        f"แทนค่าลงในปริพันธ์โดยจับกลุ่มตัวประกอบร่วม: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$\n"
                         f"(จับกลุ่มพจน์ ${_to_latex(du)} \\, d{v_lat} = du$ โดยตรง)"
                     )
                 else:
                     diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat} \\implies d{v_lat} = {dx_lat}$"
                     sub_step = (
-                        f"แทนค่าลงในอินทิกรัลและสังเกตการตัดทอน: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(expr)} \\cdot \\frac{{du}}{{{_to_latex(du)}}} = \\int {_to_latex(ratio_u)} \\, du$\n"
+                        f"แทนค่าลงในปริพันธ์และสังเกตการตัดทอน: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(expr)} \\cdot \\frac{{du}}{{{_to_latex(du)}}} = \\int {_to_latex(ratio_u)} \\, du$\n"
                         f"ตัวแปร ${v_lat}$ ถูกตัดทอนหมด เหลือเพียงฟังก์ชันของตัวแปร $u$"
                     )
 
                 steps = [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     diff_step,
                     sub_step,
                     f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(ratio_u)} \\, du = {_to_latex(antideriv_u_disp)} + C$",
@@ -841,10 +849,10 @@ def verify_user_u_substitution(
                                 antideriv_x = _wrap_new_logs(antideriv_x, expr)
                                 dx_lat = _format_dx_from_du(du, var_sym)
                                 steps = [
-                                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                                     f"กำหนดตัวแปรและหาอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat} \\implies d{v_lat} = {dx_lat}$",
-                                    f"แทนค่าลงในอินทิกรัล (พบตัวแปรตกค้าง): $\\int {_to_latex(expr)} \\, d{v_lat} = \\int \\left({_to_latex(ratio)}\\right) du$\nสังเกตว่ายังมีตัวแปร ${v_lat}$ เหลืออยู่",
-                                    f"จัดรูปพีชคณิตเสริมโดยแก้สมการย้อนกลับ: จาก $u = {_to_latex(u_expr)}$ แก้สมการหาค่า ${v_lat}$ ในรูปของ $u$ ได้เป็น $${v_lat} = {_to_latex(x_sol)}$$\nนำค่า ${v_lat}$ ไปแทนที่ในอินทิกรัล แล้วคูณกระจาย จะได้ฟังก์ชันของ $u$ ล้วน:\n$$\\int {_to_latex(subbed)} \\, du$$",
+                                    f"แทนค่าลงในปริพันธ์ (พบตัวแปรตกค้าง): $\\int {_to_latex(expr)} \\, d{v_lat} = \\int \\left({_to_latex(ratio)}\\right) du$\nสังเกตว่ายังมีตัวแปร ${v_lat}$ เหลืออยู่",
+                                    f"จัดรูปพีชคณิตเสริมโดยแก้สมการย้อนกลับ: จาก $u = {_to_latex(u_expr)}$ แก้สมการหาค่า ${v_lat}$ ในรูปของ $u$ ได้เป็น $${v_lat} = {_to_latex(x_sol)}$$\nนำค่า ${v_lat}$ ไปแทนที่ในปริพันธ์ แล้วคูณกระจาย จะได้ฟังก์ชันของ $u$ ล้วน:\n$$\\int {_to_latex(subbed)} \\, du$$",
                                     f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(subbed)} \\, du = {_to_latex(int_u_disp)} + C$",
                                     f"แทนค่าตัวแปรกลับในผลลัพธ์: แทนค่า $u = {_to_latex(u_expr)}$ ได้เป็น ${_to_latex(antideriv_x)} + C$",
                                     domain_note,
@@ -878,7 +886,7 @@ def verify_user_u_substitution(
                 "status_th": "ไม่เหมาะกับการแทนตัวแปร u",
                 "message": "ระบบยังตรวจวิธีแทนตัวแปรนี้ไม่ได้ แนะนำให้ลองการอินทิเกรตทีละส่วน (Integration by Parts)",
                 "steps": [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"ข้อสังเกต: โจทย์ข้อนี้อยู่ในรูปแบบผลคูณของสองฟังก์ชันที่แตกต่างกันอย่างสิ้นเชิง ซึ่งสอดคล้องกับกฎ LIATE แนะนำให้เปิดหน้า \"4. การอินทิเกรตทีละส่วน\"",
                 ],
                 "latex": "",
@@ -892,7 +900,7 @@ def verify_user_u_substitution(
             "status_th": "ระบบยังตรวจวิธีนี้ไม่ได้",
             "message": f"ระบบยังไม่พบวิธีจัดรูป $u = {_to_latex(u_expr)}$ เพื่อกำจัดตัวแปร ${v_lat}$ ได้ทั้งหมด (ยังเหลือตัวแปร ${v_lat}$)",
             "steps": [
-                f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                 f"กำหนดตัวแปรและหาอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$",
                 f"ข้อสังเกต: ระบบยังเขียนพจน์ที่เหลือให้เป็นฟังก์ชันของ $u$ อย่างเดียวไม่ได้ ข้อนี้ไม่ใช่ข้อสรุปว่าวิธีที่เลือกใช้ไม่ได้",
             ],

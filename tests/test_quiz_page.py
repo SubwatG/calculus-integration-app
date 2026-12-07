@@ -56,7 +56,7 @@ def test_home_displays_latest_score_for_non_basic_rules_topic():
     at.run(timeout=5)
     assert not at.exception
     assert len(at.metric) >= 2
-    assert any("2. ลิมิตและความต่อเนื่อง" in m.label and m.value == "8/10" for m in at.metric)
+    assert any("บทที่ 1: ลิมิตและความต่อเนื่อง" in m.label and m.value == "8/10" for m in at.metric)
 
 
 def test_quiz_count_labels_consistent_across_pages():
@@ -65,3 +65,54 @@ def test_quiz_count_labels_consistent_across_pages():
         text = (PAGES_DIR / filename).read_text(encoding="utf-8")
         assert "80 ข้อ" not in text, f"{filename} still references stale 80-question count"
         assert "8 บทเรียน" not in text, f"{filename} still references stale 8-topic count"
+
+
+def test_u2_quiz_wrong_hint_retry_no_auto_reveal_and_no_double_score():
+    at = AppTest.from_file(QUIZ_PAGE, default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    q0 = at.session_state.quiz_questions[0]
+    wrong_indices = [i for i, c in enumerate(q0["choices"]) if c != q0["answer"]]
+    correct_idx = q0["choices"].index(q0["answer"])
+
+    # 1. Submit first wrong answer -> must NOT auto-reveal
+    r_key = f"radio_choice_{at.session_state.quiz_round}_0_{at.session_state.quiz_attempt_count}"
+    at.radio(key=r_key).set_value(wrong_indices[0]).run()
+    at.button(key="btn_submit_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is False
+    assert at.session_state.quiz_score == 0
+
+    # 2. Request hint explicitly -> hint shown, still not revealed
+    at.button(key="btn_show_hint_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_show_hint is True
+    assert at.session_state.quiz_revealed is False
+
+    # 3. Submit second wrong answer -> STILL must NOT auto-reveal
+    r_key2 = f"radio_choice_{at.session_state.quiz_round}_0_{at.session_state.quiz_attempt_count}"
+    at.radio(key=r_key2).set_value(wrong_indices[1]).run()
+    at.button(key="btn_submit_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is False
+    assert at.session_state.quiz_score == 0
+
+    # 4. Retry with correct answer -> revealed and score becomes 1
+    r_key3 = f"radio_choice_{at.session_state.quiz_round}_0_{at.session_state.quiz_attempt_count}"
+    at.radio(key=r_key3).set_value(correct_idx).run()
+    at.button(key="btn_submit_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is True
+    assert at.session_state.quiz_score == 1
+    assert 0 in at.session_state.quiz_scored_indices
+
+
+def test_u2_quiz_manual_reveal_awards_zero_points():
+    at = AppTest.from_file(QUIZ_PAGE, default_timeout=30)
+    at.run()
+    assert not at.exception
+    at.button(key="btn_force_reveal_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is True
+    assert at.session_state.quiz_score == 0

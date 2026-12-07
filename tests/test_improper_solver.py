@@ -285,3 +285,53 @@ class TestComputeImproper:
         assert res["status"] == "outside_domain"
         assert res["result"] is None
         assert "\\text{diverges}" not in res["latex"]
+
+    def test_m1_multiple_interior_singularities_divergent(self):
+        # 1/(x-1)**(2/3) is integrable at x=1, but 1/(x-2)**2 diverges at x=2.
+        res = compute_improper('1/(x-1)**(2/3)+1/(x-2)**2', 0, 3)
+        assert res["ok"] is True
+        assert res["status"] == "divergent"
+        assert res["result"] is None
+        assert "\\text{diverges}" in res["latex"]
+        assert "5.27976" not in res["latex"]
+        sings = [float(s) for s in res["interior_singularities"]]
+        assert 1.0 in sings and 2.0 in sings
+        steps_text = " ".join(res["steps"])
+        assert "x = 1" in steps_text and "x = 2" in steps_text
+        assert "ลู่ออก" in steps_text
+
+    def test_m1_multiple_interior_singularities_convergent_arcosh(self):
+        import math
+        res = compute_improper('1/sqrt(Abs(x**2-1))', -2, 2)
+        assert res["ok"] is True
+        assert res["status"] == "finite"
+        assert res["result"] == pytest.approx(math.pi + 2.0 * math.acosh(2.0), abs=1e-9)
+        sings = [float(s) for s in res["interior_singularities"]]
+        assert -1.0 in sings and 1.0 in sings
+        steps_text = " ".join(res["steps"])
+        assert "x = -1" in steps_text and "x = 1" in steps_text
+        assert r"\operatorname{arcosh}" in res["latex"]
+        assert r"\pi" in res["latex"]
+
+    def test_m2_divergent_limit_sign_positive_and_negative(self):
+        pos = compute_improper('1/x', 1, 'inf')
+        assert pos["ok"] is True
+        assert pos["status"] == "divergent"
+        assert pos["result"] is None
+        pos_steps = "\n".join(pos["steps"])
+        assert r"= +\infty" in pos_steps
+        assert r"= -\infty" not in pos_steps
+
+        neg = compute_improper('-1/x', 1, 'inf')
+        assert neg["ok"] is True
+        assert neg["status"] == "divergent"
+        assert neg["result"] is None
+        neg_steps = "\n".join(neg["steps"])
+        assert r"= -\infty" in neg_steps
+        assert r"= \infty" not in neg_steps
+        assert r"= +\infty" not in neg_steps
+
+        neg_endpoint = compute_improper('-1/x**2', 0, 1)
+        assert neg_endpoint["ok"] is True
+        assert neg_endpoint["status"] == "divergent"
+        assert r"= -\infty" in "\n".join(neg_endpoint["steps"])

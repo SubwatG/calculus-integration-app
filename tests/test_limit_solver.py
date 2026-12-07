@@ -333,8 +333,24 @@ class TestDomainAwareOneSidedLimits:
         assert res["result"] is None
         assert res["left_limit"] is None and res["right_limit"] is None
         assert res["has_real_approach"] is False
+        assert res["defined_at_point"] is True
         assert any("ไม่มีจุดอื่นในโดเมนจริง" in step for step in res["steps"])
+        assert any("เฉพาะที่จุด" in step for step in res["steps"])
         assert not any("แทนค่าโดยตรง" in step for step in res["steps"])
+
+    @pytest.mark.parametrize("expr,a", [("sqrt(x)", -1), ("ln(x)", -2)])
+    def test_m7_outside_real_domain_does_not_claim_defined_at_point(self, expr, a):
+        from utils.sympy_solver import compute_limit
+        for solve in (compute_limit_near, compute_limit):
+            res = solve(expr, a)
+            assert res["status"] == "dne"
+            assert res["result"] is None
+            assert res["has_real_approach"] is False
+            assert res["defined_at_point"] is False
+            text = "\n".join(res["steps"])
+            assert "ยกเว้นที่จุดนั้นเอง" not in text
+            assert "เฉพาะที่จุด" not in text
+            assert "ไม่นิยามบนระบบจำนวนจริงทั้งที่จุด" in text
 
     def test_exponential_step_keeps_subterm_and_whole_expression_apart(self):
         res = compute_limit_near("1/(1+2**(1/x))", 0)

@@ -319,7 +319,17 @@ class TestDomainAwareCases:
         at = _render("sqrt(-x**2)", "0")
         texts = " ".join(_visible_texts(at))
         assert "ไม่มีจุดอื่นในโดเมนจริง" in texts
+        assert "เฉพาะที่จุด" in texts
         assert "แทนค่าโดยตรง" not in texts
+
+    @pytest.mark.parametrize("expr,a", [("sqrt(x)", "-1"), ("ln(x)", "-2")])
+    def test_m7_outside_real_domain_page_does_not_say_defined_at_point(self, expr, a):
+        at = _render(expr, a)
+        texts = " ".join(_visible_texts(at))
+        fb = _feedback(at)
+        assert "ยกเว้นที่จุดนั้นเอง" not in texts
+        assert "เฉพาะที่จุด" not in texts
+        assert "ไม่นิยามบนระบบจำนวนจริงทั้งที่จุดนี้" in fb
 
 
 class TestPinnedRealDomainCases:
