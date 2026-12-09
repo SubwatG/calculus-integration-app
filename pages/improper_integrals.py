@@ -112,13 +112,13 @@ def _set_improper_preset(expr_val: str, a_val: str, b_val: str) -> None:
 st.markdown("**ตัวอย่างโจทย์ตามสถานะการคำนวณ:**")
 p_cols = st.columns(4)
 with p_cols[0]:
-    st.button("ลู่เข้า: $\\frac{1}{x^2}$ บน $[1, \\infty)$", key="pre_imp_1", use_container_width=True, on_click=_set_improper_preset, args=("1/x**2", "1", "inf"))
+    st.button("ลู่เข้า: $\\frac{1}{x^2}$ บน $[1, \\infty)$", key="pre_imp_1", width="stretch", on_click=_set_improper_preset, args=("1/x**2", "1", "inf"))
 with p_cols[1]:
-    st.button("ลู่ออก: $\\frac{1}{x}$ บน $[1, \\infty)$", key="pre_imp_2", use_container_width=True, on_click=_set_improper_preset, args=("1/x", "1", "inf"))
+    st.button("ลู่ออก: $\\frac{1}{x}$ บน $[1, \\infty)$", key="pre_imp_2", width="stretch", on_click=_set_improper_preset, args=("1/x", "1", "inf"))
 with p_cols[2]:
-    st.button("นอกโดเมน: $\\frac{1}{\\sqrt{x(1-x)}}$ บน $[2, 3]$", key="pre_imp_3", use_container_width=True, on_click=_set_improper_preset, args=("1/sqrt(x*(1-x))", "2", "3"))
+    st.button("นอกโดเมน: $\\frac{1}{\\sqrt{x(1-x)}}$ บน $[2, 3]$", key="pre_imp_3", width="stretch", on_click=_set_improper_preset, args=("1/sqrt(x*(1-x))", "2", "3"))
 with p_cols[3]:
-    st.button("ระบบยังคำนวณไม่ได้: $\\frac{\\sin(6x+6)}{(x+1)^2}$ บน $[0, \\infty)$", key="pre_imp_4", use_container_width=True, on_click=_set_improper_preset, args=("sin(6*x + 6)/(x + 1)**2", "0", "inf"))
+    st.button("ระบบยังคำนวณไม่ได้: $\\frac{\\sin(6x+6)}{(x+1)^2}$ บน $[0, \\infty)$", key="pre_imp_4", width="stretch", on_click=_set_improper_preset, args=("sin(6*x + 6)/(x + 1)**2", "0", "inf"))
 
 expr_input = st.text_input(
     "ฟังก์ชัน f(x)",

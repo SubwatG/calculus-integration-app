@@ -91,13 +91,13 @@ def _set_riemann_preset(expr_val: str) -> None:
 st.caption("ตัวอย่างโจทย์ยอดนิยม:")
 col_pre1, col_pre2, col_pre3, col_pre4 = st.columns(4)
 with col_pre1:
-    st.button("x^2", key="btn_pre_1", use_container_width=True, on_click=_set_riemann_preset, args=("x^2",))
+    st.button("x^2", key="btn_pre_1", width="stretch", on_click=_set_riemann_preset, args=("x^2",))
 with col_pre2:
-    st.button("x^3 - 2x", key="btn_pre_2", use_container_width=True, on_click=_set_riemann_preset, args=("x^3 - 2x",))
+    st.button("x^3 - 2x", key="btn_pre_2", width="stretch", on_click=_set_riemann_preset, args=("x^3 - 2x",))
 with col_pre3:
-    st.button("sin(x)", key="btn_pre_3", use_container_width=True, on_click=_set_riemann_preset, args=("sin(x)",))
+    st.button("sin(x)", key="btn_pre_3", width="stretch", on_click=_set_riemann_preset, args=("sin(x)",))
 with col_pre4:
-    st.button("1/(x+1)", key="btn_pre_4", use_container_width=True, on_click=_set_riemann_preset, args=("1/(x+1)",))
+    st.button("1/(x+1)", key="btn_pre_4", width="stretch", on_click=_set_riemann_preset, args=("1/(x+1)",))
 
 col_f, col_m = st.columns([2, 1])
 with col_f:

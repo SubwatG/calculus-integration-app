@@ -50,7 +50,7 @@ def render_plotly_or_static(
         fig_plotly = plotly_builder()
         st.plotly_chart(
             fig_plotly,
-            use_container_width=True,
+            width="stretch",
             config={"scrollZoom": True, "displayModeBar": True},
         )
     except Exception as exc:

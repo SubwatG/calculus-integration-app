@@ -29,7 +29,7 @@ if not summary["rows"]:
         """,
         unsafe_allow_html=True,
     )
-    if st.button("เริ่มทำแบบทดสอบความเข้าใจ", icon=":material/quiz:", type="primary", use_container_width=True):
+    if st.button("เริ่มทำแบบทดสอบความเข้าใจ", icon=":material/quiz:", type="primary", width="stretch"):
         st.switch_page("pages/quiz.py")
 else:
     table_data = [
@@ -56,8 +56,8 @@ else:
 
     col_btn1, col_btn2 = st.columns(2)
     with col_btn1:
-        if st.button("ทำแบบทดสอบเพิ่ม", icon=":material/quiz:", type="primary", use_container_width=True):
+        if st.button("ทำแบบทดสอบเพิ่ม", icon=":material/quiz:", type="primary", width="stretch"):
             st.switch_page("pages/quiz.py")
     with col_btn2:
-        if st.button("กลับสู่หน้าหลัก", icon=":material/home:", use_container_width=True):
+        if st.button("กลับสู่หน้าหลัก", icon=":material/home:", width="stretch"):
             st.switch_page("pages/home.py")

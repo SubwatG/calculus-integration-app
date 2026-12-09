@@ -1,8 +1,4 @@
-"""Test สำหรับ test_area_solver.py
-
-TODO: นักศึกษา implement solver ให้ test นี้ผ่าน
-ค่าคาดหวังอ้างอิงจาก docs/interactive-lessons-plan.md
-"""
+"""Unit tests for utils.area_solver."""
 
 import pytest
 

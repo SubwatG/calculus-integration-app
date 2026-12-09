@@ -49,7 +49,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r1_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )
@@ -75,7 +75,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r2_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )
@@ -93,7 +93,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r3_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )

@@ -201,7 +201,7 @@ if filtered_cards:
                         f"<p style='color: #475569; font-size: 13.5px; margin-top: -6px; margin-bottom: 8px; line-height: 1.4;'>{card['subtitle']}</p>",
                         unsafe_allow_html=True,
                     )
-                    if st.button(card["btn_label"], icon=":material/arrow_forward:", key=card["key"], use_container_width=True):
+                    if st.button(card["btn_label"], icon=":material/arrow_forward:", key=card["key"], width="stretch"):
                         st.switch_page(card["target"])
 else:
     st.info("ไม่พบเมนูหรือบทเรียนที่ตรงกับคำค้นหา ลองใช้คำอื่น", icon=":material/search:")
@@ -227,7 +227,7 @@ if latest_score is not None:
         )
     with mcol3:
         st.write("")
-        if st.button("ดูประวัติคะแนน", icon=":material/history:", key="btn_home_to_history", use_container_width=True):
+        if st.button("ดูประวัติคะแนน", icon=":material/history:", key="btn_home_to_history", width="stretch"):
             st.switch_page("pages/history.py")
     st.progress(min(1.0, max(0.0, s / t)) if t > 0 else 0.0)
     if s == t and t > 0:
@@ -250,7 +250,7 @@ else:
             unsafe_allow_html=True,
         )
     with col_sc2:
-        if st.button("ไปทำแบบทดสอบ", icon=":material/quiz:", key="btn_home_to_quiz", use_container_width=True):
+        if st.button("ไปทำแบบทดสอบ", icon=":material/quiz:", key="btn_home_to_quiz", width="stretch"):
             st.switch_page("pages/quiz.py")
 
 st.divider()

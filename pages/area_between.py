@@ -78,13 +78,13 @@ def _apply_bounds(a_target: float, b_target: float) -> None:
 
 p_cols = st.columns(4)
 with p_cols[0]:
-    st.button("$x$ และ $x^2$", key="pre_area_1", use_container_width=True, on_click=_set_area_preset, args=("x", "x**2", 0.0, 1.0))
+    st.button("$x$ และ $x^2$", key="pre_area_1", width="stretch", on_click=_set_area_preset, args=("x", "x**2", 0.0, 1.0))
 with p_cols[1]:
-    st.button("$2 - x^2$ และ $x^2$", key="pre_area_2", use_container_width=True, on_click=_set_area_preset, args=("2 - x**2", "x**2", -1.0, 1.0))
+    st.button("$2 - x^2$ และ $x^2$", key="pre_area_2", width="stretch", on_click=_set_area_preset, args=("2 - x**2", "x**2", -1.0, 1.0))
 with p_cols[2]:
-    st.button(r"$\cos(x)$ และ $x$", key="pre_area_3", use_container_width=True, on_click=_set_area_preset, args=("cos(x)", "x", 0.0, 1.6))
+    st.button(r"$\cos(x)$ และ $x$", key="pre_area_3", width="stretch", on_click=_set_area_preset, args=("cos(x)", "x", 0.0, 1.6))
 with p_cols[3]:
-    st.button("$x^{1/3}$ และ $x$", key="pre_area_4", use_container_width=True, on_click=_set_area_preset, args=("x**(1/3)", "x", -1.0, 1.0))
+    st.button("$x^{1/3}$ และ $x$", key="pre_area_4", width="stretch", on_click=_set_area_preset, args=("x**(1/3)", "x", -1.0, 1.0))
 
 col_f, col_g = st.columns(2)
 with col_f:
@@ -157,7 +157,7 @@ if f_input.strip() and g_input.strip():
                     st.button(
                         f"ใช้จุดตัดขอบนอก $[{roots_latex[0]}, {roots_latex[-1]}]$ เป็นช่วงอินทิเกรต",
                         key="btn_apply_all_intersections",
-                        use_container_width=True,
+                        width="stretch",
                         on_click=_apply_bounds,
                         args=(nat_a, nat_b),
                     )
@@ -170,7 +170,7 @@ if f_input.strip() and g_input.strip():
                                 st.button(
                                     f"ใช้ช่วงย่อยที่ {idx} $[{roots_latex[idx-1]}, {roots_latex[idx]}]$",
                                     key=f"btn_apply_sub_loop_{idx}",
-                                    use_container_width=True,
+                                    width="stretch",
                                     on_click=_apply_bounds,
                                     args=(sub_l, sub_r),
                                 )

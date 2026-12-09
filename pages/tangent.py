@@ -98,13 +98,13 @@ st.markdown("### ลองสำรวจเส้นสัมผัส")
 st.caption("ตัวอย่างโจทย์:")
 col_pre1, col_pre2, col_pre3, col_pre4 = st.columns(4)
 with col_pre1:
-    st.button("x^2", key="btn_tan_1", use_container_width=True, on_click=_set_tangent_preset, args=("x^2", 1.0))
+    st.button("x^2", key="btn_tan_1", width="stretch", on_click=_set_tangent_preset, args=("x^2", 1.0))
 with col_pre2:
-    st.button("x^3 - 3x", key="btn_tan_2", use_container_width=True, on_click=_set_tangent_preset, args=("x^3 - 3*x", 0.0))
+    st.button("x^3 - 3x", key="btn_tan_2", width="stretch", on_click=_set_tangent_preset, args=("x^3 - 3*x", 0.0))
 with col_pre3:
-    st.button("sin(x)", key="btn_tan_3", use_container_width=True, on_click=_set_tangent_preset, args=("sin(x)", 0.0))
+    st.button("sin(x)", key="btn_tan_3", width="stretch", on_click=_set_tangent_preset, args=("sin(x)", 0.0))
 with col_pre4:
-    st.button("sqrt(x+5)", key="btn_tan_4", use_container_width=True, on_click=_set_tangent_preset, args=("sqrt(x+5)", -1.0))
+    st.button("sqrt(x+5)", key="btn_tan_4", width="stretch", on_click=_set_tangent_preset, args=("sqrt(x+5)", -1.0))
 
 col_f, col_a = st.columns([2, 1])
 with col_f:

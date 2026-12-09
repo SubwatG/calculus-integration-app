@@ -1,8 +1,6 @@
-"""Test สำหรับ test_volume_solver.py
+"""Unit tests for utils.volume_solver."""
 
-TODO: นักศึกษา implement solver ให้ test นี้ผ่าน
-ค่าคาดหวังอ้างอิงจาก docs/interactive-lessons-plan.md
-"""
+import math
 
 import pytest
 
@@ -13,8 +11,7 @@ class TestComputeVolume:
     def test_compute_volume_basic(self):
         res = compute_volume('x', 0, 2, 'disk')
         assert res["ok"] is True
-        # TODO: Validate result per topic
-        assert res["result"] is not None
+        assert res["result"] == pytest.approx(8.0 * math.pi / 3.0)
         assert len(res["steps"]) >= 3
 
     def test_compute_volume_invalid_input(self):

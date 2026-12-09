@@ -454,8 +454,8 @@ with st.container(border=True):
 st.write("")
 col_nav1, col_nav2 = st.columns(2)
 with col_nav1:
-    if st.button("ร่วมทำแบบประเมินความพึงพอใจ (SUS)", icon=":material/rate_review:", type="primary", use_container_width=True):
+    if st.button("ร่วมทำแบบประเมินความพึงพอใจ (SUS)", icon=":material/rate_review:", type="primary", width="stretch"):
         st.switch_page("pages/survey.py")
 with col_nav2:
-    if st.button("กลับสู่หน้าหลัก", icon=":material/home:", use_container_width=True):
+    if st.button("กลับสู่หน้าหลัก", icon=":material/home:", width="stretch"):
         st.switch_page("pages/home.py")

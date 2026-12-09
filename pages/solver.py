@@ -78,7 +78,7 @@ with col_var:
 with col_clear:
     st.write("")
     st.write("")
-    st.button("ล้าง", icon=":material/delete:", key="btn_clear_input", use_container_width=True, help="ล้างช่องใส่โจทย์", on_click=_clear_input)
+    st.button("ล้าง", icon=":material/delete:", key="btn_clear_input", width="stretch", help="ล้างช่องใส่โจทย์", on_click=_clear_input)
 
 active_var = (var_override or "").strip() or detected_var
 
@@ -105,7 +105,7 @@ if st.session_state["solver_op"] == "อินทิเกรต":
     ]
     for idx, (lbl, val) in enumerate(presets):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_int_{idx}", use_container_width=True, on_click=_set_preset, args=(val, None))
+            st.button(lbl, key=f"preset_int_{idx}", width="stretch", on_click=_set_preset, args=(val, None))
 elif st.session_state["solver_op"] == "อนุพันธ์":
     ex_cols = st.columns(6)
     presets = [
@@ -118,7 +118,7 @@ elif st.session_state["solver_op"] == "อนุพันธ์":
     ]
     for idx, (lbl, val) in enumerate(presets):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_diff_{idx}", use_container_width=True, on_click=_set_preset, args=(val, None))
+            st.button(lbl, key=f"preset_diff_{idx}", width="stretch", on_click=_set_preset, args=(val, None))
 else:
     ex_cols = st.columns(4)
     presets_lim = [
@@ -129,10 +129,10 @@ else:
     ]
     for idx, (lbl, val, pt) in enumerate(presets_lim):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_lim_{idx}", use_container_width=True, on_click=_set_preset, args=(val, pt))
+            st.button(lbl, key=f"preset_lim_{idx}", width="stretch", on_click=_set_preset, args=(val, pt))
 
 st.write("")
-calc_clicked = st.button("คำนวณผลลัพธ์", icon=":material/calculate:", type="primary", key="btn_do_calc", use_container_width=True)
+calc_clicked = st.button("คำนวณผลลัพธ์", icon=":material/calculate:", type="primary", key="btn_do_calc", width="stretch")
 
 cur_expr = st.session_state.get("solver_expr", "").strip()
 current_op = st.session_state["solver_op"]

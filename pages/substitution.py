@@ -192,21 +192,21 @@ def _set_user_u_candidate(cand: str) -> None:
 st.markdown("**ตัวอย่างโจทย์:**")
 p_cols1 = st.columns(4)
 with p_cols1[0]:
-    st.button("2x √(x² + 1)", key="pre_sub_1", use_container_width=True, on_click=_set_sub_preset, args=("2x*sqrt(x^2+1)",))
+    st.button("2x √(x² + 1)", key="pre_sub_1", width="stretch", on_click=_set_sub_preset, args=("2x*sqrt(x^2+1)",))
 with p_cols1[1]:
-    st.button("(ln x) / x", key="pre_sub_2", use_container_width=True, on_click=_set_sub_preset, args=("ln(x)/x",))
+    st.button("(ln x) / x", key="pre_sub_2", width="stretch", on_click=_set_sub_preset, args=("ln(x)/x",))
 with p_cols1[2]:
-    st.button("cos(x) e^(sin x)", key="pre_sub_3", use_container_width=True, on_click=_set_sub_preset, args=("cos(x)*exp(sin(x))",))
+    st.button("cos(x) e^(sin x)", key="pre_sub_3", width="stretch", on_click=_set_sub_preset, args=("cos(x)*exp(sin(x))",))
 with p_cols1[3]:
-    st.button("x √(x + 1)", key="pre_sub_4", use_container_width=True, on_click=_set_sub_preset, args=("x*sqrt(x+1)",))
+    st.button("x √(x + 1)", key="pre_sub_4", width="stretch", on_click=_set_sub_preset, args=("x*sqrt(x+1)",))
 
 p_cols2 = st.columns(3)
 with p_cols2[0]:
-    st.button("2x / (x² + 1)", key="pre_sub_5", use_container_width=True, on_click=_set_sub_preset, args=("2x/(x^2+1)",))
+    st.button("2x / (x² + 1)", key="pre_sub_5", width="stretch", on_click=_set_sub_preset, args=("2x/(x^2+1)",))
 with p_cols2[1]:
-    st.button("3x² (x³ + 5)⁴", key="pre_sub_6", use_container_width=True, on_click=_set_sub_preset, args=("3x^2*(x^3+5)^4",))
+    st.button("3x² (x³ + 5)⁴", key="pre_sub_6", width="stretch", on_click=_set_sub_preset, args=("3x^2*(x^3+5)^4",))
 with p_cols2[2]:
-    st.button("x e^x (เหมาะกับ By Parts)", key="pre_sub_7", use_container_width=True, on_click=_set_sub_preset, args=("x*exp(x)",))
+    st.button("x e^x (เหมาะกับ By Parts)", key="pre_sub_7", width="stretch", on_click=_set_sub_preset, args=("x*exp(x)",))
 
 expr_input = st.text_input(
     "ใส่นิพจน์ปริพันธ์ที่ต้องการคำนวณ",
@@ -238,7 +238,7 @@ with tab_user:
                     st.button(
                         f"u = {cand_str}",
                         key=f"btn_cand_u_{idx}",
-                        use_container_width=True,
+                        width="stretch",
                         on_click=_set_user_u_candidate,
                         args=(cand_str,),
                     )

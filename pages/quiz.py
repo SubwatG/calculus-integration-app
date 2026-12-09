@@ -195,7 +195,7 @@ col_topic_info, col_topic_btn = st.columns([3, 1])
 with col_topic_info:
     st.caption("ระบบสุ่มลำดับตัวเลือก (A, B, C, D) และสุ่มลำดับโจทย์แบบไดนามิกทุกรอบ")
 with col_topic_btn:
-    if st.button("สุ่มรอบใหม่", icon=":material/casino:", key="btn_reshuffle_now", use_container_width=True):
+    if st.button("สุ่มรอบใหม่", icon=":material/casino:", key="btn_reshuffle_now", width="stretch"):
         init_quiz_session(QUIZ_TOPIC)
         st.rerun()
 
@@ -273,11 +273,11 @@ if st.session_state.quiz_done:
     st.write("")
     col_btn1, col_btn2 = st.columns(2)
     with col_btn1:
-        if st.button("ทำแบบทดสอบอีกครั้ง (สุ่มตัวเลือกใหม่)", key="btn_quiz_restart", use_container_width=True):
+        if st.button("ทำแบบทดสอบอีกครั้ง (สุ่มตัวเลือกใหม่)", key="btn_quiz_restart", width="stretch"):
             init_quiz_session(QUIZ_TOPIC)
             st.rerun()
     with col_btn2:
-        if st.button("กลับสู่หน้าหลัก", key="btn_quiz_home", use_container_width=True):
+        if st.button("กลับสู่หน้าหลัก", key="btn_quiz_home", width="stretch"):
             st.switch_page("pages/home.py")
 else:
     q_idx = st.session_state.quiz_q_index
@@ -363,7 +363,7 @@ else:
                     "ตรวจคำตอบ",
                     type="primary",
                     disabled=not can_submit,
-                    use_container_width=True,
+                    width="stretch",
                     key=f"btn_submit_{q_idx}",
                 ):
                     chosen = q["choices"][selected_idx]
@@ -392,7 +392,7 @@ else:
                 if st.button(
                     "ขอคำใบ้",
                     disabled=show_hint,
-                    use_container_width=True,
+                    width="stretch",
                     key=f"btn_show_hint_{q_idx}",
                 ):
                     st.session_state.quiz_show_hint = True
@@ -401,7 +401,7 @@ else:
             with col_act3:
                 if st.button(
                     "ขอดูเฉลยและวิธีทำ",
-                    use_container_width=True,
+                    width="stretch",
                     key=f"btn_force_reveal_{q_idx}",
                 ):
                     st.session_state.quiz_revealed = True
@@ -456,7 +456,7 @@ else:
             st.info(f"**[คำอธิบายอย่างละเอียด]**\n\n{format_math_spacing(q['explanation'])}")
 
             st.write("")
-            if st.button("ข้อถัดไป", icon=":material/arrow_forward:", type="primary", use_container_width=True, key=f"btn_next_q_{q_idx}"):
+            if st.button("ข้อถัดไป", icon=":material/arrow_forward:", type="primary", width="stretch", key=f"btn_next_q_{q_idx}"):
                 if q_idx + 1 < len(questions):
                     st.session_state.quiz_q_index += 1
                     st.session_state.quiz_revealed = False

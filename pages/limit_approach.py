@@ -148,7 +148,7 @@ with col_pre1:
     st.button(
         "3x + 1 (x -> 2)",
         key="btn_lim_1",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("3*x + 1", "2"),
     )
@@ -156,7 +156,7 @@ with col_pre2:
     st.button(
         "(x² - 4)/(x - 2) (x -> 2)",
         key="btn_lim_2",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("(x**2 - 4)/(x - 2)", "2"),
     )
@@ -164,7 +164,7 @@ with col_pre3:
     st.button(
         "sin(x)/x (x -> 0)",
         key="btn_lim_3",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("sin(x)/x", "0"),
     )
@@ -172,7 +172,7 @@ with col_pre4:
     st.button(
         "1/x (x -> 0)",
         key="btn_lim_4",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("1/x", "0"),
     )
@@ -180,7 +180,7 @@ with col_pre5:
     st.button(
         "|x|/x (x -> 0)",
         key="btn_lim_5",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("abs(x)/x", "0"),
     )
@@ -188,7 +188,7 @@ with col_pre6:
     st.button(
         "(2x² + 1)/(3x² - 5) (x -> ∞)",
         key="btn_lim_6",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("(2*x**2 + 1)/(3*x**2 - 5)", "inf"),
     )
@@ -217,7 +217,7 @@ with col_a:
             st.button(
                 p_lbl,
                 key=f"chip_a1_{idx}",
-                use_container_width=True,
+                width="stretch",
                 on_click=_set_target_point,
                 args=(p_val,),
             )
@@ -229,7 +229,7 @@ with col_a:
             st.button(
                 p_lbl,
                 key=f"chip_a2_{idx}",
-                use_container_width=True,
+                width="stretch",
                 on_click=_set_target_point,
                 args=(p_val,),
             )
