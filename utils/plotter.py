@@ -1117,7 +1117,7 @@ def plot_riemann_plotly(
     ))
 
     method_label = {"left": "ซ้าย (Left)", "right": "ขวา (Right)", "midpoint": "กึ่งกลาง (Midpoint)"}.get(method, method)
-    title_str = f"ผลบวกรีมันน์ ({method_label}, n={n}, Δ{var_name}={dx:.4f})"
+    title_str = f"ผลรวมรีมันน์ ({method_label}, n={n}, Δ{var_name}={dx:.4f})"
     if exact is not None:
         title_str += f" | ค่าจริง = {exact:.4f}"
 

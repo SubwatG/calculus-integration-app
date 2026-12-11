@@ -272,7 +272,15 @@ $$
 เนื่องจาก $\lim_{n\to\infty}x_n=1$ และ $\lim_{n\to\infty}y_n=\lim_{n\to\infty}\sqrt{1+\frac{1}{n}-\frac{1}{n^2}}+1=2\ne0$ ดังนั้นโดยทฤษฎีบท 5.1.16 (6) จะได้ว่า
 ภาคผนวก คณิตศาสตร์ ประมวลรายวิชาพื้นฐาน (คณิตศาสตร์) ระดับชั้นมัธยมศึกษาปีที่ ๕
 230
-$$ \begin{align*}\lim_{n\to\infty}\sqrt{n^2+n-1}-n&=\lim_{n\to\infty}\frac{1-\frac{1}{n}}{\sqrt{1+\frac{1}{n}-\frac{1}{n^2}+1}}\\&=\lim_{n\to\infty}\frac{\lim(1-\frac{1}{n})}{\lim\sqrt{1+\frac{1}{n}-\frac{1}{n^2}+1}}\\&=\frac{1}{2}\\3.\,\,\textnormal{เนื่องจาก } \sin x \textnormal{ เป็นฟังก์ชันต่อเนื่องที่ } 0 \textnormal{ และ } \lim_{n\to\infty}\frac{1}{n}=0 \textnormal{ โดยทฤษฎีบท 5.1.16 (9)} \textnormal{ เราจึงได้ว่า}\\\lim_{n\to\infty}\frac{1}{n}&=\sin(\lim_{n\to\infty}\frac{1}{n})=\sin 0=0 \quad\circ\end{align*} $$
+$$
+\begin{align*}
+\lim_{n\to\infty}\sqrt{n^2+n-1}-n &= \lim_{n\to\infty}\frac{1-\frac{1}{n}}{\sqrt{1+\frac{1}{n}-\frac{1}{n^2}+1}} \\
+&= \lim_{n\to\infty}\frac{\lim(1-\frac{1}{n})}{\lim\sqrt{1+\frac{1}{n}-\frac{1}{n^2}+1}} \\
+&= \frac{1}{2} \\
+3.\,\,\textnormal{เนื่องจาก } \sin x \textnormal{ เป็นฟังก์ชันต่อเนื่องที่ } 0 \textnormal{ และ } \lim_{n\to\infty}\frac{1}{n}=0 \textnormal{ โดยทฤษฎีบท 5.1.16 (9)} \textnormal{ เราจึงได้ว่า} \\
+\lim_{n\to\infty}\frac{1}{n} &= \sin(\lim_{n\to\infty}\frac{1}{n})=\sin 0=0 \quad\circ
+\end{align*}
+$$
 การพิจารณาว่าลำดับใดลำดับหนึ่งลู่เข้าหรือไม่นั้น ในบางครั้งไม่ใช่สิ่งง่ายนัก แม้ว่าเราจะ พิจารณาลักษณะของลำดับโดยละเอียดถี่ถ้วนแล้วก็ตาม ต่อไปเราจะกล่าวถึงทฤษฎีบทที่เกี่ยวข้องกับ ลำดับย่อยของลำดับซึ่งเป็นอีกเครื่องมือหนึ่งที่มีประสิทธิภาพสูงในการทดสอบการลู่เข้าของลำดับให้ สะดวกและง่ายยิ่งขึ้น
 บทนิยาม 5.1.18 กำหนดให้ $\{x_n\}$ เป็นลำดับ และ $\{n_k\}$ เป็นลำดับของจำนวนนับที่ซึ่ง
 $$ n_1 < n_2 < n_3 < ... < n_k < ... $$

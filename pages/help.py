@@ -1,4 +1,5 @@
 import streamlit as st
+from utils.quiz_engine import ACTIVE_QUIZ_QUESTION_COUNT
 from utils.theme import render_hero
 
 render_hero(
@@ -54,7 +55,7 @@ st.markdown(
 st.markdown("### ขั้นตอนการเริ่มต้นใช้งาน (Getting Started)")
 
 st.markdown(
-    """
+    f"""
     <div class="help-step-card">
         <div class="help-step-num" style="background-color: #FECDD3;">1</div>
         <div>
@@ -92,7 +93,7 @@ st.markdown(
         <div class="help-step-num" style="background-color: #BBF7D0;">4</div>
         <div>
             <h4 style="font-family: 'Fredoka', 'Mali', sans-serif; font-size: 15px; margin: 0 0 4px 0; color: #18181B;">
-                ทดสอบความเข้าใจด้วยแบบทดสอบ 60 ข้อ
+                ทดสอบความเข้าใจด้วยแบบทดสอบ {ACTIVE_QUIZ_QUESTION_COUNT} ข้อ
             </h4>
             <p style="font-family: 'Mali', sans-serif; font-size: 13.5px; color: #4B5563; margin: 0; line-height: 1.5;">
                 ฝึกตอบคำถามแนวคิด หากติดขัดสามารถกดดูคำใบ้เพื่อช่วยนำทางกระบวนการคิด

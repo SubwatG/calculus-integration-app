@@ -9,9 +9,9 @@ pages/riemann.py : บทเรียน interactive: พื้นที่ภ�
   - กราฟแสดงสี่เหลี่ยมรีมันน์
 """
 
-import sympy as sp
 import streamlit as st
 
+from utils.keypad import render_math_keypad
 from utils.math_render import preview_math_expr, render_latex, render_steps, render_syntax_guide
 from utils.plotter import plot_riemann, plot_riemann_plotly, render_plotly_or_static
 from utils.riemann_solver import METHODS, compute_riemann
@@ -116,7 +116,6 @@ with col_m:
         key="riemann_method",
     )
 
-from utils.keypad import render_math_keypad
 render_math_keypad(target_key="riemann_expr", key_prefix="rie_kp", expanded=False)
 
 col_a, col_b, col_n = st.columns(3)
@@ -167,17 +166,10 @@ else:
         render_latex(res["latex"])
         st.divider()
 
-        # Plot (use parsed expr from solver to prevent undefined symbols)
-        st.markdown("### กราฟผลบวกรีมันน์")
+        # Plot (use parsed expr and exact integral from solver)
+        st.markdown("### กราฟผลรวมรีมันน์")
         expr = res["expr"]
-        exact_val = None
-        try:
-            var_sym = sp.Symbol(v_name)
-            exact = sp.integrate(expr, (var_sym, a_val, b_val))
-            if getattr(exact, "is_number", False) and getattr(exact, "is_real", False):
-                exact_val = float(exact)
-        except Exception:
-            exact_val = None
+        exact_val = res.get("exact_integral")
         render_plotly_or_static(
             lambda: plot_riemann_plotly(expr, a_val, b_val, n_val, method_label, exact_val),
             lambda: plot_riemann(expr, a_val, b_val, n_val, method_label, exact_val),
