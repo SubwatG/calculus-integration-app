@@ -19,7 +19,7 @@ from utils.substitution_solver import (
 from utils.theme import render_hero
 
 render_hero(
-    "การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)",
+    "การอินทิเกรตโดยการแทนตัวแปร (Integration by Substitution)",
     "หลักการและขั้นตอนการเลือกตัวแปร u และ du เพื่อลดรูปปริพันธ์ให้อยู่ในรูปพื้นฐาน",
 )
 # Custom Tactile Bauhaus styling & responsive table protection (matching Quiz UX)

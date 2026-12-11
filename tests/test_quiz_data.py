@@ -183,6 +183,10 @@ class TestQuizEngineSummary:
         from pathlib import Path
         from utils.quiz_engine import ACTIVE_QUIZ_TOPIC_KEYS
 
+        for filepath in get_quiz_files():
+            raw_all = Path(filepath).read_text(encoding="utf-8")
+            assert "ผลบวกรีมันน์" not in raw_all, f"{filepath} should use 'ผลรวมรีมันน์' consistently"
+
         seen_questions: set[str] = set()
         for key in ACTIVE_QUIZ_TOPIC_KEYS:
             path = Path(QUIZ_DIR) / f"{key}.json"
