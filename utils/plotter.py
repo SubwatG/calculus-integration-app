@@ -5,11 +5,11 @@ Uses matplotlib (Agg) returning (fig, ax) for st.pyplot.
 Uses Plotly for interactive figures when available.
 """
 
-from typing import Any
+import sys
+from typing import Any, Callable
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 import numpy as np
@@ -22,7 +22,6 @@ except ImportError:
     go = None  # type: ignore
     HAS_PLOTLY = False
 
-from utils.riemann_solver import X
 from utils.sympy_solver import _get_variable
 
 # Playful Bauhaus Pop Palette (Geometric, Vibrant & Crisp)
@@ -40,9 +39,34 @@ def _require_plotly() -> None:
         raise ImportError("Plotly is required for interactive plots but is not available.")
 
 
+def render_plotly_or_static(
+    plotly_builder: Callable[[], Any],
+    fallback_builder: Callable[[], tuple[Any, Any]],
+) -> None:
+    """Render an interactive Plotly chart in Streamlit with automatic static Matplotlib fallback."""
+    import streamlit as st
+
+    try:
+        fig_plotly = plotly_builder()
+        st.plotly_chart(
+            fig_plotly,
+            width="stretch",
+            config={"scrollZoom": True, "displayModeBar": True},
+        )
+    except Exception as exc:
+        print(f"[plotter] Interactive Plotly failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
+        try:
+            fig, _ = fallback_builder()
+            st.pyplot(fig)
+        except Exception as exc2:
+            print(f"[plotter] Static fallback failed: {type(exc2).__name__}: {exc2}", file=sys.stderr)
+            st.warning("ไม่สามารถวาดกราฟได้สำหรับฟังก์ชันหรือช่วงที่กำหนด")
+
+
 def _apply_default_layout(
     fig: Any,
-    title: str,
+    title: str | dict[str, Any],
     xaxis_title: str = "x",
     yaxis_title: str = "y",
     height: int | None = None,
@@ -96,6 +120,67 @@ def _get_plot_var(*exprs) -> sp.Symbol:
     return _get_variable(dummy_expr)
 
 
+def _to_real_odd_roots(expr: sp.Expr) -> sp.Expr:
+    """Rewrite odd-denominator rational powers to real-branch expressions for NumPy evaluation."""
+    if not isinstance(expr, sp.Basic):
+        return expr
+
+    def _is_odd_root_pow(node) -> bool:
+        return (
+            isinstance(node, sp.Pow)
+            and isinstance(node.exp, sp.Rational)
+            and node.exp.q > 1
+            and node.exp.q % 2 == 1
+        )
+
+    def _replace(node):
+        p = int(node.exp.p)
+        abs_pow = sp.Abs(node.base) ** node.exp
+        if abs(p) % 2 == 1:
+            return sp.sign(node.base) * abs_pow
+        return abs_pow
+
+    return expr.replace(_is_odd_root_pow, _replace)
+
+
+def _lambdify_real(var: sp.Symbol, expr: sp.Expr):
+    """Lambdify a SymPy expression for NumPy using real branches for odd-denominator roots."""
+    real_expr = _to_real_odd_roots(expr)
+    module_map = [
+        {"real_root": lambda base, n: np.sign(base) * (np.abs(base) ** (1.0 / n))},
+        "numpy",
+    ]
+    return sp.lambdify(var, real_expr, modules=module_map)
+
+
+def _eval_real_point(expr: sp.Expr, var: sp.Symbol, a_num: float, *, label: str | None = None) -> float:
+    """Evaluate expr at a real scalar point using real branches for odd-denominator roots."""
+    real_expr = _to_real_odd_roots(expr)
+    val_sym = real_expr.subs(var, a_num)
+    val_eval = complex(val_sym.evalf())
+    if abs(val_eval.imag) > 1e-9 or not np.isfinite(val_eval.real):
+        target_label = label or f"ค่า f({a_num})"
+        raise ValueError(f"{target_label} ไม่อยู่ในโดเมนจำนวนจริง ({val_sym})")
+    return float(val_eval.real)
+
+
+def _improper_y_bounds(finite_ys: np.ndarray) -> tuple[float, float, bool]:
+    """Compute bounded (ymin, ymax, was_clipped) range supporting positive and negative curves."""
+    raw_ymin = float(np.percentile(finite_ys, 2)) - 1.0
+    raw_ymax = float(np.percentile(finite_ys, 98)) + 1.0
+    ymin = max(-100.0, min(-0.5, raw_ymin))
+    ymax = min(100.0, max(0.5, raw_ymax))
+    if float(np.max(finite_ys)) > 0:
+        ymax = max(5.0, ymax)
+    if float(np.min(finite_ys)) < 0:
+        ymin = min(-1.5, ymin)
+    if ymax - ymin < 2.0:
+        ymin = min(ymin, -1.0)
+        ymax = max(ymax, 1.0)
+    was_clipped = raw_ymax > 100.0 or raw_ymin < -100.0
+    return ymin, ymax, was_clipped
+
+
 def plot_riemann(
     expr: sp.Expr,
     a: float,
@@ -117,7 +202,7 @@ def plot_riemann(
     """
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     dx = (b - a) / n
     pad = (b - a) * 0.05
 
@@ -186,26 +271,6 @@ def plot_riemann(
     return fig, ax
 
 
-# ---------------------------------------------------------------------------
-# Plotter stubs for interactive lessons
-# TODO: Implement actual plotting logic for each function (refer to plot_riemann above)
-# Note: plot labels must be English only (matplotlib lacks Thai fonts)
-# ---------------------------------------------------------------------------
-
-def _stub_figure(title: str) -> tuple:
-    """Create a placeholder figure with a TODO note to prevent UI errors."""
-    fig, ax = _create_figure()
-    ax.text(
-        0.5, 0.5,
-        f"{title}\n(TODO: ยังไม่ implement กราฟนี้)",
-        ha="center", va="center", fontsize=12, color="#9ca3af",
-        transform=ax.transAxes,
-    )
-    ax.axis("off")
-    fig.tight_layout()
-    return fig, ax
-
-
 def plot_tangent(
     expr: sp.Expr,
     a: float,
@@ -223,7 +288,7 @@ def plot_tangent(
     """
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     try:
         a_num = float(a)
@@ -232,23 +297,15 @@ def plot_tangent(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดสัมผัส '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    fa_sym = expr.subs(var, a_num)
     try:
-        fa_eval = complex(fa_sym.evalf())
-        if abs(fa_eval.imag) > 1e-9 or not np.isfinite(fa_eval.real):
-            raise ValueError(f"ค่า f({a_num}) ไม่อยู่ในโดเมนจำนวนจริง ({fa_sym})")
-        fa = float(fa_eval.real)
+        fa = _eval_real_point(expr, var, a_num, label=f"ค่า f({a_num})")
     except Exception as e:
         raise ValueError(f"ไม่สามารถคำนวณพิกัด f({a_num}) ที่จุดสัมผัสได้: {e}") from e
 
     if slope is None and status == "finite":
         df = sp.diff(expr, var)
-        slope_sym = df.subs(var, a_num)
         try:
-            slope_eval = complex(slope_sym.evalf())
-            if abs(slope_eval.imag) > 1e-9 or not np.isfinite(slope_eval.real):
-                raise ValueError(f"ความชันที่จุด {var_name} = {a_num} ไม่อยู่ในโดเมนจำนวนจริงจำกัด")
-            slope = float(slope_eval.real)
+            slope = _eval_real_point(df, var, a_num, label=f"ความชันที่จุด {var_name} = {a_num}")
         except Exception as e:
             raise ValueError(f"ไม่สามารถคำนวณความชันที่จุด {var_name} = {a_num} ได้: {e}") from e
 
@@ -339,10 +396,11 @@ def plot_limit_near(
     is_neg_inf = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
 
     if is_pos_inf or is_neg_inf:
-        f = sp.lambdify(var, expr, modules=["numpy"])
+        real_expr = _to_real_odd_roots(expr)
+        f = _lambdify_real(var, expr)
         target_inf = sp.oo if is_pos_inf else -sp.oo
         try:
-            lim_sym = sp.limit(expr, var, target_inf)
+            lim_sym = sp.limit(real_expr, var, target_inf)
             lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         except Exception:
             lim_sym = None
@@ -409,9 +467,10 @@ def plot_limit_near(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดเข้าใกล้ '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    real_expr = _to_real_odd_roots(expr)
+    f = _lambdify_real(var, expr)
     try:
-        lim_sym = sp.limit(expr, var, a_target)
+        lim_sym = sp.limit(real_expr, var, a_target)
         lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         lim_finite = lim_val is not None and np.isfinite(lim_val)
     except Exception:
@@ -555,10 +614,10 @@ def plot_volume(
     var = _get_plot_var(expr, inner_expr)
     var_name = var.name
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     f_in = None
     if is_washer:
-        f_in = sp.lambdify(var, inner_expr, modules=["numpy"])
+        f_in = _lambdify_real(var, inner_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -651,11 +710,10 @@ def plot_volume(
 
 def plot_area_between(f_expr, g_expr, a: float, b: float) -> tuple:
     """Plot two curves f(x) and g(x) and shade the enclosed area between them on [a, b]."""
-    MODULE_MAP = [{"real_root": lambda b, n: np.sign(b) * (np.abs(b) ** (1.0 / n))}, "numpy"]
     var = _get_plot_var(f_expr, g_expr)
     var_name = var.name
-    f = sp.lambdify(var, f_expr, modules=MODULE_MAP)
-    g = sp.lambdify(var, g_expr, modules=MODULE_MAP)
+    f = _lambdify_real(var, f_expr)
+    g = _lambdify_real(var, g_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -733,11 +791,10 @@ def plot_area_between_plotly(
     """Create an interactive Plotly graph for area between curves on [a, b] with intersection markers."""
     _require_plotly()
 
-    MODULE_MAP = [{"real_root": lambda base, n: np.sign(base) * (np.abs(base) ** (1.0 / n))}, "numpy"]
     var = _get_plot_var(f_expr, g_expr)
     var_name = var.name
-    f = sp.lambdify(var, f_expr, modules=MODULE_MAP)
-    g = sp.lambdify(var, g_expr, modules=MODULE_MAP)
+    f = _lambdify_real(var, f_expr)
+    g = _lambdify_real(var, g_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -825,7 +882,7 @@ def plot_area_between_plotly(
                 x=pts_x,
                 y=pts_y,
                 mode="markers",
-                marker=dict(color="#F59E0B", size=9, line=dict(color="#18181B", width=1.5)),
+                marker=dict(symbol="circle", color="#F59E0B", size=9, line=dict(color="#18181B", width=1.5)),
                 name="จุดตัดเส้นโค้ง",
                 hovertemplate=f"จุดตัด: ({var_name}=%{{x:.4g}}, y=%{{y:.4g}})<extra></extra>",
             ))
@@ -833,13 +890,13 @@ def plot_area_between_plotly(
     # Vertical boundary lines x = a and x = b
     fig.add_vline(
         x=a,
-        line=dict(color="#64748B", width=1.5, dash="dot"),
+        line=dict(color="#64748B", width=1.5, dash="solid"),
         annotation_text=f"{var_name} = {a:g}",
         annotation_position="top left",
     )
     fig.add_vline(
         x=b,
-        line=dict(color="#64748B", width=1.5, dash="dot"),
+        line=dict(color="#64748B", width=1.5, dash="solid"),
         annotation_text=f"{var_name} = {b:g}",
         annotation_position="top right",
     )
@@ -860,9 +917,25 @@ def plot_area_between_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"กราฟพื้นที่ระหว่างเส้นโค้งบนช่วง [{a:g}, {b:g}] (Interactive)",
+        title=dict(
+            text=f"พื้นที่ระหว่างเส้นโค้งบนช่วง [{a:g}, {b:g}]",
+            x=0.02,
+            xanchor="left",
+            y=1.0,
+            yref="paper",
+            yanchor="bottom",
+            pad=dict(b=12),
+        ),
         xaxis_title=var_name,
         yaxis_title="y",
+        margin=dict(l=40, r=20, t=76, b=110),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.22,
+            xanchor="center",
+            x=0.5,
+        ),
     )
 
 
@@ -870,7 +943,7 @@ def plot_improper(expr, a: float | int | str | sp.Expr = 0.0, b: float | int | s
     """Plot curve and area under the curve for improper integrals (finite, semi-infinite, doubly-infinite)."""
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     s_a = str(a).lower().replace(" ", "")
     is_inf_lower = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
@@ -942,12 +1015,10 @@ def plot_improper(expr, a: float | int | str | sp.Expr = 0.0, b: float | int | s
 
     finite_ys = ys_shade[np.isfinite(ys_shade)]
     if len(finite_ys) > 0:
-        ymin = max(-1.0, float(np.percentile(finite_ys, 1)) - 0.5)
-        raw_ymax = float(np.percentile(finite_ys, 98)) + 1.0
-        ymax = max(5.0, min(100.0, raw_ymax))
+        ymin, ymax, was_clipped = _improper_y_bounds(finite_ys)
         if ymin < ymax:
             ax.set_ylim(ymin, ymax)
-        if raw_ymax > 100.0:
+        if was_clipped:
             ax.text(
                 0.02, 0.95,
                 "Note: y-axis range adjusted for visualization",
@@ -973,7 +1044,7 @@ def plot_riemann_plotly(
 
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     dx = (b - a) / n
     pad = (b - a) * 0.05
 
@@ -1046,7 +1117,7 @@ def plot_riemann_plotly(
     ))
 
     method_label = {"left": "ซ้าย (Left)", "right": "ขวา (Right)", "midpoint": "กึ่งกลาง (Midpoint)"}.get(method, method)
-    title_str = f"ผลบวกรีมันน์ ({method_label}, n={n}, Δ{var_name}={dx:.4f})"
+    title_str = f"ผลรวมรีมันน์ ({method_label}, n={n}, Δ{var_name}={dx:.4f})"
     if exact is not None:
         title_str += f" | ค่าจริง = {exact:.4f}"
 
@@ -1070,7 +1141,7 @@ def plot_tangent_plotly(
 
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     try:
         a_num = float(a)
@@ -1079,23 +1150,15 @@ def plot_tangent_plotly(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดสัมผัส '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    fa_sym = expr.subs(var, a_num)
     try:
-        fa_eval = complex(fa_sym.evalf())
-        if abs(fa_eval.imag) > 1e-9 or not np.isfinite(fa_eval.real):
-            raise ValueError(f"ค่า f({a_num}) ไม่อยู่ในโดเมนจำนวนจริง ({fa_sym})")
-        fa = float(fa_eval.real)
+        fa = _eval_real_point(expr, var, a_num, label=f"ค่า f({a_num})")
     except Exception as e:
         raise ValueError(f"ไม่สามารถคำนวณพิกัด f({a_num}) ที่จุดสัมผัสได้: {e}") from e
 
     if slope is None and status == "finite":
         df = sp.diff(expr, var)
-        slope_sym = df.subs(var, a_num)
         try:
-            slope_eval = complex(slope_sym.evalf())
-            if abs(slope_eval.imag) > 1e-9 or not np.isfinite(slope_eval.real):
-                raise ValueError(f"ความชันที่จุด {var_name} = {a_num} ไม่อยู่ในโดเมนจำนวนจริงจำกัด")
-            slope = float(slope_eval.real)
+            slope = _eval_real_point(df, var, a_num, label=f"ความชันที่จุด {var_name} = {a_num}")
         except Exception as e:
             raise ValueError(f"ไม่สามารถคำนวณความชันที่จุด {var_name} = {a_num} ได้: {e}") from e
 
@@ -1181,10 +1244,11 @@ def plot_limit_plotly(
     fig = go.Figure()
 
     if is_inf:
-        f = sp.lambdify(var, expr, modules=["numpy"])
+        real_expr = _to_real_odd_roots(expr)
+        f = _lambdify_real(var, expr)
         target_a = sp.oo if is_pos_inf else -sp.oo
         try:
-            lim_sym = sp.limit(expr, var, target_a)
+            lim_sym = sp.limit(real_expr, var, target_a)
             lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         except Exception:
             lim_sym = None
@@ -1240,9 +1304,10 @@ def plot_limit_plotly(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดเข้าใกล้ '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    real_expr = _to_real_odd_roots(expr)
+    f = _lambdify_real(var, expr)
     try:
-        lim_sym = sp.limit(expr, var, a_target)
+        lim_sym = sp.limit(real_expr, var, a_target)
         lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
         lim_finite = lim_val is not None and np.isfinite(lim_val)
     except Exception:
@@ -1290,33 +1355,34 @@ def plot_limit_plotly(
     # Approaching points: left x_l and right x_r
     x_l = a_num - delta
     x_r = a_num + delta
-    try:
-        y_l = float(f(x_l))
-        if np.isfinite(y_l):
-            fig.add_trace(go.Scatter(
-                x=[x_l],
-                y=[y_l],
-                mode="markers",
-                marker=dict(color="#2563EB", size=8),
-                name=f"ซ้าย x = a - d ({x_l:.3f})",
-                hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
-            ))
-    except Exception:
-        pass
+    with np.errstate(all="ignore"):
+        try:
+            y_l = float(f(x_l))
+            if np.isfinite(y_l):
+                fig.add_trace(go.Scatter(
+                    x=[x_l],
+                    y=[y_l],
+                    mode="markers",
+                    marker=dict(color="#2563EB", size=8),
+                    name=f"ซ้าย x = a - d ({x_l:.3f})",
+                    hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
+                ))
+        except Exception:
+            pass
 
-    try:
-        y_r = float(f(x_r))
-        if np.isfinite(y_r):
-            fig.add_trace(go.Scatter(
-                x=[x_r],
-                y=[y_r],
-                mode="markers",
-                marker=dict(color="#059669", size=8),
-                name=f"ขวา x = a + d ({x_r:.3f})",
-                hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
-            ))
-    except Exception:
-        pass
+        try:
+            y_r = float(f(x_r))
+            if np.isfinite(y_r):
+                fig.add_trace(go.Scatter(
+                    x=[x_r],
+                    y=[y_r],
+                    mode="markers",
+                    marker=dict(color="#059669", size=8),
+                    name=f"ขวา x = a + d ({x_r:.3f})",
+                    hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
+                ))
+        except Exception:
+            pass
 
     return _apply_default_layout(
         fig,
@@ -1340,10 +1406,10 @@ def plot_volume_plotly(
     var = _get_plot_var(expr, inner_expr)
     var_name = var.name
 
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
     f_in = None
     if is_washer:
-        f_in = sp.lambdify(var, inner_expr, modules=["numpy"])
+        f_in = _lambdify_real(var, inner_expr)
 
     x_start = min(a, b)
     x_end = max(a, b)
@@ -1486,8 +1552,8 @@ def plot_volume_plotly(
             hoverinfo="skip",
         ))
 
-    fig.add_vline(x=a, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"{var_name} = {a:g}")
-    fig.add_vline(x=b, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"{var_name} = {b:g}")
+    fig.add_vline(x=a, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"{var_name} = {a:g}")
+    fig.add_vline(x=b, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"{var_name} = {b:g}")
     fig.add_hline(y=0, line=dict(color="#475569", width=1.2, dash="dash"), annotation_text="แกนหมุน (y = 0)")
 
     method_label = "Washer Method" if is_washer else "Disk Method"
@@ -1509,7 +1575,7 @@ def plot_improper_plotly(
 
     var = _get_plot_var(expr)
     var_name = var.name
-    f = sp.lambdify(var, expr, modules=["numpy"])
+    f = _lambdify_real(var, expr)
 
     s_a = str(a).lower().replace(" ", "")
     is_inf_lower = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
@@ -1588,21 +1654,19 @@ def plot_improper_plotly(
     ))
 
     if not is_inf_lower and not is_inf_upper:
-        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"a = {shade_start:g}")
-        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="dot"), annotation_text=f"b = {shade_end:g}")
+        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"a = {shade_start:g}")
+        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="solid"), annotation_text=f"b = {shade_end:g}")
     elif is_inf_upper and not is_inf_lower:
-        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="dot"), annotation_text=f"a = {shade_start:g}")
+        fig.add_vline(x=shade_start, line=dict(color="#64748B", width=1.5, dash="solid"), annotation_text=f"a = {shade_start:g}")
     elif is_inf_lower and not is_inf_upper:
-        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="dot"), annotation_text=f"b = {shade_end:g}")
+        fig.add_vline(x=shade_end, line=dict(color="#DC2626", width=1.5, dash="solid"), annotation_text=f"b = {shade_end:g}")
 
     finite_ys = ys_shade[np.isfinite(ys_shade)]
     if len(finite_ys) > 0:
-        ymin = max(-1.0, float(np.percentile(finite_ys, 1)) - 0.5)
-        raw_ymax = float(np.percentile(finite_ys, 98)) + 1.0
-        ymax = max(5.0, min(100.0, raw_ymax))
+        ymin, ymax, was_clipped = _improper_y_bounds(finite_ys)
         if ymin < ymax:
             fig.update_yaxes(range=[ymin, ymax])
-        if raw_ymax > 100.0:
+        if was_clipped:
             fig.add_annotation(
                 xref="paper",
                 yref="paper",
@@ -1617,9 +1681,25 @@ def plot_improper_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"กราฟอินทิกรัลไม่ตรงแบบ ({shade_label}) (Interactive)",
+        title=dict(
+            text=f"ปริพันธ์ไม่ตรงแบบ ({shade_label})",
+            x=0.02,
+            xanchor="left",
+            y=1.0,
+            yref="paper",
+            yanchor="bottom",
+            pad=dict(b=12),
+        ),
         xaxis_title=var_name,
         yaxis_title="y",
+        margin=dict(l=40, r=20, t=76, b=95),
+        legend=dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.22,
+            xanchor="center",
+            x=0.5,
+        ),
     )
 
 

@@ -27,6 +27,14 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
+from utils.sympy_solver import (
+    TRIG_FUNCTION_ALIASES,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
+from utils.limit_analysis import analyze_finite_limit, real_odd_root_branch
+
 LOCAL_MATH_DICT = {
     "e": sp.E,
     "E": sp.E,
@@ -35,10 +43,10 @@ LOCAL_MATH_DICT = {
     "inf": sp.oo,
     "infinity": sp.oo,
     "oo": sp.oo,
+    **TRIG_FUNCTION_ALIASES,
 }
 
 X = sp.Symbol("x")
-from utils.sympy_solver import _clean_calculus_input, _get_variable
 
 
 def _to_latex(sym_obj) -> str:
@@ -50,23 +58,20 @@ def _to_latex(sym_obj) -> str:
     return lat
 
 
-def _classify_limit(left: sp.Expr, right: sp.Expr) -> str:
-    if isinstance(left, AccumulationBounds) or isinstance(right, AccumulationBounds):
-        return "dne"
-    if getattr(left, "is_extended_real", None) is not True or getattr(right, "is_extended_real", None) is not True:
-        return "unsupported"
-    if left == right:
-        return "infinite" if left in (sp.oo, -sp.oo) else "finite"
-    if getattr(left, "is_number", False) is True and getattr(right, "is_number", False) is True:
-        return "dne"
-    return "unsupported"
-
-
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการหาลิมิต")
+    clean = sanitize_math_input(clean)
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น (x**2-4)/(x-2), sin(x)/x)"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _parse_target_a(a_val: float | int | str | sp.Expr) -> sp.Expr:
@@ -83,31 +88,8 @@ def _parse_target_a(a_val: float | int | str | sp.Expr) -> sp.Expr:
         return sp.oo
     if s_clean in ("-inf", "-oo", "-infinity"):
         return -sp.oo
+    s = sanitize_math_input(s)
     return parse_expr(s, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
-
-
-def _check_real_domain(expr: sp.Expr, a: float, delta: float = 0.01, var: sp.Symbol = X) -> tuple[bool, bool]:
-    """Check if function is defined on real numbers at left a - delta and right a + delta."""
-    left_sample = a - delta
-    right_sample = a + delta
-
-    try:
-        val_l = expr.subs(var, left_sample)
-        im_l = float(sp.im(val_l.evalf()))
-        re_l = float(sp.re(val_l.evalf()))
-        left_real = abs(im_l) < 1e-9 and math.isfinite(re_l)
-    except Exception:
-        left_real = False
-
-    try:
-        val_r = expr.subs(var, right_sample)
-        im_r = float(sp.im(val_r.evalf()))
-        re_r = float(sp.re(val_r.evalf()))
-        right_real = abs(im_r) < 1e-9 and math.isfinite(re_r)
-    except Exception:
-        right_real = False
-
-    return left_real, right_real
 
 
 def _format_point_str(a_sp: sp.Expr) -> str:
@@ -376,44 +358,55 @@ def _detect_exponential_limit(expr: sp.Expr, var: sp.Symbol, a_sp: sp.Expr):
                 pos_h = sp.Symbol("h_exp_chk", positive=True)
                 exp_lim = sp.limit(exp.subs(var, a_sp + pos_h), pos_h, 0)
                 if exp_lim in (sp.oo, -sp.oo):
-                    return True, b, exp
+                    return True, b, exp, p
             except Exception:
                 pass
-    return False, None, None
+    return False, None, None, None
 
 
 def _steps_exponential_pole(expr: sp.Expr, a_str: str, v_lat: str,
-                            base_val: sp.Expr, exp_expr: sp.Expr,
+                            base_val: sp.Expr, exp_expr: sp.Expr, pow_expr: sp.Expr,
                             lim_left: sp.Expr, lim_right: sp.Expr,
-                            a_dir_left: str, a_dir_right: str):
-    r"""Level 4b: Exponential limit with pole in exponent, e.g. b**(1/x) as x -> 0."""
+                            a_dir_left: str, a_dir_right: str,
+                            a_sp: sp.Expr | None = None):
+    r"""Level 4b: Exponential limit with pole in exponent, e.g. b**(1/x) as x -> 0.
+
+    The limit of the whole expression and the limit of the power subterm are
+    reported separately so the text never presents the value of the whole
+    expression as the value of ``b**u`` (they differ for e.g. 1/(1+2**(1/x))).
+    """
     expr_tex = _to_latex(expr)
     left_tex = _to_latex(lim_left)
     right_tex = _to_latex(lim_right)
     b_lat = _to_latex(base_val)
     exp_lat = _to_latex(exp_expr)
+    pow_lat = _to_latex(pow_expr)
 
     pos_h = sp.Symbol("h_exp_step", positive=True)
     var_sym = _get_variable(expr)
-    try:
-        a_sp = sp.sympify(a_str)
-        u_left = sp.limit(exp_expr.subs(var_sym, a_sp - pos_h), pos_h, 0)
-        u_right = sp.limit(exp_expr.subs(var_sym, a_sp + pos_h), pos_h, 0)
-    except Exception:
-        u_left, u_right = None, None
+    if a_sp is not None:
+        try:
+            u_left = sp.limit(exp_expr.subs(var_sym, a_sp - pos_h), pos_h, 0)
+            u_right = sp.limit(exp_expr.subs(var_sym, a_sp + pos_h), pos_h, 0)
+            p_left = base_val ** u_left if u_left in (sp.oo, -sp.oo) else sp.limit(pow_expr.subs(var_sym, a_sp - pos_h), pos_h, 0)
+            p_right = base_val ** u_right if u_right in (sp.oo, -sp.oo) else sp.limit(pow_expr.subs(var_sym, a_sp + pos_h), pos_h, 0)
+        except Exception:
+            u_left = u_right = p_left = p_right = None
+    else:
+        u_left = u_right = p_left = p_right = None
 
     u_left_lat = _to_latex(u_left) if u_left is not None else "-\\infty"
     u_right_lat = _to_latex(u_right) if u_right is not None else "\\infty"
+    p_left_lat = _to_latex(p_left) if p_left is not None else "?"
+    p_right_lat = _to_latex(p_right) if p_right is not None else "?"
 
     left_explanation = (
-        f"เลขชี้กำลัง ${exp_lat} \\to {u_left_lat}$ ส่งผลให้ ${b_lat}^{{{u_left_lat}}} \\to {left_tex}$"
-        if u_left in (sp.oo, -sp.oo)
-        else f"เลขชี้กำลัง ${exp_lat} \\to {u_left_lat}$ ส่งผลให้ค่าฟังก์ชันลู่เข้าสู่ {left_tex}"
+        f"เลขชี้กำลัง ${exp_lat} \\to {u_left_lat}$ ส่งผลให้พจน์ ${pow_lat} \\to {p_left_lat}$ "
+        f"และค่าของฟังก์ชันทั้งก้อนลู่เข้าสู่ {left_tex}"
     )
     right_explanation = (
-        f"เลขชี้กำลัง ${exp_lat} \\to {u_right_lat}$ ส่งผลให้ ${b_lat}^{{{u_right_lat}}} \\to {right_tex}$"
-        if u_right in (sp.oo, -sp.oo)
-        else f"เลขชี้กำลัง ${exp_lat} \\to {u_right_lat}$ ส่งผลให้ค่าฟังก์ชันลู่เข้าสู่ {right_tex}"
+        f"เลขชี้กำลัง ${exp_lat} \\to {u_right_lat}$ ส่งผลให้พจน์ ${pow_lat} \\to {p_right_lat}$ "
+        f"และค่าของฟังก์ชันทั้งก้อนลู่เข้าสู่ {right_tex}"
     )
 
     steps = [
@@ -525,7 +518,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             )
 
             try:
-                lim_val = sp.limit(expr, var_sym, a_sp)
+                lim_val = sp.limit(real_odd_root_branch(expr), var_sym, a_sp)
             except Exception:
                 lim_val = None
 
@@ -536,7 +529,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 latex_str = f"\\lim_{{{v_lat} \\to {dir_tex}}} {_to_latex(expr)} \\quad \\text{{(does not exist)}}"
                 steps = [
                     f"กำหนดโจทย์ลิมิตที่อนันต์ (End Behavior): เมื่อตัวแปร ${v_lat}$ {x_desc}\n\\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right)",
-                    f"การวิเคราะห์พฤติกรรม: ฟังก์ชันมีการแกว่งกวัดขึ้นลงไม่สิ้นสุด (Oscillating) เมื่อ ${v_lat} \\to {dir_tex}$ จึงไม่ลู่เข้าหาค่าคงที่ใด",
+                    f"การวิเคราะห์พฤติกรรม: ฟังก์ชันมีการแกว่งกวัดขึ้นลงไม่สิ้นสุด (Oscillating) ในช่วง ${_to_latex(lim_val)}$ เมื่อ ${v_lat} \\to {dir_tex}$ จึงไม่ลู่เข้าหาค่าคงที่ใด",
                     f"สรุปผล (ไม่มีลิมิตเนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(does not exist)}}",
                 ]
             elif lim_val in (sp.oo, -sp.oo):
@@ -587,39 +580,11 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
         # Finite point limit var -> a (finite number or symbol)
         # ---------------------------------------------------------
         a_num = float(a_sp.evalf())
-        left_real, right_real = _check_real_domain(expr, a_num, var=var_sym)
-
-        pos_h = sp.Symbol("h_lim_pos", positive=True)
-        try:
-            try:
-                sub_left = expr.subs(var_sym, a_sp - pos_h)
-                lim_left = sp.limit(sub_left, pos_h, 0)
-                if isinstance(lim_left, sp.Limit) or lim_left is None:
-                    lim_left = sp.limit(expr, var_sym, a_sp, dir="-")
-            except Exception:
-                lim_left = sp.limit(expr, var_sym, a_sp, dir="-")
-
-            try:
-                sub_right = expr.subs(var_sym, a_sp + pos_h)
-                lim_right = sp.limit(sub_right, pos_h, 0)
-                if isinstance(lim_right, sp.Limit) or lim_right is None:
-                    lim_right = sp.limit(expr, var_sym, a_sp, dir="+")
-            except Exception:
-                lim_right = sp.limit(expr, var_sym, a_sp, dir="+")
-
-            status = _classify_limit(lim_left, lim_right)
-        except Exception:
-            lim_left, lim_right = None, None
-            status = "unsupported"
-
-        # Check if real domain is one-sided only (One-sided Domain Boundary)
-        if not left_real and right_real:
-            status = "right_only"
-        elif left_real and not right_real:
-            status = "left_only"
-
-        # Check high-frequency oscillation (Oscillating) e.g. sin(1/var)
-        is_oscillating = isinstance(lim_left, AccumulationBounds) or isinstance(lim_right, AccumulationBounds)
+        analysis = analyze_finite_limit(expr, var_sym, a_sp)
+        lim_left = analysis["left_limit"]
+        lim_right = analysis["right_limit"]
+        status = analysis["status"]
+        is_oscillating = analysis["is_oscillating"]
 
         a_str = _format_point_str(a_sp)
         a_dir_left = f"\\left({a_str}\\right)^-" if r"\frac" in a_str else f"{a_str}^-"
@@ -653,12 +618,57 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             if getattr(lim_left, "is_finite", False) and getattr(lim_left, "is_real", False):
                 result = float(lim_left)
             latex_str = f"\\lim_{{{v_lat} \\to {a_dir_left}}} {expr_tex} = {_to_latex(lim_left)}"
-        elif is_oscillating:
-            # Level 6: Oscillating Singularity
-            status = "dne"
+        elif not analysis["has_real_approach"]:
+            if analysis.get("defined_at_point"):
+                steps.append(
+                    f"ข้อสังเกตโดเมน: ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุด ${v_lat} = {a_str}$ เท่านั้น "
+                    f"แต่ไม่นิยามในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดอื่นในโดเมนจริงให้ ${v_lat}$ เข้าใกล้ "
+                    f"ลิมิต ณ จุดนี้จึงไม่นิยาม (ไม่ได้เท่ากับค่าฟังก์ชันที่จุด)"
+                )
+            else:
+                steps.append(
+                    f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุด ${v_lat} = {a_str}$ "
+                    f"และในย่านใกล้เคียงรอบจุดนี้ จึงไม่มีจุดในโดเมนจริงให้ ${v_lat}$ เข้าใกล้ "
+                    f"ลิมิต ณ จุดนี้จึงไม่นิยามในระบบจำนวนจริง"
+                )
             steps.append(
-                f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดในช่วง $\\langle -1, 1\\rangle$ เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                f"สรุปผล: ไม่สามารถหาลิมิตได้\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
             )
+            result = None
+            latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(ไม่มีจุดในโดเมนจริงให้เข้าใกล้)}}"
+        elif is_oscillating:
+            # Level 6: Oscillating behavior
+            status = "dne"
+            left_osc = isinstance(lim_left, AccumulationBounds)
+            right_osc = isinstance(lim_right, AccumulationBounds)
+            if left_osc and right_osc:
+                if lim_left == lim_right:
+                    obs_text = (
+                        f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดในช่วง ${_to_latex(lim_left)}$ "
+                        f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                    )
+                else:
+                    obs_text = (
+                        f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดทางซ้ายในช่วง ${_to_latex(lim_left)}$ "
+                        f"และทางขวาในช่วง ${_to_latex(lim_right)}$ "
+                        f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                    )
+            elif left_osc:
+                obs_text = (
+                    f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดทางซ้ายในช่วง ${_to_latex(lim_left)}$ "
+                    f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                )
+            elif right_osc:
+                obs_text = (
+                    f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดทางขวาในช่วง ${_to_latex(lim_right)}$ "
+                    f"เมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                )
+            else:
+                obs_text = (
+                    f"ข้อสังเกต: ฟังก์ชันมีการแกว่งกวัดไม่สิ้นสุดเมื่อเข้าใกล้จุด ${v_lat} = {a_str}$ "
+                    f"ค่าจึงไม่ลู่เข้าหาจำนวนจริงใดจำนวนหนึ่ง"
+                )
+            steps.append(obs_text)
             steps.append(
                 f"สรุปผล (ไม่มีลิมิตเนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
             )
@@ -669,7 +679,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             # Pedagogical Decision Hierarchy (Levels 1-5)
             # -----------------------------------------------------
             try:
-                f_a = _safe_simplify(expr.subs(var_sym, a_sp))
+                f_a = _safe_simplify(real_odd_root_branch(expr).subs(var_sym, a_sp))
             except Exception:
                 f_a = None
             f_a_num = _as_finite_float(f_a)
@@ -699,11 +709,11 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             is_jump = has_abs or has_piecewise
             sides_infinite = (lim_left in (sp.oo, -sp.oo)) or (lim_right in (sp.oo, -sp.oo))
 
-            is_exp, b_val, exp_expr = _detect_exponential_limit(expr, var_sym, a_sp)
+            is_exp, b_val, exp_expr, pow_expr = _detect_exponential_limit(expr, var_sym, a_sp)
             if is_exp:
                 body_steps, result, latex_str = _steps_exponential_pole(
-                    expr, a_str, v_lat, b_val, exp_expr, lim_left, lim_right,
-                    a_dir_left, a_dir_right,
+                    expr, a_str, v_lat, b_val, exp_expr, pow_expr, lim_left, lim_right,
+                    a_dir_left, a_dir_right, a_sp,
                 )
                 steps += body_steps
             elif is_jump:
@@ -713,7 +723,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                     a_dir_left, a_dir_right, s_left_ex, s_right_ex, has_abs,
                 )
                 steps += body_steps
-            elif status == "finite" and f_a_num is not None:
+            elif status == "finite" and f_a_num is not None and (f_a - lim_left).is_zero is True:
                 # Level 1: Direct Substitution
                 body_steps, result, latex_str = _steps_direct_substitution(expr, a_str, v_lat, f_a)
                 steps += body_steps
@@ -731,11 +741,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                     )
                     steps += body_steps
                 else:
-                    try:
-                        lim_val = sp.limit(expr, var_sym, a_sp)
-                    except Exception:
-                        lim_val = lim_left
-                    body_steps, result, latex_str = _steps_generic_finite(expr, a_str, v_lat, lim_val)
+                    body_steps, result, latex_str = _steps_generic_finite(expr, a_str, v_lat, lim_left)
                     steps += body_steps
             elif status == "infinite" or (status == "dne" and sides_infinite):
                 # Level 4: Infinite Limit / Vertical Asymptote
@@ -764,6 +770,8 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             "status": status,
             "left_limit": lim_left,
             "right_limit": lim_right,
+            "has_real_approach": analysis["has_real_approach"],
+            "defined_at_point": analysis.get("defined_at_point", False),
             "is_oscillating": is_oscillating,
             "a_sp": a_sp,
             "a_str": a_str,
@@ -784,3 +792,116 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             "left_limit": None,
             "right_limit": None,
         }
+
+
+def is_function_undefined_at_point(res: dict) -> bool:
+    """True only when f(a) is provably undefined (nan/zoo); never guessed.
+
+    Used to label a removable discontinuity (a hole); it is not used to infer the
+    solving method.
+    """
+    expr = res.get("expr")
+    a_sp = res.get("a_sp")
+    var_name = res.get("variable", "x")
+    if expr is None or a_sp is None or a_sp in (sp.oo, -sp.oo):
+        return False
+    try:
+        value = expr.subs(sp.Symbol(var_name), a_sp)
+        return bool(value.has(sp.nan, sp.zoo))
+    except Exception:
+        return False
+
+
+def format_one_sided_limit(value) -> str | None:
+    """Short unicode label for a one-sided limit value, or None when unknown."""
+    if value is None:
+        return None
+    if value == sp.oo:
+        return "+∞"
+    if value == -sp.oo:
+        return "-∞"
+    try:
+        if getattr(value, "is_finite", None) is True and getattr(value, "is_real", None) is True:
+            f = float(value)
+            if f.is_integer():
+                return str(int(f))
+            return f"{f:.4f}"
+    except Exception:
+        return None
+    return None
+
+
+def format_limit_case_feedback(res: dict) -> tuple[str, str]:
+    """Short per-case summary built only from fields the solver actually reports.
+
+    Deliberately avoids inventing a method: a finite limit is not assumed to come
+    from substitution/algebra (it may be an end-behaviour limit or a transcendental
+    value); an "infinite" status is not assumed to come from a vanishing denominator;
+    and a "dne" is not assumed to come from unequal one-sided values, because
+    oscillation also yields "dne".
+
+    Returns (level, text) where level is one of success/info/warning.
+    """
+    status = res.get("status")
+    result = res.get("result")
+
+    if status == "finite" and result is not None:
+        if res.get("is_infinite"):
+            return "success", (
+                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
+                f"ค่าฟังก์ชันลู่เข้าสู่ค่าคงที่ {result:.4f}"
+            )
+        if is_function_undefined_at_point(res):
+            return "success", (
+                f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f} "
+                "แม้ฟังก์ชันไม่นิยามที่จุด a "
+                "ลิมิตจึงไม่ขึ้นกับค่าของฟังก์ชันที่จุดนั้น"
+            )
+        return "success", f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f}"
+
+    if status == "infinite":
+        if res.get("is_infinite"):
+            return "warning", (
+                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
+                "ค่าฟังก์ชันลู่ออกอย่างไม่มีขอบเขต จึงไม่มีค่าลิมิตเป็นจำนวนจริง"
+            )
+        return "warning", (
+            "**สรุป:** ค่าฟังก์ชันลู่ออกสู่อนันต์ทั้งสองฝั่งเมื่อเข้าใกล้จุด a "
+            "(เส้นกำกับแนวดิ่ง) ลิมิตจึงไม่เป็นจำนวนจริง"
+        )
+
+    if status == "dne":
+        if res.get("has_real_approach") is False:
+            if res.get("defined_at_point"):
+                return "info", (
+                    "**สรุป:** ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดนี้เท่านั้น "
+                    "แต่ไม่มีจุดอื่นในโดเมนจริงรอบจุดให้เข้าใกล้ "
+                    "ลิมิต ณ จุดนี้จึงไม่นิยาม"
+                )
+            return "info", (
+                "**สรุป:** ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดนี้และในย่านใกล้เคียง "
+                "จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้ ลิมิต ณ จุดนี้จึงไม่นิยาม"
+            )
+        if res.get("is_oscillating"):
+            return "warning", (
+                "**สรุป:** ค่าฟังก์ชันแกว่งกวัดไม่หยุดนิ่งเมื่อเข้าใกล้จุดนี้ "
+                "จึงไม่ลู่เข้าหาค่าใดค่าหนึ่ง ลิมิตหาค่าไม่ได้"
+            )
+        left_s = format_one_sided_limit(res.get("left_limit"))
+        right_s = format_one_sided_limit(res.get("right_limit"))
+        if left_s is not None and right_s is not None:
+            return "warning", (
+                f"**สรุป:** ลิมิตทางซ้าย ({left_s}) "
+                f"ไม่เท่ากับลิมิตทางขวา ({right_s}) ลิมิตสองด้านจึงหาค่าไม่ได้"
+            )
+        return "warning", "**สรุป:** ลิมิตสองด้านหาค่าไม่ได้"
+
+    if status == "right_only":
+        return "info", (
+            "**สรุป:** ฟังก์ชันไม่นิยามทางซ้ายของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางขวา"
+        )
+    if status == "left_only":
+        return "info", (
+            "**สรุป:** ฟังก์ชันไม่นิยามทางขวาของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางซ้าย"
+        )
+    return "info", "**สรุป:** ระบบยังสรุปค่าไม่ได้ ต้องพิจารณาเพิ่มเติม"

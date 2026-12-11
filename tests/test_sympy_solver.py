@@ -38,8 +38,21 @@ class TestIntegrate:
     def test_reciprocal_is_log(self):
         res = integrate("1/x")
         assert res["ok"] is True
-        # SymPy gives log(x) (positive real domain)
-        assert "log" in sp.sstr(res["result"])
+        x = sp.Symbol("x", real=True)
+        primitive = res["result"].subs(next(iter(res["result"].free_symbols)), x)
+        for a in (-2, 2):
+            assert primitive.subs(x, a).is_real is True
+            assert sp.diff(primitive, x).subs(x, a) == sp.Rational(1, a)
+
+    @pytest.mark.parametrize("name, sign, denominator", [
+        ("arcsin", 1, "sqrt(1-x**2)"),
+        ("arccos", -1, "sqrt(1-x**2)"),
+        ("arctan", 1, "1+x**2"),
+    ])
+    def test_inverse_trig_derivative_alias(self, name, sign, denominator):
+        res = differentiate(f"{name}(x)")
+        assert res["ok"] is True
+        assert expr_eq(res["result"], f"{sign}/({denominator})")
 
     def test_trig_simplification_before_integration(self):
         # tan(x+1)*cos(x+1) = sin(x+1) -> -cos(x+1)
@@ -51,6 +64,13 @@ class TestIntegrate:
     def test_invalid_input_returns_error(self):
         res = integrate("")
         assert res["ok"] is False
+        assert res["error"]
+
+    def test_non_elementary_unevaluated_integral_rejected(self):
+        res = integrate("x*tan(x)")
+        assert res["ok"] is False
+        assert res.get("status") == "non_elementary"
+        assert res["result"] is None
         assert res["error"]
 
 
@@ -81,6 +101,39 @@ class TestDifferentiate:
 
 
 class TestComputeLimit:
+    @pytest.mark.parametrize("expr, expected", [
+        ("tan(x)/x", sp.S.One),
+        ("tan(3*x)/(2*x)", sp.Rational(3, 2)),
+        ("sin(5*x)/sin(2*x)", sp.Rational(5, 2)),
+    ])
+    def test_two_sided_trigonometric_ratios(self, expr, expected):
+        res = compute_limit(expr, 0)
+        assert res["ok"] and res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == res["result"] == expected
+
+    def test_nonreal_side_with_real_complex_extension_limit(self):
+        res = compute_limit("sin(x)/sqrt(x)", 0)
+        assert res["ok"] and res["status"] == "right_only"
+        assert res["left_limit"] is None
+        assert res["right_limit"] == 0
+
+    def test_trigonometric_pole_has_opposite_limits(self):
+        res = compute_limit("tan(x)", sp.pi / 2)
+        assert res["ok"] and res["status"] == "dne"
+        assert res["left_limit"] == sp.oo
+        assert res["right_limit"] == -sp.oo
+        assert r"\frac{\pi}{2}" in res["latex"]
+
+    def test_inactive_piecewise_branch_does_not_restrict_real_domain(self):
+        res = compute_limit("Piecewise((sqrt(x-10), x>10), (x, True))", 0)
+        assert res["ok"] and res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == 0
+
+    def test_log_of_locally_positive_argument(self):
+        res = compute_limit("log(1+x)/x", 0)
+        assert res["ok"] and res["status"] == "finite"
+        assert res["left_limit"] == res["right_limit"] == 1
+
     def test_basic_limit(self):
         res = compute_limit("x**2", 3)
         assert res["ok"] is True
@@ -175,3 +228,89 @@ class TestAutoDetectVariable:
         assert expr_eq(res2["result"], "c*t**2 / 2")
 
 
+
+
+class TestDomainAwareLimits:
+    def test_exponential_pole_left_is_zero_not_infinity(self):
+        res = compute_limit("2**(1/x)", 0)
+        assert res["status"] == "dne"
+        assert res["left_limit"] == 0
+        assert res["right_limit"] == sp.oo
+
+    def test_domain_gap_near_point_reports_left_only(self):
+        res = compute_limit("sqrt(x**2-x/1000)", 0)
+        assert res["status"] == "left_only"
+        assert res["result"] == 0.0
+        assert res["right_limit"] is None
+
+    def test_single_point_domain_is_not_a_two_sided_limit(self):
+        res = compute_limit("sqrt(-x**2)", 0)
+        assert res["status"] == "dne"
+        assert res["result"] is None
+        assert res["left_limit"] is None and res["right_limit"] is None
+        assert "ไม่มีจุดในโดเมนจริง" in res["latex"]
+
+    def test_reciprocal_exponential_uses_each_side_value(self):
+        res = compute_limit("1/(1+2**(1/x))", 0)
+        assert res["status"] == "dne"
+        assert res["left_limit"] == 1
+        assert res["right_limit"] == 0
+
+
+class TestIntegrandLatexMetadata:
+    @pytest.mark.parametrize("expr_str", ["1/x", "tan(x)", "1/(2*x+1)", "arctan(x)"])
+    def test_integrate_returns_clean_integrand_and_result_latex(self, expr_str):
+        res = integrate(expr_str)
+        assert res["ok"] is True
+        assert res.get("integrand_latex")
+        assert res.get("result_latex")
+        for field in ("integrand_latex", "result_latex", "latex"):
+            assert r"\operatorname{re}" not in res[field]
+            assert r"\operatorname{im}" not in res[field]
+            assert "Derivative" not in res[field]
+
+
+class TestRealAbsoluteValueCalculus:
+    @pytest.mark.parametrize(
+        "expr_str,expected_str",
+        [
+            ("abs(x)", "sign(x)"),
+            ("abs(2*x - 1)", "2*sign(2*x - 1)"),
+            ("abs(x**2 - 1)", "2*x*sign(x**2 - 1)"),
+            ("abs(x) + x**2", "2*x + sign(x)"),
+        ],
+    )
+    def test_differentiate_abs_uses_real_sign_without_complex_parts(self, expr_str, expected_str):
+        res = differentiate(expr_str)
+        assert res["ok"] is True
+        assert expr_eq(res["result"], expected_str)
+        assert r"\operatorname{re}" not in res["latex"]
+        assert r"\operatorname{im}" not in res["latex"]
+        for step in res["steps"]:
+            assert r"\operatorname{re}" not in step
+            assert r"\operatorname{im}" not in step
+
+    def test_integrate_abs_x_returns_closed_real_antiderivative(self):
+        res = integrate("abs(x)")
+        assert res["ok"] is True
+        assert res.get("status") != "non_elementary"
+        x = sp.Symbol("x", real=True)
+        antideriv = res["result"].subs(sp.Symbol("x"), x)
+        assert sp.simplify(antideriv - x * sp.Abs(x) / 2) == 0
+        assert r"\int" in res["latex"]
+        assert not any("ไม่มีปฏิยานุพันธ์" in s for s in res["steps"])
+
+    @pytest.mark.parametrize("expr_str", ["abs(2*x - 1)", "x*abs(x)", "abs(x) + x**2"])
+    def test_integrate_compound_abs_succeeds_on_reals(self, expr_str):
+        res = integrate(expr_str)
+        assert res["ok"] is True
+        assert res["result"] is not None
+        assert not res["result"].has(sp.Integral)
+        # Verify derivative matches integrand at non-kink real sample points
+        x_real = sp.Symbol("x", real=True)
+        expr_real = sp.sympify(expr_str.replace("abs", "Abs")).subs(sp.Symbol("x"), x_real)
+        antideriv_real = res["result"].subs(sp.Symbol("x"), x_real)
+        for pt in (-2.3, 0.17, 1.7):
+            diff_val = float(sp.diff(antideriv_real, x_real).subs(x_real, pt).evalf())
+            orig_val = float(expr_real.subs(x_real, pt).evalf())
+            assert diff_val == pytest.approx(orig_val, abs=1e-9)

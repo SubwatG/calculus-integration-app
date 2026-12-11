@@ -115,3 +115,62 @@ class TestComputeTangent:
         assert res["is_vertical"] is True
         assert res["latex"] == "x = 0"
         assert any("แนวดิ่ง" in s for s in res["steps"])
+
+    def test_cusp_sqrt_abs_shows_both_slopes_not_a_domain_boundary(self):
+        """sqrt(abs(x)) at 0 is a cusp: both sides exist, slopes -inf and +inf."""
+        res = compute_tangent("sqrt(abs(x))", 0)
+        assert res["ok"] is True
+        assert res["status"] == "non_differentiable"
+        assert res["result"] is None
+        assert res.get("is_vertical") is True
+        assert res.get("is_cusp") is True
+        assert res["latex"] == "x = 0"
+        joined = " ".join(res["steps"])
+        assert "จุดยอดแหลม" in joined
+        assert "-\\infty" in joined and "\\infty" in joined
+        assert "h \\to 0^-" in joined and "h \\to 0^+" in joined
+        # The left side is in the real domain, so it must not be called a domain boundary.
+        assert "ด้านซ้ายไม่อยู่ในโดเมน" not in joined
+
+    def test_cusp_x_two_thirds_uses_the_real_branch(self):
+        """x**(2/3) at 0: the real branch exists on both sides, so this is a cusp."""
+        res = compute_tangent("x**(2/3)", 0)
+        assert res["ok"] is True
+        assert res["status"] == "non_differentiable"
+        assert res["result"] is None
+        assert res.get("is_vertical") is True
+        assert res.get("is_cusp") is True
+        assert res["latex"] == "x = 0"
+        joined = " ".join(res["steps"])
+        assert "จุดยอดแหลม" in joined
+        assert "-\\infty" in joined and "\\infty" in joined
+        assert "ด้านซ้ายไม่อยู่ในโดเมน" not in joined
+
+    def test_vertical_cube_root_is_not_called_a_cusp(self):
+        """x**(1/3) at 0 has the same infinite slope sign on both sides (vertical inflection)."""
+        res = compute_tangent("x**(1/3)", 0)
+        assert res["status"] == "non_differentiable"
+        assert res.get("is_vertical") is True
+        assert not res.get("is_cusp")
+        joined = " ".join(res["steps"])
+        assert "แนวดิ่ง" in joined
+        assert "จุดยอดแหลม" not in joined
+        assert "\\infty" in joined
+
+    def test_sqrt_at_zero_remains_one_sided(self):
+        """sqrt(x) at 0 has no left-hand graph, so only the right quotient is reported."""
+        res = compute_tangent("sqrt(x)", 0)
+        assert res.get("is_vertical") is True
+        assert not res.get("is_cusp")
+        joined = " ".join(res["steps"])
+        assert "เฉพาะด้านขวา" in joined
+        assert "h \\to 0^+" in joined
+        assert "h \\to 0^-" not in joined
+
+    def test_no_real_neighbourhood_reported(self):
+        """sqrt(-x**2) is defined only at 0, so there is no nearby real graph."""
+        res = compute_tangent("sqrt(-x**2)", 0)
+        assert res["ok"] is True
+        assert res["status"] == "non_differentiable"
+        assert res["result"] is None
+        assert "ไม่มีจุดอื่นในโดเมนจำนวนจริง" in " ".join(res["steps"])

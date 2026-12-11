@@ -175,33 +175,36 @@ st.divider()
 # =============================================================================
 st.markdown("### คำนวณโจทย์การอินทิเกรตทีละส่วนด้วย SymPy")
 
+if "byparts_expr" not in st.session_state:
+    st.session_state["byparts_expr"] = "x*exp(x)"
+
+
 def _set_byparts_preset(val: str) -> None:
     st.session_state["byparts_expr"] = val
 
 st.markdown("**ตัวอย่างโจทย์:**")
 bp_cols = st.columns(4)
 with bp_cols[0]:
-    st.button("x e^x", key="pre_bp_1", use_container_width=True, on_click=_set_byparts_preset, args=("x*exp(x)",))
+    st.button("x e^x", key="pre_bp_1", width="stretch", on_click=_set_byparts_preset, args=("x*exp(x)",))
 with bp_cols[1]:
-    st.button("x ln(x)", key="pre_bp_2", use_container_width=True, on_click=_set_byparts_preset, args=("x*ln(x)",))
+    st.button("x ln(x)", key="pre_bp_2", width="stretch", on_click=_set_byparts_preset, args=("x*ln(x)",))
 with bp_cols[2]:
-    st.button("x² sin(x)", key="pre_bp_3", use_container_width=True, on_click=_set_byparts_preset, args=("x^2*sin(x)",))
+    st.button("x² sin(x)", key="pre_bp_3", width="stretch", on_click=_set_byparts_preset, args=("x^2*sin(x)",))
 with bp_cols[3]:
-    st.button("e^x cos(x)", key="pre_bp_4", use_container_width=True, on_click=_set_byparts_preset, args=("exp(x)*cos(x)",))
+    st.button("e^x cos(x)", key="pre_bp_4", width="stretch", on_click=_set_byparts_preset, args=("exp(x)*cos(x)",))
 
 bp_cols2 = st.columns(4)
 with bp_cols2[0]:
-    st.button("ln(x)", key="pre_bp_5", use_container_width=True, on_click=_set_byparts_preset, args=("ln(x)",))
+    st.button("ln(x)", key="pre_bp_5", width="stretch", on_click=_set_byparts_preset, args=("ln(x)",))
 with bp_cols2[1]:
-    st.button("x cos(x)", key="pre_bp_6", use_container_width=True, on_click=_set_byparts_preset, args=("x*cos(x)",))
+    st.button("x cos(x)", key="pre_bp_6", width="stretch", on_click=_set_byparts_preset, args=("x*cos(x)",))
 with bp_cols2[2]:
-    st.button("arctan(x)", key="pre_bp_7", use_container_width=True, on_click=_set_byparts_preset, args=("atan(x)",))
+    st.button("arctan(x)", key="pre_bp_7", width="stretch", on_click=_set_byparts_preset, args=("atan(x)",))
 with bp_cols2[3]:
-    st.button("2^x cos(x)", key="pre_bp_8", use_container_width=True, on_click=_set_byparts_preset, args=("2^x*cos(x)",))
+    st.button("2^x cos(x)", key="pre_bp_8", width="stretch", on_click=_set_byparts_preset, args=("2^x*cos(x)",))
 
 expr_input = st.text_input(
-    "ใส่นิพจน์อินทิกรัลที่ต้องการคำนวณ",
-    value=st.session_state.get("byparts_expr", "x*exp(x)"),
+    "ใส่นิพจน์ปริพันธ์ที่ต้องการคำนวณ",
     placeholder="เช่น x*exp(x), x*ln(x), exp(x)*cos(x)",
     key="byparts_expr",
 )

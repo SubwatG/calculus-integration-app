@@ -1,8 +1,4 @@
-"""Test สำหรับ test_substitution_solver.py
-
-TODO: นักศึกษา implement solver ให้ test นี้ผ่าน
-ค่าคาดหวังอ้างอิงจาก docs/interactive-lessons-plan.md
-"""
+"""Unit tests for utils.substitution_solver."""
 
 import pytest
 import sympy as sp
@@ -145,7 +141,7 @@ class TestSolveSubstitution:
         res = verify_user_u_substitution("2*x*sqrt(x**2 + 1)", "2*x")
         assert res["ok"] is False
         assert res["status"] == "incompatible"
-        assert "ทางตัน" in res["message"] or "ตัดทอนไม่หมด" in res["message"]
+        assert "ทางตัน" in res["message"] or "ยังเหลือตัวแปร" in res["message"]
 
     def test_verify_user_u_trivial(self):
         from utils.substitution_solver import verify_user_u_substitution
@@ -287,6 +283,90 @@ class TestSolveSubstitution:
         assert "2 x" in steps_text
         assert "dx = \\frac{du}{2 x}" not in steps_text
         assert "dx = \\frac{du}{2*x}" not in steps_text
+
+    def test_verify_user_u_accepts_shifted_and_scaled_powers(self):
+        from utils.substitution_solver import verify_user_u_substitution
+
+        for u_text, expected in (("x**2+1", sp.cos(sp.Symbol("u") - 1)), ("x**2/2", 2 * sp.cos(2 * sp.Symbol("u")))):
+            res = verify_user_u_substitution("2*x*cos(x**2)", u_text)
+            assert res["ok"] is True
+            assert sp.simplify(res["integrand_u"] - expected) == 0
+            x = next(iter(res["result"].free_symbols))
+            assert sp.simplify(sp.diff(res["result"], x) - 2*x*sp.cos(x**2)) == 0
+
+        res = verify_user_u_substitution("1/x", "x**2+1")
+        assert res["ok"] is True
+        offset = sp.simplify(res["result"] - sp.log(sp.Abs(sp.Symbol("x"))))
+        assert not offset.free_symbols and offset.is_real is True
+        assert "แก้สมการย้อนกลับ" not in " ".join(res["steps"])
+
+    def test_verify_user_u_affine_argument_is_accepted(self):
+        """u = 2x+2 for 2*sin(4x+4) must be accepted (du = 2 dx leaves sin(2u))."""
+        from utils.substitution_solver import verify_user_u_substitution
+
+        res = verify_user_u_substitution("2*sin(4*x+4)", "2*x+2")
+        assert res["ok"] is True
+        assert res["status"] in ("direct", "algebraic_adjustment")
+        u = sp.Symbol("u")
+        assert sp.simplify(res["integrand_u"] - sp.sin(2 * u)) == 0
+        x = sp.Symbol("x")
+        assert sp.simplify(sp.diff(res["result"], x) - 2 * sp.sin(4 * x + 4)) == 0
+
+    def test_solve_substitution_exp_rational_uses_real_arctangent(self):
+        """exp(x)/(1+exp(2*x)) must return atan(exp(x)), not a RootSum/complex-log form."""
+        x = sp.Symbol("x")
+        res = solve_substitution("exp(x)/(1+exp(2*x))")
+        assert res["ok"] is True
+        assert res["method"] == "substitution"
+        assert str(res["u_candidate"]) == "exp(x)"
+        assert sp.simplify(res["result"] - sp.atan(sp.exp(x))) == 0
+        assert sp.simplify(sp.diff(res["result"], x) - sp.exp(x) / (1 + sp.exp(2 * x))) == 0
+
+    def test_solve_substitution_inverse_trig_alias(self):
+        """arcsin must not be parsed as a product of letters."""
+        x = sp.Symbol("x")
+        res = solve_substitution("arcsin(x)")
+        assert res["ok"] is True
+        assert res["result"].free_symbols <= {x}
+        assert sp.simplify(sp.diff(res["result"], x) - sp.asin(x)) == 0
+
+    @pytest.mark.parametrize(
+        "expr_str,expected_u",
+        [
+            ("x*sqrt(x+1)", "x + 1"),
+            ("x*sqrt(2*x+1)", "2*x + 1"),
+            ("x/(x+1)", "x + 1"),
+            ("x*(x+3)**4", "x + 3"),
+        ],
+    )
+    def test_solve_substitution_algebraic_adjustment_cases(self, expr_str, expected_u):
+        """Auto-solver must use substitution with algebraic adjustment instead of standard fallback."""
+        res = solve_substitution(expr_str)
+        assert res["ok"] is True, expr_str
+        assert res["method"] == "substitution", expr_str
+        assert str(res["u_candidate"]) == expected_u, expr_str
+        steps_text = "\n".join(res["steps"])
+        assert "จัดรูปพีชคณิตเสริม" in steps_text
+        assert "สูตรพื้นฐานของแคลคูลัส" not in steps_text
+        assert r"\frac{du}{1}" not in steps_text
+        # Verify derivative recovers integrand on a positive real sample point
+        x = sp.Symbol("x", real=True)
+        antideriv = res["result"].subs(sp.Symbol("x"), x)
+        orig = sp.sympify(expr_str).subs(sp.Symbol("x"), x)
+        diff_val = float(sp.diff(antideriv, x).subs(x, 2.0).evalf())
+        orig_val = float(orig.subs(x, 2.0).evalf())
+        assert diff_val == pytest.approx(orig_val, abs=1e-9)
+
+    @pytest.mark.parametrize("expr_str", ["2^x*cos(x)", "x*2^x"])
+    def test_solve_substitution_general_base_exponential_routes_to_by_parts(self, expr_str):
+        """General base exponentials (a^x) multiplied by trig/poly must recommend by_parts."""
+        res = solve_substitution(expr_str)
+        assert res["ok"] is True, expr_str
+        assert res["method"] == "by_parts", expr_str
+        assert res["u_candidate"] is None
+        x = sp.Symbol("x")
+        orig = sp.sympify(expr_str.replace("^", "**"))
+        assert sp.simplify(sp.diff(res["result"], x) - orig) == 0
 
 
 def test_substitution_page_apptest_render():

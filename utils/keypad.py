@@ -10,7 +10,7 @@ def render_math_keypad(
     target_key: str,
     key_prefix: str = "kp",
     expanded: bool = False,
-    include_infinity: bool = True,
+    include_infinity: bool = False,
     title: str = "แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (Math Keypad)",
 ) -> None:
     """Render math shortcut keypad to append tokens into st.session_state[target_key]."""
@@ -49,7 +49,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r1_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )
@@ -75,7 +75,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r2_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )
@@ -93,7 +93,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r3_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )

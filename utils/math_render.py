@@ -64,8 +64,12 @@ def auto_wrap_bare_latex(text: str) -> str:
     return _BARE_LATEX_RE.sub(replace_fn, text)
 
 
-def has_thai(text: str) -> bool:
-    return bool(_THAI_RE.search(text or ""))
+def has_thai(text: str, *, ignore_latex_text: bool = False) -> bool:
+    if not text:
+        return False
+    if ignore_latex_text:
+        text = re.sub(r"\\text\{[^{}]*\}", "", text)
+    return bool(_THAI_RE.search(text))
 
 
 def strip_math_delimiters(expr: str) -> str:
@@ -83,7 +87,7 @@ def strip_math_delimiters(expr: str) -> str:
 def is_pure_latex(expr: str) -> bool:
     """True if string looks like pure LaTeX (safe for st.latex)."""
     s = (expr or "").strip()
-    if not s or has_thai(s):
+    if not s or has_thai(s, ignore_latex_text=True):
         return False
     if "$" in s:
         return False
@@ -106,6 +110,99 @@ def format_math_spacing(text: str) -> str:
     return s
 
 
+_MATH_SCROLL_CSS = """
+<style>
+[data-testid="stVerticalBlock"],
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stElementContainer"],
+[data-testid="stMarkdownContainer"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+[data-testid="stMarkdownContainer"]:has(table) {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+[data-testid="stLatex"],
+.stLatex {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+.katex-display {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0.45rem 0 !important;
+    padding: 0.75rem 0.2rem 0.5rem 0.2rem !important;
+    box-sizing: border-box !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin !important;
+    scrollbar-color: #71717A transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+.katex-display > .katex {
+    display: inline-block !important;
+    min-width: 100% !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+}
+.katex-display::-webkit-scrollbar {
+    height: 6px !important;
+}
+.katex-display::-webkit-scrollbar-track {
+    background: #F4F4F5 !important;
+    border-radius: 999px !important;
+}
+.katex-display::-webkit-scrollbar-thumb {
+    background: #71717A !important;
+    border-radius: 999px !important;
+}
+.math-scroll-cue {
+    display: none;
+    font-size: 0.78rem;
+    color: #52525B;
+    text-align: left;
+    margin-top: -0.2rem;
+    margin-bottom: 0.4rem;
+}
+@media (max-width: 768px) {
+    .math-scroll-cue {
+        display: block;
+    }
+}
+</style>
+"""
+
+
+def _ensure_math_scroll_css() -> None:
+    """Inject responsive scrollable math-frame CSS once per Streamlit script run."""
+    st.markdown(_MATH_SCROLL_CSS, unsafe_allow_html=True)
+
+
+def _render_display_latex(core: str) -> None:
+    """Render a display LaTeX block inside a scrollable frame with a narrow-screen scroll cue when long."""
+    try:
+        st.latex(core)
+    except Exception:
+        st.markdown(f"$${core}$$")
+    if len(core) >= 55:
+        st.markdown(
+            '<div class="math-scroll-cue">เลื่อนซ้าย-ขวาภายในกรอบสมการเพื่ออ่านให้ครบ</div>',
+            unsafe_allow_html=True,
+        )
+
+
 def render_latex(expr: str, *, label: Optional[str] = None) -> None:
     """Render pure LaTeX with st.latex; fall back to markdown if mixed."""
     if expr is None:
@@ -113,18 +210,82 @@ def render_latex(expr: str, *, label: Optional[str] = None) -> None:
     s = str(expr).strip()
     if not s:
         return
+    _ensure_math_scroll_css()
     if label:
         st.markdown(f"**{label}**")
 
-    if has_thai(s) or "$" in s:
+    if "$" in s:
+        st.markdown(format_math_spacing(s))
+        return
+
+    if has_thai(s, ignore_latex_text=True):
         st.markdown(format_math_spacing(s))
         return
 
     core = strip_math_delimiters(s)
-    try:
-        st.latex(core)
-    except Exception:
-        st.markdown(f"$${core}$$")
+    _render_display_latex(core)
+
+
+def _render_single_step(i: int, step) -> None:
+    """Render an individual step item."""
+    if isinstance(step, dict):
+        raw_title = step.get("title", f"ขั้นตอนที่ {i}")
+        clean_title = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", raw_title).strip() or raw_title
+        latex_expr = step.get("latex", "")
+        desc = step.get("desc", "")
+        st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(clean_title)}**")
+        if desc:
+            st.markdown(format_math_spacing(desc))
+        if latex_expr:
+            core_lex = strip_math_delimiters(latex_expr)
+            if is_pure_latex(core_lex):
+                _render_display_latex(core_lex)
+            else:
+                st.markdown(format_math_spacing(latex_expr))
+        return
+
+    s = str(step).strip()
+    if not s:
+        return
+
+    # Strip step prefix to avoid redundant numbering like "Step 2: Step 1"
+    clean_s = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", s).strip()
+
+    # Check format "Thai description: LaTeX equation"
+    if ":" in clean_s:
+        parts = clean_s.split(":", 1)
+        title_text = parts[0].strip()
+        math_part = parts[1].strip()
+
+        st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(title_text)}**")
+
+        # If multi-line, separate markdown explanations from LaTeX equations
+        if "\n" in math_part:
+            sub_lines = [line.strip() for line in math_part.split("\n") if line.strip()]
+            for sub_line in sub_lines:
+                core_sub = strip_math_delimiters(sub_line)
+                if has_thai(core_sub, ignore_latex_text=True) or not is_pure_latex(core_sub):
+                    st.markdown(format_math_spacing(sub_line))
+                elif core_sub:
+                    _render_display_latex(core_sub)
+        else:
+            core_math = strip_math_delimiters(math_part)
+
+            # If containing Thai outside \text{} or not pure LaTeX, always render as markdown
+            if has_thai(core_math, ignore_latex_text=True) or not is_pure_latex(core_math):
+                st.markdown(format_math_spacing(math_part))
+            elif core_math:
+                _render_display_latex(core_math)
+    else:
+        # Case without colon (:)
+        if "$" in clean_s:
+            st.markdown(f"**ขั้นที่ {i}**")
+            st.markdown(format_math_spacing(clean_s))
+        elif is_pure_latex(clean_s) or ("\\" in clean_s) or ("=" in clean_s):
+            st.markdown(f"**ขั้นที่ {i}**")
+            _render_display_latex(strip_math_delimiters(clean_s))
+        else:
+            st.markdown(f"**ขั้นที่ {i}:** {format_math_spacing(clean_s)}")
 
 
 def render_steps(steps, title: Optional[str] = "### วิธีทำทีละขั้นตอน") -> None:
@@ -132,77 +293,13 @@ def render_steps(steps, title: Optional[str] = "### วิธีทำทีล�
     if not steps:
         return
 
+    _ensure_math_scroll_css()
     if title:
         st.markdown(title)
 
-    for i, step in enumerate(steps, 1):
-        if isinstance(step, dict):
-            raw_title = step.get("title", f"ขั้นตอนที่ {i}")
-            clean_title = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", raw_title).strip() or raw_title
-            latex_expr = step.get("latex", "")
-            desc = step.get("desc", "")
-            st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(clean_title)}**")
-            if desc:
-                st.markdown(format_math_spacing(desc))
-            if latex_expr:
-                core_lex = strip_math_delimiters(latex_expr)
-                if is_pure_latex(core_lex):
-                    st.latex(core_lex)
-                else:
-                    st.markdown(format_math_spacing(latex_expr))
-            continue
-
-        s = str(step).strip()
-        if not s:
-            continue
-
-        # Strip step prefix to avoid redundant numbering like "Step 2: Step 1"
-        clean_s = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", s).strip()
-
-        # Check format "Thai description: LaTeX equation"
-        if ":" in clean_s:
-            parts = clean_s.split(":", 1)
-            title_text = parts[0].strip()
-            math_part = parts[1].strip()
-
-            st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(title_text)}**")
-
-            # If multi-line, separate markdown explanations from LaTeX equations
-            if "\n" in math_part:
-                sub_lines = [line.strip() for line in math_part.split("\n") if line.strip()]
-                for sub_line in sub_lines:
-                    core_sub = strip_math_delimiters(sub_line)
-                    if has_thai(core_sub) or not is_pure_latex(core_sub):
-                        st.markdown(format_math_spacing(sub_line))
-                    elif core_sub:
-                        try:
-                            st.latex(core_sub)
-                        except Exception:
-                            st.markdown(f"$${core_sub}$$")
-            else:
-                core_math = strip_math_delimiters(math_part)
-
-                # If containing Thai or not pure LaTeX, always render as markdown, never pass to st.latex
-                if has_thai(core_math) or not is_pure_latex(core_math):
-                    st.markdown(format_math_spacing(math_part))
-                elif core_math:
-                    try:
-                        st.latex(core_math)
-                    except Exception:
-                        st.markdown(f"$${core_math}$$")
-        else:
-            # Case without colon (:)
-            if "$" in clean_s:
-                st.markdown(f"**ขั้นที่ {i}**")
-                st.markdown(format_math_spacing(clean_s))
-            elif is_pure_latex(clean_s) or ("\\" in clean_s) or ("=" in clean_s):
-                st.markdown(f"**ขั้นที่ {i}**")
-                try:
-                    st.latex(strip_math_delimiters(clean_s))
-                except Exception:
-                    st.markdown(f"$${clean_s}$$")
-            else:
-                st.markdown(f"**ขั้นที่ {i}:** {format_math_spacing(clean_s)}")
+    valid_steps = [s for s in steps if s]
+    for i, step in enumerate(valid_steps, 1):
+        _render_single_step(i, step)
 
 
 def preview_math_expr(expr_str: str, label: str = "สมการที่ระบบเข้าใจ", var_name: Optional[str] = None) -> bool:
@@ -218,13 +315,16 @@ def preview_math_expr(expr_str: str, label: str = "สมการที่ร�
             parse_expr,
             standard_transformations,
         )
+        from utils.sympy_solver import LOCAL_MATH_DICT, _get_variable, sanitize_math_input
 
+        sanitized = sanitize_math_input(clean)
         transformations = standard_transformations + (
             implicit_multiplication_application,
             convert_xor,
         )
-        local_dict = {"e": sp.E, "E": sp.E, "pi": sp.pi, "ln": sp.log}
-        parsed = parse_expr(clean, transformations=transformations, local_dict=local_dict)
+        parsed = parse_expr(sanitized, transformations=transformations, local_dict=LOCAL_MATH_DICT)
+        if not isinstance(parsed, sp.Basic):
+            raise ValueError("Invalid math expression")
         latex_str = format_inverse_trig(sp.latex(parsed, inv_trig_style="full", ln_notation=True))
 
         # Define function names e.g. f(x), g(x), R(x), r(x)
@@ -238,8 +338,9 @@ def preview_math_expr(expr_str: str, label: str = "สมการที่ร�
             else:
                 var_name = "f"
 
+        indep_var = _get_variable(parsed).name
         st.caption(f"{label}:")
-        st.latex(f"{var_name}(x) = {latex_str}")
+        st.latex(f"{var_name}({indep_var}) = {latex_str}")
         return True
     except Exception:
         st.caption("[คำแนะนำ] ตรวจสอบวงเล็บและรูปแบบฟังก์ชัน เช่น x^2, 2x, sin(x), e^x, sqrt(x), ln(x), arctan(x)")

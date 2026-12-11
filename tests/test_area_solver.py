@@ -1,8 +1,4 @@
-"""Test สำหรับ test_area_solver.py
-
-TODO: นักศึกษา implement solver ให้ test นี้ผ่าน
-ค่าคาดหวังอ้างอิงจาก docs/interactive-lessons-plan.md
-"""
+"""Unit tests for utils.area_solver."""
 
 import pytest
 
@@ -273,6 +269,86 @@ class TestComputeAreaBetween:
         res = find_curve_intersections("sin(5000*pi*x)", "0")
         assert res["ok"] is False
         assert "ความถี่" in res["error"] or "ขีดจำกัด" in res["error"]
+
+    def test_close_roots_detection_and_accuracy(self):
+        # Close roots at 0.49995 and 0.50005 (distance 0.00010)
+        from utils.area_solver import find_curve_intersections, compute_area_between
+        inter = find_curve_intersections("1e8*(x-0.5)**2", "0.25")
+        assert inter["ok"] is True
+        assert inter["count"] == 2
+        assert inter["roots"] == pytest.approx([0.49995, 0.50005], abs=1e-6)
+
+        res = compute_area_between("1e8*(x-0.5)**2", "0.25", 0, 1)
+        assert res["ok"] is True
+        assert len(res["crossings"]) == 2
+        assert res["crossings"] == pytest.approx([0.49995, 0.50005], abs=1e-6)
+        assert len(res.get("touch_points", [])) == 0
+        assert res["result"] == pytest.approx(8333333.0833666667, rel=1e-7)
+
+    def test_extremely_small_amplitude_sine_area(self):
+        # Extremely small amplitude 1e-13*sin(x) vs 0 on [0, 2*pi]
+        from utils.area_solver import find_curve_intersections, compute_area_between
+        import math
+        b_val = 2.0 * math.pi
+        inter = find_curve_intersections("1e-13*sin(x)", "0", (0.0, b_val))
+        assert inter["ok"] is True
+        assert inter["count"] == 1
+        assert inter["roots"][0] == pytest.approx(math.pi, abs=1e-4)
+
+        res = compute_area_between("1e-13*sin(x)", "0", 0, b_val)
+        assert res["ok"] is True
+        assert len(res["crossings"]) == 1
+        assert res["crossings"][0] == pytest.approx(math.pi, abs=1e-4)
+        assert len(res.get("touch_points", [])) == 0
+        assert res["result"] == pytest.approx(4e-13, rel=1e-5)
+        assert "10^{-13}" in res["latex"]
+
+    def test_identical_trig_identity_overlapping_curves(self):
+        # sin(x)^2 and 1-cos(x)^2 are mathematically identical
+        from utils.area_solver import find_curve_intersections, compute_area_between
+        inter = find_curve_intersections("sin(x)**2", "1-cos(x)**2")
+        assert inter["ok"] is True
+        assert inter["count"] == -1
+        assert len(inter["roots"]) == 0
+
+        res = compute_area_between("sin(x)**2", "1-cos(x)**2", 0, 1)
+        assert res["ok"] is True
+        assert res["result"] == 0.0
+        assert len(res["crossings"]) == 0
+        assert len(res.get("touch_points", [])) == 0
+        steps_text = " ".join(res["steps"])
+        assert "ทับกัน" in steps_text
+
+    def test_sub_precision_machine_noise_rejected_as_limitation(self):
+        # 1e-16 is below floating-point machine precision (noise)
+        from utils.area_solver import compute_area_between
+        res = compute_area_between("1e-16*sin(x)", "0", 0, 1)
+        assert res["ok"] is False
+        assert "ข้อจำกัด" in res["error"] or "ขีดจำกัด" in res["error"]
+
+    def test_m4_abs_two_crossings_no_false_touch_point(self):
+        res = compute_area_between("Abs(x)", "1/2", -1, 1)
+        assert res["ok"] is True
+        assert res["result"] == pytest.approx(0.5, abs=1e-9)
+        assert res["crossings"] == pytest.approx([-0.5, 0.5], abs=1e-6)
+        assert res.get("touch_points", []) == []
+
+    def test_m4_abs_cusp_touch_still_detected(self):
+        res = compute_area_between("Abs(x)", "0", -2, 1)
+        assert res["ok"] is True
+        assert res["result"] == pytest.approx(2.5, abs=1e-9)
+        assert res["crossings"] == []
+        assert res.get("touch_points", []) == pytest.approx([0.0], abs=1e-6)
+
+    def test_m5_close_roots_exact_rational_accuracy(self):
+        from fractions import Fraction
+        expected = float(Fraction(10**8, 12) - Fraction(1, 4) + Fraction(1, 30000))
+        res = compute_area_between("1e8*(x-0.5)**2", "0.25", 0, 1)
+        assert res["ok"] is True
+        assert res["crossings"] == pytest.approx([0.49995, 0.50005], abs=1e-6)
+        assert res.get("touch_points", []) == []
+        assert abs(res["result"] - expected) <= 1e-8
+
 
 
 

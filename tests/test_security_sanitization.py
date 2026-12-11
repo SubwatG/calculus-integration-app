@@ -75,3 +75,59 @@ def test_differentiate_safely_handles_payloads():
     res = differentiate(payload)
     assert res["ok"] is False
     assert res["result"] is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "__import__('os').system('id')",
+        "open('/etc/hostname').read()",
+        "exec('x = 1')",
+    ],
+)
+def test_all_solvers_reject_unsafe_payloads(payload):
+    from utils.area_solver import compute_area_between
+    from utils.by_parts_solver import solve_by_parts
+    from utils.improper_solver import compute_improper
+    from utils.limit_solver import compute_limit_near
+    from utils.substitution_solver import solve_substitution
+    from utils.tangent_solver import compute_tangent
+    from utils.volume_solver import compute_volume
+
+    for res in (
+        compute_limit_near(payload, "0"),
+        compute_limit_near("x", payload),
+        compute_tangent(payload, 0.0),
+        compute_area_between(payload, "0", 0.0, 1.0),
+        compute_improper(payload, "1", "inf"),
+        compute_improper("1/x**2", payload, "inf"),
+        solve_substitution(payload),
+        solve_by_parts(payload),
+        compute_volume(payload, 0.0, 1.0),
+    ):
+        assert res["ok"] is False
+        assert res.get("result") is None
+
+
+def test_inverse_trig_aliases_work_across_all_solvers():
+    import math
+    from utils.area_solver import compute_area_between
+    from utils.improper_solver import compute_improper
+    from utils.limit_solver import compute_limit_near
+    from utils.tangent_solver import compute_tangent
+
+    lim = compute_limit_near("arctan(x)", "inf")
+    assert lim["ok"] is True and lim["status"] == "finite"
+    assert lim["result"] == pytest.approx(math.pi / 2)
+
+    tan = compute_tangent("arctan(x)", 0.0)
+    assert tan["ok"] is True and tan["status"] == "finite"
+    assert tan["result"] == pytest.approx(1.0)
+
+    area = compute_area_between("arctan(x)", "0", 0.0, 1.0)
+    assert area["ok"] is True
+    assert area["result"] == pytest.approx(math.pi / 4 - math.log(2) / 2)
+
+    imp = compute_improper("arctan(x)", 0, 1)
+    assert imp["ok"] is True and imp["status"] == "finite"
+    assert imp["result"] == pytest.approx(math.pi / 4 - math.log(2) / 2)

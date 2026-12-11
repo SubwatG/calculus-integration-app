@@ -25,15 +25,14 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
-LOCAL_MATH_DICT = {
-    "e": sp.E,
-    "E": sp.E,
-    "pi": sp.pi,
-    "ln": sp.log,
-}
+from utils.sympy_solver import (
+    LOCAL_MATH_DICT,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
 
 X = sp.Symbol("x")
-from utils.sympy_solver import _clean_calculus_input, _get_variable
 
 
 def _to_latex(sym_obj) -> str:
@@ -51,8 +50,17 @@ H = sp.Symbol("h", real=True)
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการหาเส้นสัมผัส")
+    clean = sanitize_math_input(clean)
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น x**2, sin(x), sqrt(x))"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _to_real_roots(e: sp.Expr) -> sp.Expr:
@@ -69,6 +77,74 @@ def _to_real_roots(e: sp.Expr) -> sp.Expr:
         return node
 
     return e.replace(lambda a: a.is_Pow, repl)
+
+
+def _real_odd_root_branch(expr: sp.Expr) -> sp.Expr:
+    """Rewrite rational powers with an odd denominator to their real-valued branch.
+
+    SymPy uses the principal complex branch, so ``(-1)**(2/3)`` becomes
+    ``exp(2*pi*I/3)`` even though the graph students draw is the real one. For an odd
+    denominator ``q``, the real value of ``base**(p/q)`` is
+    ``|base|**(p/q)`` when ``p`` is even and ``sign(base)*|base|**(p/q)`` when ``p`` is
+    odd. Only expressions used for one-sided probes go through this rewrite, so the
+    existing finite-derivative path and its exact sympy results are untouched.
+    """
+    if not isinstance(expr, sp.Basic):
+        return expr
+    if getattr(expr, "is_Pow", False):
+        base, exp = expr.as_base_exp()
+        base = _real_odd_root_branch(base)
+        exp = _real_odd_root_branch(exp)
+        if exp.is_Rational and exp.q > 1 and exp.q % 2 == 1:
+            p, q = int(exp.p), int(exp.q)
+            magnitude = sp.Abs(base) ** sp.Rational(p, q)
+            return sp.sign(base) * magnitude if p % 2 else magnitude
+        return sp.Pow(base, exp)
+    if not expr.args:
+        return expr
+    return expr.func(*[_real_odd_root_branch(arg) for arg in expr.args])
+
+
+def _side_value_is_real(value) -> bool:
+    """Whether a one-sided probe value lies on the real graph (no I, zoo or nan)."""
+    if value is None or not isinstance(value, sp.Basic):
+        return False
+    if value.has(sp.I, sp.zoo, sp.nan, sp.oo, -sp.oo):
+        return False
+    try:
+        return value.is_real is not False
+    except Exception:
+        return False
+
+
+def _side_limit(expr_real: sp.Expr, var_sym: sp.Symbol, a_sym: sp.Expr, h_sym: sp.Symbol, direction: int):
+    """Limit of the function as x -> a from one side, using h > 0 and direction -1 or +1.
+
+    Returns None when the probe is not real, which means that side has no graph point.
+    """
+    probe = expr_real.subs(var_sym, a_sym + direction * h_sym)
+    if not _side_value_is_real(probe):
+        return None
+    try:
+        return _to_real_roots(sp.limit(probe, h_sym, 0, "+"))
+    except Exception:
+        return None
+
+
+def _side_slope_limit(
+    expr_real: sp.Expr,
+    var_sym: sp.Symbol,
+    a_sym: sp.Expr,
+    h_sym: sp.Symbol,
+    direction: int,
+    fa_sym: sp.Expr,
+):
+    """One-sided limit of the difference quotient, or None when that side is absent."""
+    try:
+        quotient = (expr_real.subs(var_sym, a_sym + direction * h_sym) - fa_sym) / (direction * h_sym)
+        return _to_real_roots(sp.limit(quotient, h_sym, 0, "+"))
+    except Exception:
+        return None
 
 
 def _explain_diff_rule(expr: sp.Expr, var: sp.Symbol) -> str:
@@ -296,6 +372,7 @@ def compute_tangent(expr_str: str, a: float) -> dict:
             a_sym = sp.Rational(str(a))
         a_lat = _to_latex(a_sym)
         is_vertical = False
+        is_cusp = False
 
         try:
             fa_sym = _to_real_roots(expr.subs(var_sym, a_sym))
@@ -348,12 +425,12 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                 if f_left != f_right:
                     disc_desc = (
                         f"ลิมิตทางซ้ายและทางขวาไม่เท่ากัน "
-                        f"(\\lim_{{{v_lat} \\to {a_lat}^-}} f({v_lat}) = {f_left_lat} \\neq {f_right_lat} = \\lim_{{{v_lat} \\to {a_lat}^+}} f({v_lat}))"
+                        f"($\\lim_{{{v_lat} \\to {a_lat}^-}} f({v_lat}) = {f_left_lat} \\neq {f_right_lat} = \\lim_{{{v_lat} \\to {a_lat}^+}} f({v_lat})$)"
                     )
                 else:
                     disc_desc = (
                         f"ลิมิตของฟังก์ชันไม่เท่ากับค่าของฟังก์ชันที่จุดนั้น "
-                        f"(\\lim_{{{v_lat} \\to {a_lat}}} f({v_lat}) = {f_left_lat} \\neq {fa_lat} = f({a_lat}))"
+                        f"($\\lim_{{{v_lat} \\to {a_lat}}} f({v_lat}) = {f_left_lat} \\neq {fa_lat} = f({a_lat})$)"
                     )
                 return {
                     "ok": True,
@@ -389,108 +466,171 @@ def compute_tangent(expr_str: str, a: float) -> dict:
             latex_str = f"y = {_to_latex(sp.simplify(tangent_eq))}"
             steps = _build_finite_tangent_steps(expr, var_sym, a_sym, fa_sym, df, slope_sym, tangent_eq)
         else:
-            diff_quot_left = (expr.subs(var_sym, a_sym - pos_h) - fa_sym) / (-pos_h)
-            diff_quot_right = (expr.subs(var_sym, a_sym + pos_h) - fa_sym) / pos_h
-            try:
-                left_m = _to_real_roots(sp.limit(diff_quot_left, pos_h, 0))
-                right_m = _to_real_roots(sp.limit(diff_quot_right, pos_h, 0))
-            except Exception:
-                left_m, right_m = sp.nan, sp.nan
+            expr_real = _real_odd_root_branch(expr)
+            left_value = _side_limit(expr_real, var_sym, a_sym, pos_h, -1)
+            right_value = _side_limit(expr_real, var_sym, a_sym, pos_h, +1)
 
-            is_vertical = False
-            if left_m == right_m:
-                if left_m in (sp.oo, -sp.oo):
+            def _continuous_side(value) -> bool:
+                """The side has real graph points whose values approach f(a)."""
+                if value is None:
+                    return False
+                try:
+                    return bool(
+                        getattr(value, "is_real", False)
+                        and getattr(value, "is_finite", False)
+                        and sp.simplify(value - fa_sym) == 0
+                    )
+                except Exception:
+                    return False
+
+            left_ok = _continuous_side(left_value)
+            right_ok = _continuous_side(right_value)
+            left_m = _side_slope_limit(expr_real, var_sym, a_sym, pos_h, -1, fa_sym) if left_ok else None
+            right_m = _side_slope_limit(expr_real, var_sym, a_sym, pos_h, +1, fa_sym) if right_ok else None
+
+            def _slope_kind(value) -> str:
+                if value is None:
+                    return "absent"
+                if value in (sp.oo, -sp.oo):
+                    return "infinite"
+                try:
+                    if value.is_real and value.is_finite:
+                        return "finite"
+                except Exception:
+                    pass
+                return "absent"
+
+            left_kind = _slope_kind(left_m)
+            right_kind = _slope_kind(right_m)
+            fa_lat = _to_latex(fa_sym)
+            point_lat = f"({a_lat}, {fa_lat})"
+            base_steps = [
+                f"กำหนดโจทย์และจุดที่พิจารณา: $f({v_lat}) = {_to_latex(expr)}, \\quad a = {a_lat}$",
+                f"คำนวณพิกัดจุดสัมผัส: $f({a_lat}) = {fa_lat}$ ได้จุด $(a, f(a)) = {point_lat}$",
+            ]
+
+            def _quotient_line(direction: int, value) -> str:
+                side_th = "ซ้าย" if direction < 0 else "ขวา"
+                h_dir = "-" if direction < 0 else "+"
+                value_txt = _to_latex(value) if value is not None else r"\text{ไม่มีค่า}"
+                return (
+                    f"คำนวณอัตราส่วนผลต่างทาง{side_th}: "
+                    f"\\lim_{{h \\to 0^{h_dir}}} \\frac{{f({a_lat}+h) - f({a_lat})}}{{h}} = {value_txt}"
+                )
+
+            if left_ok and right_ok:
+                side_note = (
+                    f"ตรวจสอบด้านของกราฟใกล้จุด: ฟังก์ชันมีจุดบนกราฟทั้งสองด้านของ $a = {a_lat}$ "
+                    f"และค่าของฟังก์ชันลู่เข้าจุดเดียวกัน {point_lat}"
+                )
+                if left_kind == "infinite" and right_kind == "infinite" and left_m != right_m:
+                    # Infinite slopes with opposite signs: the two branches share one vertical line.
+                    status = "non_differentiable"
+                    is_vertical = True
+                    is_cusp = True
+                    slope = None
+                    latex_str = f"{v_lat} = {a_lat}"
+                    steps = base_steps + [
+                        side_note,
+                        _quotient_line(-1, left_m),
+                        _quotient_line(1, right_m),
+                        f"วิเคราะห์รูปกราฟ: อัตราส่วนผลต่างทางซ้ายลู่สู่ ${_to_latex(left_m)}$ และทางขวาลู่สู่ ${_to_latex(right_m)}$ "
+                        f"กราฟจึงมีจุดยอดแหลม (cusp) ที่ {point_lat} "
+                        f"โดยเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ เป็นเส้นเดียวกันที่กราฟเข้าใกล้จากทั้งสองด้าน",
+                        f"สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์ได้ที่จุดยอดแหลมนี้ เพราะอัตราส่วนผลต่างไม่มีลิมิตเป็นจำนวนจริงจำกัด "
+                        f"แต่กราฟมีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$",
+                    ]
+                elif left_kind == "infinite" and right_kind == "infinite":
                     status = "non_differentiable"
                     is_vertical = True
                     slope = None
                     latex_str = f"{v_lat} = {a_lat}"
-                    steps = [
-                        f"กำหนดโจทย์และจุดที่พิจารณา: $f({v_lat}) = {_to_latex(expr)}, \\quad a = {a_lat}$",
-                        f"คำนวณพิกัดจุดสัมผัส: $f({a_lat}) = {_to_latex(fa_sym)}$ ได้จุด $(a, f(a)) = ({a_lat}, {_to_latex(fa_sym)})$",
-                        f"พิจารณาลิมิตของอัตราส่วนผลต่าง: "
-                        f"\\lim_{{h \\to 0}} \\frac{{f({a_lat}+h) - f({a_lat})}}{{h}} = {_to_latex(left_m)}",
-                        f"วิเคราะห์ความชัน: ความชันลู่สู่อนันต์ (${_to_latex(left_m)}$) เส้นสัมผัสตั้งฉากกับแกน ${v_lat}$ (แนวดิ่ง)",
-                        f"สรุปสมการเส้นสัมผัสแนวดิ่ง (Vertical Tangent Line): "
-                        f"เส้นสัมผัสแนวดิ่งผ่านจุด $({a_lat}, {_to_latex(fa_sym)})$ มีสมการคือ ${v_lat} = {a_lat}$",
+                    steps = base_steps + [
+                        side_note,
+                        _quotient_line(-1, left_m),
+                        _quotient_line(1, right_m),
+                        f"วิเคราะห์รูปกราฟ: ความชันทั้งสองด้านลู่สู่อนันต์ด้วยเครื่องหมายเดียวกัน "
+                        f"กราฟมีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ ที่ {point_lat}",
+                        f"สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์ได้เพราะความชันไม่มีค่าจำกัดเป็นจำนวนจริง "
+                        f"แต่เส้นสัมผัสแนวดิ่งคือ ${v_lat} = {a_lat}$",
                     ]
-                elif getattr(left_m, "is_real", False) and getattr(left_m, "is_finite", False):
-                    status = "finite"
-                    slope = float(left_m)
-                    tangent_eq = left_m * (var_sym - a_sym) + fa_sym
-                    latex_str = f"y = {_to_latex(sp.simplify(tangent_eq))}"
-                    steps = _build_finite_tangent_steps(expr, var_sym, a_sym, fa_sym, df, left_m, tangent_eq)
+                elif left_kind == "finite" and right_kind == "finite":
+                    if sp.simplify(left_m - right_m) == 0:
+                        status = "finite"
+                        slope = float(left_m)
+                        tangent_eq = left_m * (var_sym - a_sym) + fa_sym
+                        latex_str = f"y = {_to_latex(sp.simplify(tangent_eq))}"
+                        steps = _build_finite_tangent_steps(expr, var_sym, a_sym, fa_sym, df, left_m, tangent_eq)
+                    else:
+                        status = "non_differentiable"
+                        slope = None
+                        latex_str = r"\text{(does not exist)}"
+                        steps = base_steps + [
+                            f"ตรวจสอบเงื่อนไขอนุพันธ์: ฟังก์ชันหาอนุพันธ์ได้ก็ต่อเมื่ออนุพันธ์ทางซ้ายเท่ากับอนุพันธ์ทางขวา",
+                            _quotient_line(-1, left_m),
+                            _quotient_line(1, right_m),
+                            f"สรุปผลการวิเคราะห์: เนื่องจาก $f'_-({a_lat}) = {_to_latex(left_m)} \\neq {_to_latex(right_m)} = f'_+({a_lat})$ "
+                            f"กราฟมีจุดมุมหัก (Corner Point) ฟังก์ชันจึงหาอนุพันธ์ไม่ได้และไม่มีเส้นสัมผัส",
+                        ]
+                elif {left_kind, right_kind} == {"finite", "infinite"}:
+                    status = "non_differentiable"
+                    slope = None
+                    latex_str = r"\text{(does not exist)}"
+                    steps = base_steps + [
+                        side_note,
+                        _quotient_line(-1, left_m),
+                        _quotient_line(1, right_m),
+                        "วิเคราะห์รูปกราฟ: ความชันด้านหนึ่งเป็นจำนวนจริงจำกัด แต่อีกด้านลู่สู่อนันต์ "
+                        "จึงไม่มีเส้นตรงเส้นเดียวที่สัมผัสกราฟทั้งสองด้าน",
+                        "สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์ได้ที่จุดนี้ และไม่มีเส้นสัมผัสที่มีความชันเป็นจำนวนจริงจำกัด",
+                    ]
                 else:
                     status = "unsupported"
                     slope = None
                     latex_str = r"\text{(unsupported)}"
                     steps = ["ระบบไม่สามารถระบุเส้นสัมผัสได้อย่างแน่ชัด"]
-            elif left_m != right_m:
+            elif left_ok or right_ok:
+                direction = -1 if left_ok else 1
+                side_m = left_m if left_ok else right_m
+                side_kind = _slope_kind(side_m)
+                side_name = "ซ้าย" if direction < 0 else "ขวา"
+                missing_name = "ขวา" if direction < 0 else "ซ้าย"
+                domain_note = (
+                    f"ตรวจสอบโดเมนใกล้จุด: ฟังก์ชันมีจุดบนกราฟเฉพาะด้าน{side_name}ของ $a = {a_lat}$ "
+                    f"ส่วนด้าน{missing_name}ไม่อยู่ในโดเมนจำนวนจริง จึงมีกราฟเพียงด้านเดียวให้เข้าใกล้"
+                )
+                if side_kind == "infinite":
+                    status = "non_differentiable"
+                    is_vertical = True
+                    slope = None
+                    latex_str = f"{v_lat} = {a_lat}"
+                    steps = base_steps + [
+                        domain_note,
+                        _quotient_line(direction, side_m),
+                        f"วิเคราะห์รูปกราฟ: ความชันจากด้าน{side_name}ลู่สู่อนันต์ "
+                        f"กราฟมีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ จากด้าน{side_name}",
+                        f"สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์แบบสองข้างที่จุดปลายโดเมนนี้ "
+                        f"แต่มีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ จากด้าน{side_name}",
+                    ]
+                elif side_kind == "finite":
+                    status = "finite"
+                    slope = float(side_m)
+                    tangent_eq = side_m * (var_sym - a_sym) + fa_sym
+                    latex_str = f"y = {_to_latex(sp.simplify(tangent_eq))}"
+                    steps = _build_finite_tangent_steps(expr, var_sym, a_sym, fa_sym, df, side_m, tangent_eq)
+                else:
+                    status = "unsupported"
+                    slope = None
+                    latex_str = r"\text{(unsupported)}"
+                    steps = ["ระบบไม่สามารถระบุเส้นสัมผัสได้อย่างแน่ชัด"]
+            else:
                 status = "non_differentiable"
                 slope = None
                 latex_str = r"\text{(does not exist)}"
-                left_real = getattr(left_m, "is_real", False) and not getattr(left_m, "has", lambda _: False)(sp.I)
-                right_real = getattr(right_m, "is_real", False) and not getattr(right_m, "has", lambda _: False)(sp.I)
-                left_inf = left_m in (sp.oo, -sp.oo)
-                right_inf = right_m in (sp.oo, -sp.oo)
-
-                if not left_real and (right_inf or right_real):
-                    if right_inf:
-                        is_vertical = True
-                        latex_str = f"{v_lat} = {a_lat}"
-                        right_desc = f"ความชันทางขวาลู่สู่อนันต์ (${_to_latex(right_m)}$) เส้นสัมผัสแนวดิ่งทางขวา"
-                    else:
-                        right_desc = f"อนุพันธ์ทางขวาเป็นจำนวนจริงจำกัด (${_to_latex(right_m)}$)"
-                    steps = [
-                        f"กำหนดโจทย์และจุดที่พิจารณา: $f({v_lat}) = {_to_latex(expr)}, \\quad a = {a_lat}$",
-                        f"คำนวณพิกัดจุดบนกราฟ: $f({a_lat}) = {_to_latex(fa_sym)}$ ได้จุด $(a, f(a)) = ({a_lat}, {_to_latex(fa_sym)})$",
-                        f"พิจารณาความต่อเนื่องและโดเมน: ฟังก์ชันไม่นิยามในระบบจำนวนจริงทางซ้ายของจุด $a = {a_lat}$ (ไม่อยู่ในโดเมนจำนวนจริงเมื่อ $h < 0$) จึงไม่มีอนุพันธ์ทางซ้าย",
-                        f"คำนวณอนุพันธ์ทางขวา (Right-Hand Derivative as h -> 0^+): "
-                        f"f'_+({a_lat}) = \\lim_{{h \\to 0^+}} \\frac{{f({a_lat}+h) - f({a_lat})}}{{h}} = {_to_latex(right_m)}",
-                        f"สรุปผลการวิเคราะห์: {right_desc} แต่ฟังก์ชันหาอนุพันธ์แบบสองข้างทั่วไปไม่ได้ที่จุดขอบเขตนี้",
-                    ]
-                elif not right_real and (left_inf or left_real):
-                    if left_inf:
-                        is_vertical = True
-                        latex_str = f"{v_lat} = {a_lat}"
-                        left_desc = f"ความชันทางซ้ายลู่สู่อนันต์ (${_to_latex(left_m)}$) เส้นสัมผัสแนวดิ่งทางซ้าย"
-                    else:
-                        left_desc = f"อนุพันธ์ทางซ้ายเป็นจำนวนจริงจำกัด (${_to_latex(left_m)}$)"
-                    steps = [
-                        f"กำหนดโจทย์และจุดที่พิจารณา: $f({v_lat}) = {_to_latex(expr)}, \\quad a = {a_lat}$",
-                        f"คำนวณพิกัดจุดบนกราฟ: $f({a_lat}) = {_to_latex(fa_sym)}$ ได้จุด $(a, f(a)) = ({a_lat}, {_to_latex(fa_sym)})$",
-                        f"คำนวณอนุพันธ์ทางซ้าย (Left-Hand Derivative as h -> 0^-): "
-                        f"f'_-({a_lat}) = \\lim_{{h \\to 0^-}} \\frac{{f({a_lat}+h) - f({a_lat})}}{{h}} = {_to_latex(left_m)}",
-                        f"พิจารณาความต่อเนื่องและโดเมน: ฟังก์ชันไม่นิยามในระบบจำนวนจริงทางขวาของจุด $a = {a_lat}$ (ไม่อยู่ในโดเมนจำนวนจริงเมื่อ $h > 0$) จึงไม่มีอนุพันธ์ทางขวา",
-                        f"สรุปผลการวิเคราะห์: {left_desc} แต่ฟังก์ชันหาอนุพันธ์แบบสองข้างทั่วไปไม่ได้ที่จุดขอบเขตนี้",
-                    ]
-                elif left_real and right_real and getattr(left_m, "is_finite", False) and getattr(right_m, "is_finite", False):
-                    steps = [
-                        f"กำหนดโจทย์และจุดที่พิจารณา: $f({v_lat}) = {_to_latex(expr)}, \\quad a = {a_lat}$",
-                        f"คำนวณพิกัดจุดบนกราฟ: $f({a_lat}) = {_to_latex(fa_sym)}$ ได้จุด $(a, f(a)) = ({a_lat}, {_to_latex(fa_sym)})$",
-                        f"เงื่อนไขอนุพันธ์: ฟังก์ชันหาอนุพันธ์ได้ ก็ต่อเมื่อ อนุพันธ์ทางซ้ายเท่ากับอนุพันธ์ทางขวา ($f'_-({a_lat}) = f'_+({a_lat})$)",
-                        f"คำนวณอนุพันธ์ทางซ้าย (Left-Hand Derivative as h -> 0^-): "
-                        f"f'_-({a_lat}) = \\lim_{{h \\to 0^-}} \\frac{{f({a_lat}+h) - f({a_lat})}}{{h}} = {_to_latex(left_m)}",
-                        f"คำนวณอนุพันธ์ทางขวา (Right-Hand Derivative as h -> 0^+): "
-                        f"f'_+({a_lat}) = \\lim_{{h \\to 0^+}} \\frac{{f({a_lat}+h) - f({a_lat})}}{{h}} = {_to_latex(right_m)}",
-                        f"สรุปผลการวิเคราะห์: "
-                        f"เนื่องจาก $f'_-({a_lat}) = {_to_latex(left_m)} \\neq {_to_latex(right_m)} = f'_+({a_lat})$\n"
-                        f"กราฟมีลักษณะเป็นจุดมุมหัก (Corner Point) ฟังก์ชันจึงหาอนุพันธ์ไม่ได้และไม่มีเส้นสัมผัส",
-                    ]
-                else:
-                    left_txt = f"{_to_latex(left_m)}" if left_real else "ไม่อยู่ในโดเมนจำนวนจริง"
-                    right_txt = f"{_to_latex(right_m)}" if right_real else "ไม่อยู่ในโดเมนจำนวนจริง"
-                    steps = [
-                        f"กำหนดโจทย์และจุดที่พิจารณา: $f({v_lat}) = {_to_latex(expr)}, \\quad a = {a_lat}$",
-                        f"คำนวณพิกัดจุดบนกราฟ: $f({a_lat}) = {_to_latex(fa_sym)}$ ได้จุด $(a, f(a)) = ({a_lat}, {_to_latex(fa_sym)})$",
-                        f"คำนวณอนุพันธ์ทางซ้าย: $f'_-({a_lat}) = {left_txt}$",
-                        f"คำนวณอนุพันธ์ทางขวา: $f'_+({a_lat}) = {right_txt}$",
-                        f"สรุปผลการวิเคราะห์: อนุพันธ์ทางซ้ายและทางขวาไม่สอดคล้องกัน ฟังก์ชันจึงหาอนุพันธ์ไม่ได้ที่จุดนี้",
-                    ]
-            else:
-                status = "unsupported"
-                slope = None
-                latex_str = r"\text{(unsupported)}"
-                steps = ["ระบบไม่สามารถระบุเส้นสัมผัสได้อย่างแน่ชัด"]
+                steps = base_steps + [
+                    f"ตรวจสอบโดเมนใกล้จุด: ไม่มีจุดอื่นในโดเมนจำนวนจริงของฟังก์ชันให้เข้าใกล้ $a = {a_lat}$ จากด้านใดเลย",
+                    "สรุปผลการวิเคราะห์: แม้ $f(a)$ นิยาม แต่ไม่มีกราฟใกล้จุดให้พิจารณาความชัน จึงไม่มีเส้นสัมผัส",
+                ]
 
         return {
             "ok": True,
@@ -501,6 +641,7 @@ def compute_tangent(expr_str: str, a: float) -> dict:
             "error": None,
             "status": status,
             "is_vertical": is_vertical,
+            "is_cusp": is_cusp,
             "variable": str(var_sym.name),
         }
     except Exception as e:
@@ -513,3 +654,60 @@ def compute_tangent(expr_str: str, a: float) -> dict:
             "error": f"ไม่สามารถคำนวณได้: {e}",
             "status": "error",
         }
+
+
+def format_tangent_slope(value: float) -> str:
+    """Format a finite slope value without rounding tiny nonzero slopes to zero."""
+    rounded = f"{value:.4f}"
+    return f"{value:.6g}" if value != 0 and float(rounded) == 0 else rounded
+
+
+def format_tangent_case_feedback(res: dict) -> tuple[str, str]:
+    """Short per-case summary built only from fields the solver actually reports.
+
+    The solver returns the exact derivative f'(a) computed with sympy.diff. This helper
+    only describes the reported case; it never replaces the exact derivative with a
+    finite difference and never claims the difference quotient is defined at h = 0.
+
+    Returns (level, text) where level is one of success/info/warning.
+    """
+    status = res.get("status")
+    result = res.get("result")
+
+    if status == "finite" and result is not None:
+        value = float(result)
+        if value == 0:
+            return "info", (
+                "**สรุป:** ความชันที่จุด a เท่ากับ 0 เส้นสัมผัสเป็นแนวนอน "
+                "(จุดนิ่ง) โดยจุดนิ่งไม่จำเป็นต้องเป็นจุดวกกลับ "
+                "หรือจุดสูงสุด/ต่ำสุดเสมอไป"
+            )
+        if value > 0:
+            return "success", (
+                f"**สรุป:** ความชันที่จุด a แสดงเป็น {format_tangent_slope(value)} เป็นค่าบวก "
+                "กราฟกำลังเพิ่มขึ้นที่จุดนี้ เส้นสัมผัสจึงชันขึ้นจากซ้ายไปขวา"
+            )
+        return "success", (
+            f"**สรุป:** ความชันที่จุด a แสดงเป็น {format_tangent_slope(value)} เป็นค่าลบ "
+            "กราฟกำลังลดลงที่จุดนี้ เส้นสัมผัสจึงลาดลงจากซ้ายไปขวา"
+        )
+
+    if status == "vertical" or res.get("is_vertical"):
+        return "warning", (
+            "**สรุป:** เส้นสัมผัสเป็นแนวดิ่ง "
+            "ความชันไม่มีค่าจำกัดเป็นจำนวนจริง ณ จุดนี้"
+        )
+    if status == "non_differentiable":
+        return "warning", (
+            "**สรุป:** ระบบรายงานว่าฟังก์ชันหาอนุพันธ์ไม่ได้ที่จุดนี้ "
+            "จึงไม่มีเส้นสัมผัสที่มีความชันเป็นจำนวนจริงจำกัด "
+            "เปิดวิธีทำเพื่อดูพฤติกรรมของอัตราส่วนผลต่างจากแต่ละด้าน"
+        )
+    if status == "undefined_point":
+        return "warning", (
+            "**สรุป:** ฟังก์ชันไม่นิยามที่จุด a (หรือไม่อยู่ในโดเมนจำนวนจริง) "
+            "จึงไม่มีเส้นสัมผัส ณ จุดนี้"
+        )
+    if status == "unsupported":
+        return "info", "**สรุป:** ระบบยังระบุเส้นสัมผัสได้ไม่แน่ชัด"
+    return "warning", "**สรุป:** ระบบยังคำนวณเส้นสัมผัสไม่ได้ โปรดดูรายละเอียดข้อผิดพลาดที่แสดง"

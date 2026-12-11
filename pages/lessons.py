@@ -97,7 +97,7 @@ with tab_interactive:
 
         st.write("")
         target = INTERACTIVE_PAGES[selected_key]
-        if st.button("ไปทดลองเล่นแบบจำลอง Interactive แบบเต็มรูปแบบ", icon=":material/play_arrow:", type="primary", key="btn_go_interactive", use_container_width=True):
+        if st.button("ไปทดลองเล่นแบบจำลอง Interactive แบบเต็มรูปแบบ", icon=":material/play_arrow:", type="primary", key="btn_go_interactive", width="stretch"):
             st.switch_page(target)
 
 # ---------------------------------------------------------------------------
@@ -132,7 +132,7 @@ with tab_reference:
         "https://math.sc.su.ac.th/หนังสือ/",
         icon=":material/public:",
         type="primary",
-        use_container_width=True,
+        width="stretch",
     )
 
     st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)

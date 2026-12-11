@@ -30,3 +30,27 @@ def test_by_parts_decision_gate_radio_selection():
         assert not at.exception
         assert len(at.success) >= 1
         assert "ถูกต้องตามหลักการ" in at.success[0].value
+
+
+def test_by_parts_session_state_and_preset_click():
+    """Preset button click updates session state without widget conflict and computes cleanly."""
+    at = AppTest.from_file(BP_PAGE)
+    at.run(timeout=5)
+    assert not at.exception
+    assert at.session_state.byparts_expr == "x*exp(x)"
+
+    # Click second preset: x ln(x)
+    btn_preset = at.button(key="pre_bp_2")
+    assert btn_preset is not None
+    btn_preset.click().run(timeout=5)
+    assert not at.exception
+    assert at.session_state.byparts_expr == "x*ln(x)"
+
+    # Click calculate button
+    btn_calc = at.button(key="btn_byparts_calc")
+    assert btn_calc is not None
+    btn_calc.click().run(timeout=5)
+    assert not at.exception
+    # Should display calculation header
+    assert any("ผลลัพธ์การคำนวณ" in m.value for m in at.markdown)
+

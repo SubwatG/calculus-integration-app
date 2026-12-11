@@ -6,8 +6,7 @@
 import streamlit as st
 
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
-from utils.plotter import plot_volume, plot_volume_plotly
-from utils.riemann_solver import X
+from utils.plotter import plot_volume, plot_volume_plotly, render_plotly_or_static
 from utils.theme import render_hero
 from utils.theory import THEORY_CONTENT
 from utils.volume_solver import compute_volume
@@ -84,6 +83,10 @@ st.markdown("### ลองคำนวณ")
 
 st.markdown("**ตัวอย่างโจทย์ยอดนิยม:**")
 
+if "volume_expr" not in st.session_state:
+    st.session_state["volume_expr"] = "x"
+
+
 def _set_vol_preset(r_val: str, a_val: float, b_val: float, method: str, inner_val: str | None = None) -> None:
     st.session_state["volume_expr"] = r_val
     st.session_state["volume_a"] = a_val
@@ -94,17 +97,16 @@ def _set_vol_preset(r_val: str, a_val: float, b_val: float, method: str, inner_v
 
 p_cols = st.columns(4)
 with p_cols[0]:
-    st.button("ทรงกรวย $R(x) = x$ บน $[0, 2]$", key="pre_vol_1", use_container_width=True, on_click=_set_vol_preset, args=("x", 0.0, 2.0, "disk"))
+    st.button("ทรงกรวย $R(x) = x$ บน $[0, 2]$", key="pre_vol_1", width="stretch", on_click=_set_vol_preset, args=("x", 0.0, 2.0, "disk"))
 with p_cols[1]:
-    st.button("พาราโบลอยด์ $R(x) = \\sqrt{x}$ บน $[0, 4]$", key="pre_vol_2", use_container_width=True, on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 4.0, "disk"))
+    st.button("พาราโบลอยด์ $R(x) = \\sqrt{x}$ บน $[0, 4]$", key="pre_vol_2", width="stretch", on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 4.0, "disk"))
 with p_cols[2]:
-    st.button("ทรงระฆังคว่ำ $R(x) = 4 - x^2$ บน $[0, 2]$", key="pre_vol_3", use_container_width=True, on_click=_set_vol_preset, args=("4 - x**2", 0.0, 2.0, "disk"))
+    st.button("ทรงระฆังคว่ำ $R(x) = 4 - x^2$ บน $[0, 2]$", key="pre_vol_3", width="stretch", on_click=_set_vol_preset, args=("4 - x**2", 0.0, 2.0, "disk"))
 with p_cols[3]:
-    st.button("วงแหวน $R=\\sqrt{x}, r=x^2$ บน $[0, 1]$", key="pre_vol_4", use_container_width=True, on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 1.0, "washer", "x**2"))
+    st.button("วงแหวน $R=\\sqrt{x}, r=x^2$ บน $[0, 1]$", key="pre_vol_4", width="stretch", on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 1.0, "washer", "x**2"))
 
 expr_input = st.text_input(
     "ฟังก์ชันรัศมี R(x) (หรือรัศมีนอกสำหรับ Washer)",
-    value=st.session_state.get("volume_expr", "x"),
     placeholder="เช่น x, sqrt(x), x**2",
     key="volume_expr",
 )
@@ -151,16 +153,10 @@ else:
         st.divider()
 
         st.markdown("### ภาพตัดขวางทรงตันและการหมุนรอบแกน")
-        try:
-            fig_plotly = plot_volume_plotly(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr"))
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, ax = plot_volume(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr"))
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+        render_plotly_or_static(
+            lambda: plot_volume_plotly(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr")),
+            lambda: plot_volume(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr")),
+        )
 
         render_steps(res["steps"])
     else:

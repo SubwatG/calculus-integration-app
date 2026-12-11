@@ -678,10 +678,18 @@ $$ \lim _ { x \rightarrow + \infty } \frac { 3 - 2 x ^ { 4 } } { x + 1 } = \lim 
 และจาก $\lim _ { x \rightarrow + \infty } x ^ { 3 } = + \infty$ และ $\lim _ { x \rightarrow + \infty } \frac { 1 + \frac { 1 } { x } } { 1 + \frac { 1 } { x } } = - 2$ จึงได้ว่า $\lim _ { x \rightarrow + \infty } \frac { 3 - 2 x ^ { 4 } } { x + 1 } = - \infty$
 ตัวอย่าง 1.4.14 จงหา $\lim _ { x \rightarrow + \infty } \frac { \sqrt { 7 x ^ { 6 } + 5 x + 10 } } { x ^ { 2 } + 8 x + 9 }$
 วิธีทำ เนื่องจาก
-$$ \frac { \sqrt { 7 x ^ { 6 } + 5 x + 10 } } { x ^ { 2 } + 8 x + 9 } = \frac { \sqrt { x ^ { 6 } \left( 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } \right) } { x ^ { 2 } \left( 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } \right) } = \left( \frac { \sqrt { x ^ { 6 } } } { x ^ { 2 } } \right) \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } $$
+$$
+\frac { \sqrt { 7 x ^ { 6 } + 5 x + 10 } } { x ^ { 2 } + 8 x + 9 }
+= \frac { \sqrt { x ^ { 6 } \left( 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } \right) } { x ^ { 2 } \left( 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } \right) }
+= \left( \frac { \sqrt { x ^ { 6 } } } { x ^ { 2 } } \right) \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } }
+$$
 เมื่อ $x \neq 0$
 และเมื่อ $x \rightarrow + \infty$ ค่าของ $x ^ { 3 }$ จะมากกว่า 0 เสมอ ซึ่งทำให้ได้ว่า $| x ^ { 3 } | = x ^ { 3 }$ เราจึงได้ว่า
-$$ \lim _ { x \rightarrow + \infty } \frac { \sqrt { 7 x ^ { 6 } + 5 x + 10 } } { x ^ { 2 } + 8 x + 9 } = \lim _ { x \rightarrow + \infty } \frac { x ^ { 3 } } { x ^ { 2 } } \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } = \lim _ { x \rightarrow + \infty } x \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } $$
+$$
+\lim _ { x \rightarrow + \infty } \frac { \sqrt { 7 x ^ { 6 } + 5 x + 10 } } { x ^ { 2 } + 8 x + 9 }
+= \lim _ { x \rightarrow + \infty } \frac { x ^ { 3 } } { x ^ { 2 } } \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } }
+= \lim _ { x \rightarrow + \infty } x \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } }
+$$
 พิจารณา $\lim _ { x \rightarrow + \infty } \frac { \sqrt { 7 x ^ { 6 } + 5 x + 10 } } { x ^ { 2 } + 8 x + 9 }$ จะได้ว่า
 $$ \lim _ { x \rightarrow + \infty } \frac { \sqrt { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } = \lim _ { x \rightarrow + \infty } \sqrt { \frac { 7 + \frac { 5 } { x ^ { 5 } } + \frac { 1 0 } { x ^ { 6 } } } } \frac { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } { 1 + \frac { 8 } { x } + \frac { 9 } { x ^ { 2 } } } = \sqrt { 7 } $$
 และจาก $\lim _ { x \rightarrow + \infty } x = + \infty$ เราจึงได้ว่า

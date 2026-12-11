@@ -2,31 +2,31 @@
 
 โครงสร้างตาม blueprint: pages/riemann.py
 
-ลำดับการนำเสนอ (ปรับใหม่):
-  1) ทดลองสำรวจก่อน : ใส่ฟังก์ชัน/จุด a/ระยะ delta แล้วเห็นผลลัพธ์ กราฟ ตารางตัวเลข และวิธีทำทันที
-  2) จึงตามด้วยทฤษฎีและแนวคิดแบบย่อ (รายละเอียดทั้งหมดอยู่ใน expander ที่ตั้งชื่อชัดเจน)
+ลำดับการนำเสนอ:
+  1) ทฤษฎีบทและหลักการสำคัญแบบย่อ (รายละเอียดเพิ่มเติมอยู่ใน expander ที่ตั้งชื่อชัดเจน)
+  2) ทดลองสำรวจการลู่เข้าของลิมิต: ใส่ฟังก์ชันและจุด a แล้วเห็นผลลัพธ์ กราฟ และวิธีทำทันที
 """
 
-import numpy as np
 import streamlit as st
 import sympy as sp
 
 from utils.keypad import render_math_keypad
-from utils.limit_solver import compute_limit_near
+from utils.limit_solver import compute_limit_near, format_limit_case_feedback
 from utils.math_render import (
     preview_math_expr,
     render_latex,
     render_steps,
     render_syntax_guide,
 )
-from utils.plotter import plot_limit_near, plot_limit_plotly
-from utils.riemann_solver import X
+from utils.plotter import plot_limit_near, plot_limit_plotly, render_plotly_or_static
 from utils.theme import render_hero
-from utils.theory import THEORY_CONTENT
 
 render_hero("ลิมิตเข้าใกล้จุด", "สำรวจค่าลิมิตสองด้านและการลู่เข้าเมื่อ x เข้าใกล้จุด a")
 
-theory = THEORY_CONTENT["limit"]
+if "limit_expr" not in st.session_state:
+    st.session_state["limit_expr"] = "(x**2 - 4)/(x - 2)"
+if "limit_a_str" not in st.session_state:
+    st.session_state["limit_a_str"] = "2"
 
 
 def _set_target_point(val: str) -> None:
@@ -36,108 +36,6 @@ def _set_target_point(val: str) -> None:
 def _set_limit_preset(expr_val: str, a_val: str) -> None:
     st.session_state["limit_expr"] = expr_val
     st.session_state["limit_a_str"] = a_val
-
-
-def _function_undefined_at_a(res: dict) -> bool:
-    """True only when f(a) is provably undefined (nan/zoo); never guessed.
-
-    Used to label a removable discontinuity (a hole); it is not used to infer the
-    solving method.
-    """
-    expr = res.get("expr")
-    a_sp = res.get("a_sp")
-    var_name = res.get("variable", "x")
-    if expr is None or a_sp is None or a_sp in (sp.oo, -sp.oo):
-        return False
-    try:
-        value = expr.subs(sp.Symbol(var_name), a_sp)
-        return bool(value.has(sp.nan, sp.zoo))
-    except Exception:
-        return False
-
-
-def _one_sided_limit_str(value) -> str | None:
-    """Short unicode label for a one-sided limit value, or None when unknown."""
-    if value is None:
-        return None
-    if value == sp.oo:
-        return "+∞"
-    if value == -sp.oo:
-        return "-∞"
-    try:
-        if getattr(value, "is_finite", None) is True and getattr(value, "is_real", None) is True:
-            f = float(value)
-            if f.is_integer():
-                return str(int(f))
-            return f"{f:.4f}"
-    except Exception:
-        return None
-    return None
-
-
-def _short_case_feedback(res: dict) -> tuple[str, str]:
-    """Short per-case summary built only from fields the solver actually reports.
-
-    Deliberately avoids inventing a method: a finite limit is not assumed to come
-    from substitution/algebra (it may be an end-behaviour limit or a transcendental
-    value); an "infinite" status is not assumed to come from a vanishing denominator;
-    and a "dne" is not assumed to come from unequal one-sided values, because
-    oscillation also yields "dne".
-
-    Returns (level, text) where level is one of success/info/warning.
-    """
-    status = res.get("status")
-    result = res.get("result")
-
-    if status == "finite" and result is not None:
-        if res.get("is_infinite"):
-            return "success", (
-                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
-                f"ค่าฟังก์ชันลู่เข้าสู่ค่าคงที่ {result:.4f}"
-            )
-        if _function_undefined_at_a(res):
-            return "success", (
-                f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f} "
-                "แม้ฟังก์ชันไม่นิยามที่จุด a "
-                "ลิมิตจึงไม่ขึ้นกับค่าของฟังก์ชันที่จุดนั้น"
-            )
-        return "success", f"**สรุป:** ค่าลิมิตเท่ากับ {result:.4f}"
-
-    if status == "infinite":
-        if res.get("is_infinite"):
-            return "warning", (
-                "**สรุป:** เมื่อตัวแปรมีขนาดใหญ่ขึ้นเรื่อย ๆ "
-                "ค่าฟังก์ชันลู่ออกอย่างไม่มีขอบเขต จึงไม่มีค่าลิมิตเป็นจำนวนจริง"
-            )
-        return "warning", (
-            "**สรุป:** ค่าฟังก์ชันลู่ออกสู่อนันต์ทั้งสองฝั่งเมื่อเข้าใกล้จุด a "
-            "(เส้นกำกับแนวดิ่ง) ลิมิตจึงไม่เป็นจำนวนจริง"
-        )
-
-    if status == "dne":
-        if res.get("is_oscillating"):
-            return "warning", (
-                "**สรุป:** ค่าฟังก์ชันแกว่งกวัดไม่หยุดนิ่งเมื่อเข้าใกล้จุดนี้ "
-                "จึงไม่ลู่เข้าหาค่าใดค่าหนึ่ง ลิมิตหาค่าไม่ได้"
-            )
-        left_s = _one_sided_limit_str(res.get("left_limit"))
-        right_s = _one_sided_limit_str(res.get("right_limit"))
-        if left_s is not None and right_s is not None:
-            return "warning", (
-                f"**สรุป:** ลิมิตทางซ้าย ({left_s}) "
-                f"ไม่เท่ากับลิมิตทางขวา ({right_s}) ลิมิตสองด้านจึงหาค่าไม่ได้"
-            )
-        return "warning", "**สรุป:** ลิมิตสองด้านหาค่าไม่ได้"
-
-    if status == "right_only":
-        return "info", (
-            "**สรุป:** ฟังก์ชันไม่นิยามทางซ้ายของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางขวา"
-        )
-    if status == "left_only":
-        return "info", (
-            "**สรุป:** ฟังก์ชันไม่นิยามทางขวาของจุดนี้ จึงพิจารณาเฉพาะลิมิตทางซ้าย"
-        )
-    return "info", "**สรุป:** ระบบยังสรุปค่าไม่ได้ ต้องพิจารณาเพิ่มเติม"
 
 
 # Responsive Table Styling Protection for Mobile
@@ -250,7 +148,7 @@ with col_pre1:
     st.button(
         "3x + 1 (x -> 2)",
         key="btn_lim_1",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("3*x + 1", "2"),
     )
@@ -258,7 +156,7 @@ with col_pre2:
     st.button(
         "(x² - 4)/(x - 2) (x -> 2)",
         key="btn_lim_2",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("(x**2 - 4)/(x - 2)", "2"),
     )
@@ -266,7 +164,7 @@ with col_pre3:
     st.button(
         "sin(x)/x (x -> 0)",
         key="btn_lim_3",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("sin(x)/x", "0"),
     )
@@ -274,7 +172,7 @@ with col_pre4:
     st.button(
         "1/x (x -> 0)",
         key="btn_lim_4",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("1/x", "0"),
     )
@@ -282,7 +180,7 @@ with col_pre5:
     st.button(
         "|x|/x (x -> 0)",
         key="btn_lim_5",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("abs(x)/x", "0"),
     )
@@ -290,7 +188,7 @@ with col_pre6:
     st.button(
         "(2x² + 1)/(3x² - 5) (x -> ∞)",
         key="btn_lim_6",
-        use_container_width=True,
+        width="stretch",
         on_click=_set_limit_preset,
         args=("(2*x**2 + 1)/(3*x**2 - 5)", "inf"),
     )
@@ -299,7 +197,6 @@ col_f, col_a = st.columns([2.4, 1.6])
 with col_f:
     expr_input = st.text_input(
         "ฟังก์ชัน f(x)",
-        value=st.session_state.get("limit_expr", "(x**2 - 4)/(x - 2)"),
         placeholder="เช่น 3*x+1, (x**2-4)/(x-2), sin(x)/x, 1/x, abs(x)/x",
         key="limit_expr",
     )
@@ -309,7 +206,6 @@ with col_f:
 with col_a:
     a_input = st.text_input(
         "จุดที่ x เข้าใกล้ a",
-        value=st.session_state.get("limit_a_str", "2"),
         placeholder="เช่น 2, 0, pi/2, e, inf, -inf",
         key="limit_a_str",
     )
@@ -321,7 +217,7 @@ with col_a:
             st.button(
                 p_lbl,
                 key=f"chip_a1_{idx}",
-                use_container_width=True,
+                width="stretch",
                 on_click=_set_target_point,
                 args=(p_val,),
             )
@@ -333,13 +229,10 @@ with col_a:
             st.button(
                 p_lbl,
                 key=f"chip_a2_{idx}",
-                use_container_width=True,
+                width="stretch",
                 on_click=_set_target_point,
                 args=(p_val,),
             )
-
-s_a_clean = str(a_input).strip().lower().replace(" ", "")
-is_inf_target = s_a_clean in ("inf", "+inf", "-inf", "oo", "+oo", "-oo")
 
 delta_val = 0.4
 
@@ -351,9 +244,6 @@ if not expr_input.strip():
 else:
     res = compute_limit_near(expr_input, a_input)
     if res["ok"]:
-        v_name = res.get("variable", "x")
-        var_sym = sp.Symbol(v_name)
-
         st.markdown("### ผลลัพธ์ลิมิต")
         col_m1, col_m2 = st.columns([1, 2])
         with col_m1:
@@ -361,7 +251,28 @@ else:
             if status == "finite" and res["result"] is not None:
                 l_str = f"{res['result']:.4f}"
             elif status == "infinite":
-                l_str = "∞ (อนันต์)"
+                inf_val = res.get("right_limit") if res.get("right_limit") in (sp.oo, -sp.oo) else res.get("left_limit")
+                l_str = "-∞ (ลบอนันต์)" if inf_val == -sp.oo else "∞ (อนันต์)"
+            elif status == "right_only":
+                r_val = res.get("right_limit")
+                if r_val == sp.oo:
+                    l_str = "+∞ (ด้านขวา)"
+                elif r_val == -sp.oo:
+                    l_str = "-∞ (ด้านขวา)"
+                elif res["result"] is not None:
+                    l_str = f"{res['result']:.4f}"
+                else:
+                    l_str = "หาค่าไม่ได้"
+            elif status == "left_only":
+                l_val = res.get("left_limit")
+                if l_val == sp.oo:
+                    l_str = "+∞ (ด้านซ้าย)"
+                elif l_val == -sp.oo:
+                    l_str = "-∞ (ด้านซ้าย)"
+                elif res["result"] is not None:
+                    l_str = f"{res['result']:.4f}"
+                else:
+                    l_str = "หาค่าไม่ได้"
             elif status == "dne":
                 l_str = "ลิมิตหาค่าไม่ได้"
             elif status == "unsupported":
@@ -374,7 +285,7 @@ else:
             render_latex(res["latex"])
 
         # Concise summary per case (with limit value) placed near result
-        feedback_kind, feedback_text = _short_case_feedback(res)
+        feedback_kind, feedback_text = format_limit_case_feedback(res)
         if feedback_kind == "success":
             st.success(feedback_text)
         elif feedback_kind == "warning":
@@ -382,18 +293,12 @@ else:
         else:
             st.info(feedback_text)
 
-        # Plot placed next to delta control for immediate feedback
+        # Plot of limit approach
         st.markdown("### กราฟการเข้าใกล้ลิมิต")
-        try:
-            fig_plotly = plot_limit_plotly(res["expr"], a_input, delta=delta_val)
-            st.plotly_chart(fig_plotly, use_container_width=True, config={"scrollZoom": True, "displayModeBar": True})
-        except Exception as e:
-            st.warning("แสดงผลกราฟ interactive ขัดข้อง กำลังสลับไปใช้กราฟสำรอง")
-            try:
-                fig, _ = plot_limit_near(res["expr"], a_input, delta=delta_val)
-                st.pyplot(fig)
-            except Exception as e2:
-                st.warning(f"ไม่สามารถวาดกราฟได้: {e2}")
+        render_plotly_or_static(
+            lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),
+            lambda: plot_limit_near(res["expr"], a_input, delta=delta_val),
+        )
 
         # -------------------------------------------------------------
         # Worked solution: display steps immediately without collapsing

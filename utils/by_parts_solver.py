@@ -4,7 +4,6 @@ Dedicated module for solving and explaining Integration by Parts problems using 
 separated cleanly from u-substitution.
 """
 
-import re
 import sympy as sp
 from sympy.parsing.sympy_parser import (
     convert_xor,
@@ -13,20 +12,26 @@ from sympy.parsing.sympy_parser import (
     standard_transformations,
 )
 
-from utils.substitution_solver import _detect_u_candidate, _get_domain_note, _to_latex, _wrap_new_logs
-from utils.sympy_solver import _clean_calculus_input, _get_variable
+from utils.special_functions import has_special_function
+from utils.substitution_solver import (
+    SPECIAL_FUNCS,
+    _detect_u_candidate,
+    _get_domain_note,
+    _to_latex,
+    _wrap_new_logs,
+    check_standard_form,
+)
+from utils.sympy_solver import (
+    LOCAL_MATH_DICT,
+    _clean_calculus_input,
+    _get_variable,
+    sanitize_math_input,
+)
 
 TRANSFORMATIONS = standard_transformations + (
     implicit_multiplication_application,
     convert_xor,
 )
-
-LOCAL_MATH_DICT = {
-    "e": sp.E,
-    "E": sp.E,
-    "pi": sp.pi,
-    "ln": sp.log,
-}
 
 X = sp.Symbol("x")
 
@@ -34,8 +39,17 @@ X = sp.Symbol("x")
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุฟังก์ชันที่ต้องการคำนวณ")
+    clean = sanitize_math_input(clean)
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น x*exp(x), x*sin(x), ln(x))"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _is_exponential(f: sp.Expr, var: sp.Symbol) -> bool:
@@ -147,12 +161,22 @@ def detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, 
         return u_cand, dv_cand, "ตามกฎ LIATE: เลือกฟังก์ชันพีชคณิต (A) เป็น u เพื่อให้ดีกรีลดลงเมื่อหาอนุพันธ์", False
 
     # Cyclic E * T
-    if exp_factors and trig_factors:
+    if exp_factors and trig_factors and not any(f in trig_factors for f in exp_factors):
         u_cand = sp.Mul(*exp_factors)
         dv_cand = sp.Mul(*trig_factors)
-        return u_cand, dv_cand, "ฟังก์ชันเอกซ์โพเนนเชียลคูณกับตรีโกณมิติ (อินทิเกรตแบบวนลูป Cyclic Integration)", True
+        if u_cand * dv_cand == expr:
+            return u_cand, dv_cand, "ฟังก์ชันเอกซ์โพเนนเชียลคูณกับตรีโกณมิติ (อินทิเกรตแบบวนลูป Cyclic Integration)", True
 
     return None
+
+
+def _unevaluated_by_parts(variable: sp.Symbol) -> dict:
+    message = "ระบบยังหาปฏิยานุพันธ์สำหรับกรณีนี้ไม่ได้"
+    return {
+        "ok": False, "result": None, "latex": "", "steps": [message],
+        "status": "unsupported", "warning": message, "error": message,
+        "variable": str(variable.name), "parts_info": None,
+    }
 
 
 def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
@@ -166,7 +190,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             "steps": [],
             "status": "error",
             "warning": None,
-            "error": "กรุณาระบุนิพจน์อินทิกรัลที่ต้องการคำนวณ",
+            "error": "กรุณาระบุนิพจน์ปริพันธ์ที่ต้องการคำนวณ",
             "variable": "x",
         }
 
@@ -187,20 +211,48 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
         domain_note = _get_domain_note(expr, var_sym)
         antideriv = sp.integrate(expr, var_sym)
 
+        has_special = (
+            not antideriv.has(sp.Integral)
+            and (has_special_function(antideriv) or any(antideriv.has(f) for f in SPECIAL_FUNCS))
+        )
+        if has_special:
+            antideriv = _wrap_new_logs(antideriv, expr)
+            warning = "ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน (Non-Elementary Antiderivative)"
+            return {
+                "ok": True,
+                "result": antideriv,
+                "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
+                "steps": [
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    "ข้อสังเกตเชิงแนวคิด: ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน (Non-Elementary Antiderivative) ตามทฤษฎีบทของ Liouville จึงไม่สามารถหาคำตอบในรูปมูลฐานด้วยวิธีอินทิเกรตทีละส่วนหรือสูตรพื้นฐานได้",
+                    f"ผลลัพธ์อยู่ในรูปฟังก์ชันพิเศษระดับสูง: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
+                    domain_note,
+                ],
+                "status": "non_elementary",
+                "warning": warning,
+                "error": None,
+                "variable": str(var_sym.name),
+                "parts_info": None,
+            }
+
         # Check whether the problem clearly fits u-substitution first
         u_cand, du_cand = _detect_u_candidate(expr, var_sym)
         if u_cand is not None and du_cand is not None:
             ratio = sp.simplify(expr / du_cand)
             u_temp = sp.Symbol("_u_temp")
             ratio_u = ratio.subs(u_cand, u_temp)
-            if not ratio.has(var_sym) or not ratio_u.has(var_sym):
+            if (
+                not antideriv.has(sp.Integral)
+                and check_standard_form(ratio_u, u_temp)
+                and (not ratio.has(var_sym) or not ratio_u.has(var_sym))
+            ):
                 antideriv = _wrap_new_logs(antideriv, expr)
                 return {
                     "ok": True,
                     "result": antideriv,
                     "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                     "steps": [
-                        f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                        f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                         f"ข้อสังเกต: โจทย์ข้อนี้มีพจน์อนุพันธ์ร่วม และเหมาะกับการใช้การแทนตัวแปร u (u-Substitution) มากกว่า โดยเลือก $u = {_to_latex(u_cand)}$",
                         f"ผลลัพธ์การคำนวณ: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                         domain_note,
@@ -215,20 +267,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
         parts_cand = detect_parts_candidate(expr, var_sym)
         if parts_cand is None:
             if antideriv.has(sp.Integral):
-                return {
-                    "ok": False,
-                    "result": None,
-                    "latex": "",
-                    "steps": [
-                        f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                        "ระบบไม่สามารถหาปฏิยานุพันธ์ของฟังก์ชันนี้ได้ในรูปแบบปิด หรือฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน",
-                    ],
-                    "status": "unsupported",
-                    "warning": "ไม่สามารถหาปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐานได้",
-                    "error": "ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน",
-                    "variable": str(var_sym.name),
-                    "parts_info": None,
-                }
+                return _unevaluated_by_parts(var_sym)
             # Does not fit standard By Parts pattern
             antideriv = _wrap_new_logs(antideriv, expr)
             return {
@@ -236,7 +275,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                 "result": antideriv,
                 "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                 "steps": [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     "ข้อสังเกต: โจทย์ข้อนี้ไม่ได้อยู่ในรูปผลคูณของสองฟังก์ชันที่ต้องใช้วิธี By Parts โดยตรง สามารถอินทิเกรตด้วยสูตรพื้นฐานได้",
                     f"สรุปผลลัพธ์: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                     domain_note,
@@ -251,9 +290,13 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
         u_p, dv_p, parts_reason, is_cyclic = parts_cand
         du_p = sp.diff(u_p, var_sym)
         v_p = _integrate_factor(dv_p, var_sym)
+        if v_p.has(sp.Integral):
+            return _unevaluated_by_parts(var_sym)
         v_du = _clean_trig(sp.simplify(v_p * du_p))
 
         if is_cyclic:
+            if antideriv.has(sp.Integral):
+                return _unevaluated_by_parts(var_sym)
             expr_lat = _to_latex(expr)
             u1_lat = _to_latex(u_p)
             v1_lat = _to_latex(v_p)
@@ -263,6 +306,8 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             du2 = du_p
             dv2 = v_p
             v2 = _clean_trig(sp.integrate(dv2, var_sym))
+            if v2.has(sp.Integral):
+                return _unevaluated_by_parts(var_sym)
             u2_lat = _to_latex(u2)
             v2_lat = _to_latex(v2)
             du2_lat = _to_latex(du2)
@@ -271,7 +316,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             antideriv = _wrap_new_logs(antideriv, expr)
 
             steps = [
-                f"กำหนดโจทย์อินทิกรัล: $\\int {expr_lat} \\, d{v_lat}$",
+                f"กำหนดโจทย์ปริพันธ์: $\\int {expr_lat} \\, d{v_lat}$",
                 f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
                 (
                     f"การอินทิเกรตทีละส่วนรอบที่ 1 (First Integration by Parts):\n"
@@ -319,13 +364,13 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                         "result": None,
                         "latex": "",
                         "steps": [
-                            f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                            f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                             f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
-                            f"เมื่อแทนค่าลงในสูตร By Parts ปริพันธ์ที่เหลือ $\\int {_to_latex(v_du)} \\, d{v_lat}$ ไม่สามารถหาปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐานได้ หรือระบบยังหาคำตอบกรณีนี้ไม่ได้",
+                            f"เมื่อแทนค่าลงในสูตร By Parts ระบบยังหาปฏิยานุพันธ์ของ $\\int {_to_latex(v_du)} \\, d{v_lat}$ ไม่ได้",
                         ],
                         "status": "unsupported",
-                        "warning": "ไม่สามารถหาปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐานได้ หรือระบบยังหาคำตอบกรณีนี้ไม่ได้",
-                        "error": "ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน หรือระบบยังหาคำตอบกรณีนี้ไม่ได้",
+                        "warning": "ระบบยังหาปฏิยานุพันธ์สำหรับกรณีนี้ไม่ได้",
+                        "error": "ระบบยังหาปฏิยานุพันธ์สำหรับกรณีนี้ไม่ได้",
                         "variable": str(var_sym.name),
                         "parts_info": {
                             "u": u_p,
@@ -341,7 +386,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             antideriv = _wrap_new_logs(antideriv, expr)
             rem_integral_disp = _wrap_new_logs(_clean_trig(rem_integral), v_du)
             steps = [
-                f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                 f"เลือกวิธี: การอินทิเกรตทีละส่วน (Integration by parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$",
                 f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
                 f"กำหนดตัวแปรและหาอนุพันธ์:\n"

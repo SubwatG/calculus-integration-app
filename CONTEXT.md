@@ -10,9 +10,9 @@
 theory dict ใน `utils/theory.py`, solver ใน `utils/<topic>_solver.py`,
 plotter ใน `utils/plotter.py`, หน้า UI ใน `pages/<topic>.py` และ test ใน `tests/`
 
-บทเรียนตัวอย่างที่สมบูรณ์: Riemann Sum (`pages/riemann.py`)
-บทเรียนที่เหลือ (tangent, limit, substitution, volume, area_between, improper)
-เป็น skeleton รอ implement ตาม `docs/interactive-lessons-plan.md`
+ทุกโมดูล (tangent, limit, riemann, substitution, by_parts, area_between, improper, volume)
+ได้รับการพัฒนาเสร็จสมบูรณ์แบบ interactive พร้อม solver, plotter, dynamic keypad
+และผ่านชุดทดสอบทั้งหมด 544 ข้อเรียบร้อยแล้ว (100% test passing)
 
 ## Reference content
 

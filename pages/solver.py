@@ -18,6 +18,9 @@ if "solver_expr" not in st.session_state:
 if "limit_point" not in st.session_state:
     st.session_state["limit_point"] = 0.0
 
+if "solver_custom_var" not in st.session_state:
+    st.session_state["solver_custom_var"] = "x"
+
 def _clear_input() -> None:
     st.session_state["solver_expr"] = ""
     st.session_state["solver_res"] = None
@@ -34,6 +37,9 @@ def _set_preset(val: str, pt: float | None = None) -> None:
 
 cur_expr_raw = st.session_state.get("solver_expr", "").strip()
 detected_var = detect_variable(cur_expr_raw) if cur_expr_raw else "x"
+if st.session_state.get("_prev_solver_expr") != cur_expr_raw:
+    st.session_state["_prev_solver_expr"] = cur_expr_raw
+    st.session_state["solver_custom_var"] = detected_var
 
 col_op, col_tools = st.columns([3, 2])
 with col_op:
@@ -66,14 +72,13 @@ with col_in:
 with col_var:
     var_override = st.text_input(
         "เทียบตัวแปร",
-        value=detected_var,
         key="solver_custom_var",
         help="ตัวแปรอิสระที่ต้องการคำนวณ (ระบบจะตรวจจับให้อัตโนมัติ หรือท่านสามารถพิมพ์เปลี่ยนเองได้ เช่น x, t, y, u)",
     )
 with col_clear:
     st.write("")
     st.write("")
-    st.button("ล้าง", icon=":material/delete:", key="btn_clear_input", use_container_width=True, help="ล้างช่องใส่โจทย์", on_click=_clear_input)
+    st.button("ล้าง", icon=":material/delete:", key="btn_clear_input", width="stretch", help="ล้างช่องใส่โจทย์", on_click=_clear_input)
 
 active_var = (var_override or "").strip() or detected_var
 
@@ -84,7 +89,7 @@ preview_math_expr(st.session_state.get("solver_expr", ""))
 render_syntax_guide()
 
 # Math Keypad Reusable Component
-render_math_keypad(target_key="solver_expr", key_prefix="solver_kp", expanded=True, include_infinity=True)
+render_math_keypad(target_key="solver_expr", key_prefix="solver_kp", expanded=True, include_infinity=False)
 
 # Quick Preset Examples based on operation
 st.caption("ตัวอย่างโจทย์ยอดนิยม (คลิกเพื่อทดสอบทันที):")
@@ -100,7 +105,7 @@ if st.session_state["solver_op"] == "อินทิเกรต":
     ]
     for idx, (lbl, val) in enumerate(presets):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_int_{idx}", use_container_width=True, on_click=_set_preset, args=(val, None))
+            st.button(lbl, key=f"preset_int_{idx}", width="stretch", on_click=_set_preset, args=(val, None))
 elif st.session_state["solver_op"] == "อนุพันธ์":
     ex_cols = st.columns(6)
     presets = [
@@ -113,7 +118,7 @@ elif st.session_state["solver_op"] == "อนุพันธ์":
     ]
     for idx, (lbl, val) in enumerate(presets):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_diff_{idx}", use_container_width=True, on_click=_set_preset, args=(val, None))
+            st.button(lbl, key=f"preset_diff_{idx}", width="stretch", on_click=_set_preset, args=(val, None))
 else:
     ex_cols = st.columns(4)
     presets_lim = [
@@ -124,10 +129,10 @@ else:
     ]
     for idx, (lbl, val, pt) in enumerate(presets_lim):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_lim_{idx}", use_container_width=True, on_click=_set_preset, args=(val, pt))
+            st.button(lbl, key=f"preset_lim_{idx}", width="stretch", on_click=_set_preset, args=(val, pt))
 
 st.write("")
-calc_clicked = st.button("คำนวณผลลัพธ์", icon=":material/calculate:", type="primary", key="btn_do_calc", use_container_width=True)
+calc_clicked = st.button("คำนวณผลลัพธ์", icon=":material/calculate:", type="primary", key="btn_do_calc", width="stretch")
 
 cur_expr = st.session_state.get("solver_expr", "").strip()
 current_op = st.session_state["solver_op"]
@@ -166,14 +171,21 @@ if res:
             if current_op == "อินทิเกรต":
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
-                    check_diff_tex = format_inverse_trig(sp.latex(sp.diff(res["result"], sp.Symbol(res_var)))) if res.get("result") is not None else ""
-                    res_tex = format_inverse_trig(sp.latex(res['result'])) if res.get("result") is not None else ""
-                    st.markdown(
-                        f"**1. ปฏิยานุพันธ์:**\n"
-                        f"- ผลลัพธ์ $F({res_var}) + C$ คือฟังก์ชันต้นแบบที่มีความชันเท่ากับฟังก์ชันตัวถูกอินทิเกรตเดิม\n"
+                    res_tex = res.get("result_latex") or (
+                        format_inverse_trig(sp.latex(res["result"])) if res.get("result") is not None else ""
+                    )
+                    check_diff_tex = res.get("integrand_latex", "")
+                    check_block = (
                         f"- **การตรวจสอบความถูกต้อง:** ตรวจสอบได้ทันทีโดยการหาอนุพันธ์กลับคืน:\n"
                         f"  $$\\frac{{d}}{{d{res_var}}}\\left[ {res_tex} + C \\right] = {check_diff_tex}$$\n"
                         f"  จะเห็นว่าได้ตัวถูกอินทิเกรตกลับมาตรงกันพอดี"
+                        if check_diff_tex
+                        else ""
+                    )
+                    st.markdown(
+                        f"**1. ปฏิยานุพันธ์:**\n"
+                        f"- ผลลัพธ์ $F({res_var}) + C$ คือฟังก์ชันต้นแบบที่มีความชันเท่ากับฟังก์ชันตัวถูกอินทิเกรตเดิม\n"
+                        f"{check_block}"
                     )
                 with col_exp2:
                     st.markdown(
@@ -218,8 +230,20 @@ if res:
                         status_desc = f"ลู่เข้าสู่จำนวนจริงจำกัด ${res_val_tex}$ (กราฟจากฝั่งซ้ายและขวาวิ่งมาบรรจบที่ระดับความสูงเดียวกัน)"
                     elif status == "infinite":
                         status_desc = f"ลู่ไปสู่ทิศทางอนันต์ (${res_val_tex}$) ฟังก์ชันพุ่งขึ้นหรือลงอย่างไร้ขอบเขต เกิดเส้นกำกับแนวดิ่ง ${res_var} = {pt_disp}$"
+                    elif status == "dne" and res.get("has_real_approach") is False:
+                        if res.get("defined_at_point"):
+                            status_desc = "ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดเป้าหมายเท่านั้น ไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
+                        else:
+                            status_desc = "ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดเป้าหมายและในย่านใกล้เคียง จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้"
+                    elif status == "dne" and res.get("is_oscillating"):
+                        status_desc = "ไม่มีลิมิตสองด้าน เพราะค่าฟังก์ชันอย่างน้อยหนึ่งด้านแกว่งและไม่ลู่เข้าสู่ค่าเดียว"
                     elif status == "dne":
-                        status_desc = "ไม่มีลิมิตสองด้าน (หาค่าไม่ได้) เนื่องจากลิมิตทางซ้ายไม่เท่ากับลิมิตทางขวา เส้นกราฟขาดตอนออกจากกัน"
+                        left_tex = format_inverse_trig(sp.latex(res["left_limit"]))
+                        right_tex = format_inverse_trig(sp.latex(res["right_limit"]))
+                        status_desc = f"ไม่มีลิมิตสองด้าน (หาค่าไม่ได้) เพราะลิมิตทางซ้าย ${left_tex}$ ไม่เท่ากับลิมิตทางขวา ${right_tex}$"
+                    elif status in ("left_only", "right_only"):
+                        side = "ซ้าย" if status == "left_only" else "ขวา"
+                        status_desc = f"โดเมนจริงมีจุดให้เข้าใกล้จากทาง{side}เท่านั้น จึงแสดงลิมิตด้านเดียว"
                     else:
                         status_desc = "ระบบไม่สามารถตัดสินหรือระบุค่าลิมิตได้อย่างแน่ชัด"
                     st.markdown(
@@ -234,4 +258,9 @@ if res:
         # Render step-by-step solution cleanly
         render_steps(res["steps"])
     else:
-        st.error(res["error"])
+        if res.get("status") == "non_elementary":
+            st.warning(res["error"])
+            if res.get("steps"):
+                render_steps(res["steps"])
+        else:
+            st.error(res["error"])

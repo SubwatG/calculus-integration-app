@@ -38,10 +38,9 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u26FF\u2700-\u27BF\u2B00-\u2BF
 EM_DASH = "\u2014"
 RIGHT_ARROW = "\u2192"
 
-# Expander names the refactor must expose (content preserved, not deleted)
+# Expander names the page must expose (content preserved, not deleted)
 NAMED_EXPANDERS = {
-    "แนวคิดหลัก: ความชันเส้นสัมผัสมาจากลิมิตของเส้นตัดอย่างไร?",
-    "รายละเอียดทฤษฎี ข้อควรระวัง และการประยุกต์ใช้เพิ่มเติม",
+    "อ่านรายละเอียดทฤษฎี จุดที่ควรสังเกต และกรณีพิเศษ",
 }
 
 
@@ -111,12 +110,14 @@ class TestPageLayout:
         assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "tangent graph was not rendered"
         # source order: theory block, then the tangent-point control, then the plot call
         i_ctrl = PAGE_SRC.index("จุดสัมผัส a เลื่อนแล้วกราฟ")
-        i_plot = PAGE_SRC.index("st.plotly_chart(fig_plotly")
+        i_plot = PAGE_SRC.index("render_plotly_or_static(")
         i_theory = PAGE_SRC.index("### แนวคิดหลักและทฤษฎี")
         assert i_theory < i_ctrl < i_plot
 
     def test_named_expanders_present(self):
         at = _render("x^2", 1.0)
+        labels = {e.label for e in at.expander}
+        assert NAMED_EXPANDERS.issubset(labels), f"Missing expanders: {NAMED_EXPANDERS - labels}"
         assert "วิธีทำทีละขั้นตอน" in " ".join(_visible_texts(at))
 
     def test_concept_anchor_is_open_container(self):
@@ -193,9 +194,11 @@ class TestTruthfulWording:
         assert "จุดนิ่ง" in fb
         assert "ไม่จำเป็นต้องเป็นจุดวกกลับ" in fb
         assert "แนวนอน" in fb
-        # every mention of inflection/turning point in the page is the corrective statement
-        assert PAGE_SRC.count("จุดวกกลับ") == PAGE_SRC.count("ไม่จำเป็นต้องเป็นจุดวกกลับ") == 2
-        assert "(จุดวกกลับ/จุดวิกฤต)" not in PAGE_SRC
+        # every mention of inflection/turning point in the page/solver feedback is the corrective statement
+        solver_src = (Path(__file__).resolve().parent.parent / "utils" / "tangent_solver.py").read_text(encoding="utf-8")
+        combined_src = PAGE_SRC + "\n" + solver_src
+        assert combined_src.count("จุดวกกลับ") == combined_src.count("ไม่จำเป็นต้องเป็นจุดวกกลับ") == 2
+        assert "(จุดวกกลับ/จุดวิกฤต)" not in combined_src
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +238,25 @@ class TestRequiredCases:
         assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "curve with the corner point should still be plotted"
         assert _raw_latex_leaks(at) == []
 
+    def test_cusp_case_is_shown_as_a_vertical_line(self):
+        """Cusp: both one-sided slopes are infinite, so the page shows the vertical line."""
+        at = _render("sqrt(abs(x))", 0.0)
+        assert [m.value for m in at.metric] == ["∞ (แนวดิ่ง)"]
+        texts = " ".join(_visible_texts(at))
+        assert "แนวดิ่ง" in _feedback(at)
+        assert "จุดยอดแหลม" in texts
+        assert "-\\infty" in texts and "\\infty" in texts
+        assert _raw_latex_leaks(at) == []
+        assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "curve with the cusp should still be plotted"
+
+    def test_domain_endpoint_case_stays_one_sided_on_the_page(self):
+        at = _render("sqrt(x)", 0.0)
+        assert [m.value for m in at.metric] == ["∞ (แนวดิ่ง)"]
+        texts = " ".join(_visible_texts(at))
+        assert "เฉพาะด้านขวา" in texts
+        assert "จุดยอดแหลม" not in texts
+        assert "แนวดิ่ง" in _feedback(at)
+
     def test_undefined_domain_point_is_reported(self):
         at = _render("(x**2 - 4)/(x - 2)", 2.0)
         assert [m.value for m in at.metric] == []
@@ -263,6 +285,19 @@ class TestControlsAndSupportedHBehaviour:
     def test_moving_tangent_point_updates_the_slope(self):
         assert [m.value for m in _render("x^2", 2.0).metric] == ["4.0000"]
         assert [m.value for m in _render("x^2", 1.0).metric] == ["2.0000"]
+
+    @pytest.mark.parametrize("sign, description", [("+", "เป็นค่าบวก"), ("-", "เป็นค่าลบ")])
+    def test_small_nonzero_slope_keeps_its_sign(self, sign, description):
+        at = _render(f"x**3{sign}x/10**14", 0.0)
+        assert float(at.metric[0].value) == float(f"{sign}1e-14")
+        feedback = _feedback(at)
+        assert description in feedback and "0.0000" not in feedback
+
+    def test_vertical_tangent_is_consistent_with_theory(self):
+        at = _render("sqrt(x)", 0.0)
+        assert "เส้นสัมผัสเป็นแนวดิ่ง" in _feedback(at)
+        theory = " ".join(_visible_texts(at))
+        assert "เส้นสัมผัสแนวดิ่ง ($m = \\infty$) จะไม่มีเส้นสัมผัส" not in theory
 
     def test_non_differentiable_branch_reports_h_signs_from_existing_api(self):
         """The abs() branch already computes one-sided derivatives as h -> 0^- / 0^+."""

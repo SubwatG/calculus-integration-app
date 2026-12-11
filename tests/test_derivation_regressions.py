@@ -204,6 +204,120 @@ def test_ped_05_no_informal_phrases_in_pages_and_utils():
                 assert phrase not in content, f"Informal phrase '{phrase}' found in {f}"
 
 
+def test_area_between_subintervals_latex_rendered_not_raw_markdown():
+    from utils.math_render import is_pure_latex, has_thai
+    from streamlit.testing.v1 import AppTest
+
+    # 1. Unit check for math_render helpers
+    formula_sample = r"A = \int_{-0.01}^{0} (f_{\text{บน}} - f_{\text{ล่าง}}) \, dx + \int_{0}^{1} (f_{\text{บน}} - f_{\text{ล่าง}}) \, dx"
+    assert is_pure_latex(formula_sample) is True
+    assert has_thai(formula_sample, ignore_latex_text=True) is False
+
+    # 2. AppTest check on area_between page with crossing intervals
+    from pathlib import Path
+    page_path = Path(__file__).resolve().parent.parent / "pages" / "area_between.py"
+    at = AppTest.from_file(str(page_path))
+    at.run(timeout=10)
+    at.number_input(key="area_a").set_value(-0.01)
+    at.number_input(key="area_b").set_value(1.01)
+    at.run(timeout=10)
+    assert not at.exception
+
+    # Ensure LaTeX elements are created for the formula and result
+    latex_values = [elem.value for elem in at.latex]
+    assert any(r"\text{บน}" in val and r"\text{ล่าง}" in val for val in latex_values)
+    # Ensure no raw LaTeX string was dumped into markdown
+    for md in at.markdown:
+        assert r"\text{บน}" not in md.value, f"Raw LaTeX found in markdown: {md.value}"
+
+
+def test_m3_lesson_example_2_3_3_reduction_derivations_corrected():
+    from pathlib import Path
+    lesson = Path(__file__).resolve().parent.parent / "data" / "lessons" / "cal2" / "ch02" / "01-integration-by-substitution.md"
+    text = lesson.read_text(encoding="utf-8")
+    start = text.index("ตัวอย่าง 2.3.3")
+    end = text.index("2.3.2 การหา", start)
+    section = text[start:end]
+    assert r"\frac{2}{3} (\cos\theta)" not in section
+    assert r"\frac{2}{3} (\sin\theta)" in section
+    assert r"\frac{3}{4} (\cos\theta)" not in section
+    assert r"-\frac{\cos\theta\sin\theta}{2} + \frac{\theta}{2}" in section
+    assert r"\frac{35}{128}\theta + C" in section
+
+
+def test_m6_lesson_example_4_2_3_log_improper_integral_corrected():
+    from pathlib import Path
+    lesson = Path(__file__).resolve().parent.parent / "data" / "lessons" / "cal2" / "ch04" / "03-improper-type2-unbounded.md"
+    text = lesson.read_text(encoding="utf-8")
+    start = text.index("ตัวอย่าง 4.2.3")
+    end = text.index("ตัวอย่าง 4.2.4", start)
+    section = text[start:end]
+    assert r"\ln(2)(\ln\ln(2) - 1)" in section
+    assert "มีค่าเท่ากับ $-1$" not in section
+    assert r"\ln(2)\ln(h)-h" not in section
+
+
+def test_u4_improper_solver_separates_reversed_bounds_and_syntax_errors():
+    from utils.improper_solver import compute_improper
+
+    for args in (("1/x**2", 3, 1), ("1/x**2", "inf", 1), ("1/x**2", 2, 2)):
+        res = compute_improper(*args)
+        assert res["ok"] is False
+        assert res["status"] == "error"
+        assert res.get("error_type") == "invalid_bounds"
+        assert "ขอบล่าง" in res["error"]
+
+    bad_expr = compute_improper("1/(x-", 1, "inf")
+    assert bad_expr["ok"] is False
+    assert bad_expr["status"] == "error"
+    assert bad_expr.get("error_type") == "invalid_input"
+    assert "รูปแบบสมการไม่ถูกต้อง" in bad_expr["error"]
+
+    bad_bound = compute_improper("1/x**2", "abc", "inf")
+    assert bad_bound["ok"] is False
+    assert bad_bound["status"] == "error"
+    assert bad_bound.get("error_type") == "invalid_bounds"
+
+
+def test_u5_area_page_does_not_ask_for_bounds_when_already_provided():
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    from utils.area_solver import find_curve_intersections
+
+    inter = find_curve_intersections("cos(x)", "x", bounds=(0.0, 1.6))
+    assert inter["ok"] is True
+    assert "จำเป็นต้องกำหนดขอบเขต" not in inter["message"]
+    assert "[0, 1.6]" in inter["message"]
+
+    page_path = Path(__file__).resolve().parent.parent / "pages" / "area_between.py"
+    at = AppTest.from_file(str(page_path), default_timeout=30)
+    at.run()
+    at.button(key="pre_area_3").click().run()
+    assert not at.exception
+    all_alerts = " ".join([w.value for w in at.warning] + [i.value for i in at.info])
+    assert "จำเป็นต้องกำหนดขอบเขต" not in all_alerts
+    assert "กรุณากำหนดขอบเขต" not in all_alerts
+    # U1: result and subinterval formulas must render via st.latex (scrollable display frame)
+    latex_vals = [el.value for el in at.latex]
+    assert any("A_1" in v for v in latex_vals)
+    assert any("A_2" in v for v in latex_vals)
+
+
+def test_t1_t4_hidden_pages_preserved_and_not_referenced_in_visible_hints():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    # T4: hidden page files must NOT be deleted
+    assert (root / "pages" / "riemann.py").is_file()
+    assert (root / "pages" / "volume_revolution.py").is_file()
+
+    # T4: visible pages must not direct learners to hidden riemann/volume pages
+    assert "หน้ารีมันน์" not in (root / "pages" / "quiz.py").read_text(encoding="utf-8")
+    assert "แท่งรีมันน์" not in (root / "pages" / "help.py").read_text(encoding="utf-8")
+    assert "ปริมาตรทรงตัน" not in (root / "pages" / "home.py").read_text(encoding="utf-8")
+
+
+
 
 
 

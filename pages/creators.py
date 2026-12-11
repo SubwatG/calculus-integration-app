@@ -1,4 +1,8 @@
 import streamlit as st
+from utils.quiz_engine import (
+    ACTIVE_QUIZ_QUESTION_COUNT,
+    ACTIVE_QUIZ_TOPIC_COUNT,
+)
 from utils.theme import render_hero
 
 render_hero(
@@ -197,7 +201,7 @@ st.markdown(
 
 # Cheerful Welcome Ribbon
 st.markdown(
-    """
+    f"""
     <div class="creators-intro-banner">
         <div style="display: flex; align-items: center; gap: 10px;">
             <span class="material-symbols-rounded" style="font-size: 28px;">school</span>
@@ -221,15 +225,15 @@ st.markdown(
         <div class="stat-chip">
             <span class="material-symbols-rounded" style="font-size: 26px; color: #E11D48;">square_foot</span>
             <div>
-                <div style="font-family: 'Outfit', 'Fredoka', sans-serif; font-size: 15.5px; font-weight: 800; color: #18181B;">6 หัวข้อจำลอง</div>
+                <div style="font-family: 'Outfit', 'Fredoka', sans-serif; font-size: 15.5px; font-weight: 800; color: #18181B;">{ACTIVE_QUIZ_TOPIC_COUNT} หัวข้อจำลอง</div>
                 <div style="font-family: 'Mali', sans-serif; font-size: 12px; color: #4B5563;">Interactive Calculus</div>
             </div>
         </div>
         <div class="stat-chip">
             <span class="material-symbols-rounded" style="font-size: 26px; color: #D97706;">lightbulb</span>
             <div>
-                <div style="font-family: 'Outfit', 'Fredoka', sans-serif; font-size: 15.5px; font-weight: 800; color: #18181B;">80 ข้อแบบทดสอบ</div>
-                <div style="font-family: 'Mali', sans-serif; font-size: 12px; color: #4B5563;">มีคำใบ้ 2 ระดับ & สุ่มตัวเลือก</div>
+                <div style="font-family: 'Outfit', 'Fredoka', sans-serif; font-size: 15.5px; font-weight: 800; color: #18181B;">{ACTIVE_QUIZ_QUESTION_COUNT} ข้อแบบทดสอบ</div>
+                <div style="font-family: 'Mali', sans-serif; font-size: 12px; color: #4B5563;">มีคำใบ้ & สุ่มตัวเลือก</div>
             </div>
         </div>
         <div class="stat-chip">
@@ -380,7 +384,7 @@ with bcol1:
 
 with bcol2:
     st.markdown(
-        """
+        f"""
         <div class="bento-card" style="background: linear-gradient(180deg, #FFFFFF 0%, #F0FDF4 100%);">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
                 <span class="material-symbols-rounded" style="font-size: 24px; color: #16A34A;">rocket_launch</span>
@@ -389,9 +393,9 @@ with bcol2:
                 </h4>
             </div>
             <ul style="font-family: 'Mali', sans-serif; font-size: 0.88rem; color: #374151; line-height: 1.65; padding-left: 18px; margin: 0;">
-                <li><b>6 หัวข้อจำลองแคลคูลัส:</b> ลิมิต, เส้นสัมผัส, u-Sub, By Parts, พื้นที่ระหว่างเส้นโค้ง และปริพันธ์ไม่ตรงแบบ</li>
+                <li><b>{ACTIVE_QUIZ_TOPIC_COUNT} หัวข้อจำลองแคลคูลัส:</b> ลิมิต, เส้นสัมผัส, u-Sub, By Parts, พื้นที่ระหว่างเส้นโค้ง และปริพันธ์ไม่ตรงแบบ</li>
                 <li><b>เครื่องคิดเลขสัญลักษณ์ SymPy:</b> ถอดขั้นตอนการอินทิเกรตและอนุพันธ์แบบสมบูรณ์</li>
-                <li><b>แบบทดสอบแนวคิด 80 ข้อ:</b> ครอบคลุม 8 บทเรียน พร้อมคำใบ้และสุ่มตัวเลือก</li>
+                <li><b>แบบทดสอบแนวคิด {ACTIVE_QUIZ_QUESTION_COUNT} ข้อ:</b> ครอบคลุม {ACTIVE_QUIZ_TOPIC_COUNT} บทเรียน พร้อมคำใบ้และสุ่มตัวเลือก</li>
             </ul>
         </div>
         """,
@@ -409,7 +413,7 @@ with bcol3:
                 </h4>
             </div>
             <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px;">
-                <span class="skill-pill pill-yellow">Python 3.12+</span>
+                <span class="skill-pill pill-yellow">Python 3.11+</span>
                 <span class="skill-pill pill-pink">Streamlit Framework</span>
                 <span class="skill-pill pill-blue">SymPy CAS</span>
                 <span class="skill-pill pill-purple">Plotly Dynamic Graphs</span>
@@ -450,8 +454,8 @@ with st.container(border=True):
 st.write("")
 col_nav1, col_nav2 = st.columns(2)
 with col_nav1:
-    if st.button("ร่วมทำแบบประเมินความพึงพอใจ (SUS)", icon=":material/rate_review:", type="primary", use_container_width=True):
+    if st.button("ร่วมทำแบบประเมินความพึงพอใจ (SUS)", icon=":material/rate_review:", type="primary", width="stretch"):
         st.switch_page("pages/survey.py")
 with col_nav2:
-    if st.button("กลับสู่หน้าหลัก", icon=":material/home:", use_container_width=True):
+    if st.button("กลับสู่หน้าหลัก", icon=":material/home:", width="stretch"):
         st.switch_page("pages/home.py")

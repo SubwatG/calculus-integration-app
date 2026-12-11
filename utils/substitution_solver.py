@@ -17,14 +17,13 @@ TRANSFORMATIONS = standard_transformations + (
     convert_xor,
 )
 
-LOCAL_MATH_DICT = {
-    "e": sp.E,
-    "E": sp.E,
-    "pi": sp.pi,
-    "ln": sp.log,
-}
-
-from utils.sympy_solver import _clean_calculus_input, _get_variable
+from utils.sympy_solver import (
+    LOCAL_MATH_DICT,
+    _clean_calculus_input,
+    _get_variable,
+    _integrate_prefer_real,
+    sanitize_math_input,
+)
 
 X = sp.Symbol("x")
 
@@ -79,8 +78,17 @@ def _wrap_new_logs(antideriv: sp.Expr, orig_expr: sp.Expr) -> sp.Expr:
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
-        raise ValueError("Empty input string")
-    return parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+        raise ValueError("กรุณาระบุนิพจน์ที่ต้องการคำนวณ")
+    clean = sanitize_math_input(clean)
+    try:
+        parsed = parse_expr(clean, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            "รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบวงเล็บ เครื่องหมายคูณ หรือชื่อฟังก์ชัน (เช่น 2x*sqrt(x^2+1), ln(x)/x)"
+        ) from exc
+    if not isinstance(parsed, sp.Basic):
+        raise ValueError("รูปแบบสมการไม่ถูกต้อง กรุณาตรวจสอบนิพจน์อีกครั้ง")
+    return parsed
 
 
 def _detect_u_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr | None, sp.Expr | None]:
@@ -138,9 +146,52 @@ def _detect_u_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr | No
     return None, None
 
 
-def _format_dx_from_du(du_expr: sp.Expr, var_sym: sp.Symbol) -> str:
-    """Format dx in terms of du, avoiding compound fractions like du/(1/x)."""
+def _detect_exp_rational_u(expr: sp.Expr, var: sp.Symbol) -> tuple[sp.Expr, sp.Expr] | None:
+    """Detect u = exp(var) when expr is rational in exp(var) (any real integer/rational powers).
+
+    Returns (u_candidate, integrand expressed only in the u symbol) or None.
+    """
+    if not expr.has(sp.exp):
+        return None
+    if not any(
+        isinstance(node, sp.exp)
+        and node.args[0].has(var)
+        and sp.simplify(node.args[0] / var) != 1
+        for node in expr.atoms(sp.exp)
+    ):
+        return None
+    z = sp.Dummy("z", positive=True)
+
+    def _repl(node):
+        coeff = sp.simplify(node.args[0] / var)
+        if coeff.is_number and coeff.is_real:
+            return z**coeff
+        return node
+
     try:
+        as_z = expr.replace(
+            lambda node: isinstance(node, sp.exp) and node.args[0].has(var),
+            _repl,
+        )
+        if as_z.has(var):
+            return None
+        ratio_z = sp.simplify(as_z / z)  # dx = dz / exp(var)
+        u_sym = sp.Symbol("u", real=True)
+        integrand_u = sp.simplify(ratio_z.subs(z, u_sym))
+        if integrand_u.has(z) or integrand_u.has(var):
+            return None
+        return sp.exp(var), integrand_u
+    except Exception:
+        return None
+
+
+def _format_dx_from_du(du_expr: sp.Expr, var_sym: sp.Symbol) -> str:
+    """Format dx in terms of du, avoiding compound fractions like du/(1/x) or du/1."""
+    try:
+        if du_expr == 1 or du_expr == sp.Integer(1):
+            return "du"
+        if du_expr == -1 or du_expr == sp.Integer(-1):
+            return "-du"
         numer, denom = du_expr.as_numer_denom()
         if denom != 1 and denom != sp.Integer(1):
             inv_du = sp.cancel(1 / du_expr)
@@ -150,6 +201,68 @@ def _format_dx_from_du(du_expr: sp.Expr, var_sym: sp.Symbol) -> str:
         return f"\\frac{{du}}{{{_to_latex(du_expr)}}}"
     except Exception:
         return f"\\frac{{du}}{{{_to_latex(du_expr)}}}"
+
+
+def _detect_algebraic_u_candidate(
+    expr: sp.Expr,
+    var: sp.Symbol = X,
+) -> tuple[sp.Expr, sp.Expr, sp.Expr, sp.Expr] | None:
+    """Detect affine u = a*var + b requiring algebraic back-substitution (e.g. x*sqrt(x+1)).
+
+    Returns (u_candidate, du_candidate, var_in_terms_of_u, expanded_integrand_u) or None.
+    Only accepts candidates whose transformed integrand expands into standard integrable terms.
+    """
+    candidates: list[sp.Expr] = []
+    for node in expr.atoms(sp.Pow):
+        base = node.base
+        if (
+            base != var
+            and base.has(var)
+            and not base.is_number
+            and _is_affine_in(base, var)
+            and (not node.exp.is_Integer or abs(int(node.exp)) >= 2)
+        ):
+            candidates.append(base)
+
+    numer, denom = expr.as_numer_denom()
+    if denom != 1 and denom != var and denom.has(var) and _is_affine_in(denom, var):
+        candidates.append(denom)
+
+    u_sym = sp.Symbol("u", real=True)
+    seen: set[sp.Expr] = set()
+    for c in candidates:
+        if c in seen:
+            continue
+        seen.add(c)
+        du = sp.diff(c, var)
+        if du == 0 or du.has(var):
+            continue
+        try:
+            sols = sp.solve(sp.Eq(u_sym, c), var)
+            if len(sols) != 1:
+                continue
+            x_sol = sols[0]
+            subbed = sp.expand(sp.simplify((expr / du).subs(var, x_sol)))
+            if not (subbed.free_symbols <= {u_sym}):
+                continue
+            if sp.simplify(du * subbed.subs(u_sym, c) - expr) != 0:
+                continue
+            if not check_standard_form(subbed, u_sym):
+                continue
+            int_u = sp.integrate(subbed, u_sym)
+            if int_u.has(sp.Integral) or any(int_u.has(f) for f in SPECIAL_FUNCS):
+                continue
+            return c, du, x_sol, subbed
+        except Exception:
+            continue
+    return None
+
+
+def _is_exp_factor(factor: sp.Expr, var: sp.Symbol) -> bool:
+    """True when factor contains e^(...) or a^g(var) with numeric base a."""
+    if factor.has(sp.exp):
+        return True
+    return any(node.base.is_number and node.exp.has(var) for node in factor.atoms(sp.Pow))
 
 
 def _detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, sp.Expr, str] | None:
@@ -166,7 +279,7 @@ def _detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr,
     log_factors = [f for f in factors if f.has(sp.log)]
     inv_trig_factors = [f for f in factors if any(f.has(cls) for cls in (sp.atan, sp.asin, sp.acos))]
     poly_factors = [f for f in factors if f.is_polynomial(var)]
-    exp_factors = [f for f in factors if f.has(sp.exp)]
+    exp_factors = [f for f in factors if _is_exp_factor(f, var)]
     trig_factors = [f for f in factors if any(f.has(cls) for cls in (sp.sin, sp.cos, sp.tan))]
 
     # LIATE Rule:
@@ -253,7 +366,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
             "du_candidate": None,
             "status": "error",
             "warning": None,
-            "error": "กรุณาระบุนิพจน์อินทิกรัลที่ต้องการคำนวณ",
+            "error": "กรุณาระบุนิพจน์ปริพันธ์ที่ต้องการคำนวณ",
             "variable": "x",
         }
 
@@ -270,11 +383,12 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         else:
             var_sym = var
 
-        antideriv = sp.integrate(expr, var_sym)
+        antideriv, integration_expr = _integrate_prefer_real(expr, var_sym)
         v_lat = _to_latex(var_sym)
         domain_note = _get_domain_note(expr, var_sym)
 
         orig_expr = expr
+        expr = integration_expr
         simplified_step = None
         if antideriv.has(sp.Integral):
             try:
@@ -302,7 +416,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                 "result": None,
                 "latex": "",
                 "steps": [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     "ระบบไม่สามารถหาปฏิยานุพันธ์ของฟังก์ชันนี้ได้ในรูปแบบปิด (Unevaluated Integral)",
                 ],
                 "expr": expr,
@@ -317,7 +431,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         has_special = any(antideriv.has(f) for f in SPECIAL_FUNCS)
 
         steps = [
-            f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(orig_expr)} \\, d{v_lat}$",
+            f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(orig_expr)} \\, d{v_lat}$",
         ]
         if simplified_step:
             steps.append(simplified_step)
@@ -351,6 +465,12 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         # Determine whether to solve with u-Substitution or By Parts
         # -------------------------------------------------------------
         u_cand, du_cand = _detect_u_candidate(expr, var_sym)
+        integrand_u_override = None
+        if u_cand is None:
+            exp_u = _detect_exp_rational_u(expr, var_sym)
+            if exp_u is not None:
+                u_cand, integrand_u_override = exp_u
+                du_cand = sp.exp(var_sym)
         is_clean_usub = False
         if u_cand is not None and du_cand is not None:
             ratio = sp.simplify(expr / du_cand)
@@ -365,6 +485,12 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         parts_cand = None
         if not is_clean_usub:
             parts_cand = _detect_parts_candidate(expr, var_sym)
+
+        algebraic_x_sol = None
+        if u_cand is None and parts_cand is None:
+            alg_u = _detect_algebraic_u_candidate(expr, var_sym)
+            if alg_u is not None:
+                u_cand, du_cand, algebraic_x_sol, integrand_u_override = alg_u
 
         # Route B: Integration by Parts
         if parts_cand is not None:
@@ -422,9 +548,12 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         # Route A: u-Substitution
         if u_cand is not None and du_cand is not None:
             u_sym = sp.Symbol("u", real=True)
-            expr_u = expr.subs(u_cand, u_sym)
-            ratio = sp.simplify(expr_u / du_cand)
-            integrand_u = ratio if not ratio.has(var_sym) else sp.simplify(sp.simplify(expr / du_cand).subs(u_cand, u_sym))
+            if integrand_u_override is not None:
+                integrand_u = integrand_u_override
+            else:
+                expr_u = expr.subs(u_cand, u_sym)
+                ratio = sp.simplify(expr_u / du_cand)
+                integrand_u = ratio if not ratio.has(var_sym) else sp.simplify(sp.simplify(expr / du_cand).subs(u_cand, u_sym))
             integral_u = sp.integrate(integrand_u, u_sym)
             if not integral_u.has(sp.Integral):
                 subbed_antideriv = _wrap_new_logs(integral_u.subs(u_sym, u_cand), orig_expr)
@@ -435,17 +564,31 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
             integral_u_disp = _wrap_new_logs(integral_u, integrand_u)
 
             steps.append(
-                f"เลือกวิธี: การเปลี่ยนตัวแปร (Integration by Substitution) โดยเลือกฟังก์ชันก้อนในที่มีอนุพันธ์คูณร่วมอยู่"
+                "เลือกวิธี: การเปลี่ยนตัวแปรพร้อมการจัดรูปพีชคณิตเสริม (Integration by Substitution)"
+                if algebraic_x_sol is not None
+                else "เลือกวิธี: การเปลี่ยนตัวแปร (Integration by Substitution) โดยเลือกฟังก์ชันก้อนในที่มีอนุพันธ์คูณร่วมอยู่"
             )
             dx_lat = _format_dx_from_du(du_cand, var_sym)
-            steps.append(
-                f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = {_to_latex(du_cand)} \\, d{v_lat}$ หรือ $d{v_lat} = {dx_lat}$"
+            if du_cand == 1 or du_cand == sp.Integer(1):
+                du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = d{v_lat}$"
+            else:
+                du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = {_to_latex(du_cand)} \\, d{v_lat}$ หรือ $d{v_lat} = {dx_lat}$"
+            steps.append(du_step)
+            if algebraic_x_sol is not None:
+                steps.append(
+                    f"จัดรูปพีชคณิตเสริม: จาก $u = {_to_latex(u_cand)}$ แก้สมการหา ${v_lat}$ ในรูปของ $u$ ได้เป็น "
+                    f"${v_lat} = {_to_latex(algebraic_x_sol)}$ เพื่อนำไปแทนตัวแปร ${v_lat}$ ที่ยังเหลืออยู่"
+                )
+            integrand_u_tex = (
+                f"\\left({_to_latex(integrand_u)}\\right)"
+                if isinstance(integrand_u, sp.Add)
+                else _to_latex(integrand_u)
             )
             steps.append(
-                f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(integrand_u)} \\, du$"
+                f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {integrand_u_tex} \\, du$"
             )
             steps.append(
-                f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(integrand_u)} \\, du = {_to_latex(integral_u_disp)} + C$"
+                f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {integrand_u_tex} \\, du = {_to_latex(integral_u_disp)} + C$"
             )
             steps.append(
                 f"แทนค่ากลับ: แทนค่า $u = {_to_latex(u_cand)}$ กลับคืน:\n${_to_latex(antideriv)} + C$"
@@ -510,6 +653,15 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
         }
 
 
+def _is_affine_in(expr: sp.Expr, var: sp.Symbol) -> bool:
+    """True when expr is a non-constant polynomial of degree at most 1 in var."""
+    try:
+        poly = sp.Poly(expr, var)
+    except Exception:
+        return False
+    return poly.degree() == 1
+
+
 def check_standard_form(h: sp.Expr, var: sp.Symbol) -> bool:
     """Check if expression h(var) is in standard form of elementary functions integrable directly."""
     try:
@@ -526,6 +678,15 @@ def check_standard_form(h: sp.Expr, var: sp.Symbol) -> bool:
             if r in (sp.sin(var), sp.cos(var), sp.sec(var)**2, sp.csc(var)**2):
                 continue
             if r == 1 / (var**2 + 1):
+                continue
+            if isinstance(r, (sp.sin, sp.cos, sp.tan, sp.cot, sp.sec, sp.csc, sp.exp, sp.sinh, sp.cosh)) and _is_affine_in(r.args[0], var):
+                continue
+            if (
+                isinstance(r, sp.Pow)
+                and r.exp == 2
+                and isinstance(r.base, (sp.sec, sp.csc))
+                and _is_affine_in(r.base.args[0], var)
+            ):
                 continue
             return False
         return True
@@ -622,7 +783,7 @@ def verify_user_u_substitution(
             "ok": False,
             "status": "error",
             "status_th": "ข้อมูลไม่ครบถ้วน",
-            "message": "กรุณาระบุทั้งโจทย์อินทิกรัลและฟังก์ชัน u ที่ต้องการทดสอบ",
+            "message": "กรุณาระบุทั้งโจทย์ปริพันธ์และฟังก์ชัน u ที่ต้องการทดสอบ",
             "steps": [],
             "latex": "",
             "result": None,
@@ -652,7 +813,7 @@ def verify_user_u_substitution(
                 "status_th": "ตัวแปร u ไม่ถูกต้อง",
                 "message": f"ตัวแปร $u$ ต้องขึ้นอยู่กับตัวแปร ${v_lat}$ ไม่สามารถเป็นค่าคงที่ได้",
                 "steps": [
-                    f"โจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"โจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"ค่าที่เลือก: $u = {_to_latex(u_expr)}$ เป็นค่าคงที่ ไม่มีตัวแปร ${v_lat}$ จึงไม่สามารถหาอนุพันธ์เทียบกับ ${v_lat}$ ได้",
                 ],
                 "latex": "",
@@ -668,7 +829,7 @@ def verify_user_u_substitution(
                 "status_th": "ไม่มีการลดทอนความซับซ้อน",
                 "message": f"การกำหนด $u = {v_lat}$ เป็นเพียงการเปลี่ยนชื่อตัวอักษร ไม่ได้ช่วยให้อินทิเกรตง่ายขึ้น",
                 "steps": [
-                    f"โจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"โจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"กำหนด $u = {v_lat} \\implies du = d{v_lat}$",
                     f"แทนค่าแล้วได้: $\\int {_to_latex(expr.subs(var_sym, sp.Symbol('u')))} \\, du$ ซึ่งมีความซับซ้อนเท่ากับโจทย์เดิมทุกประการ",
                 ],
@@ -680,6 +841,7 @@ def verify_user_u_substitution(
         du = sp.diff(u_expr, var_sym)
         ratio = sp.simplify(expr / du)
         u_sym = sp.Symbol("u")
+        power_relation = None
 
         # Prevent SymPy from automatically converting x to 1/u when u_expr is 1/x or power term
         ratio_u = ratio.replace(u_expr, u_sym)
@@ -688,10 +850,22 @@ def verify_user_u_substitution(
             if not cand_ratio_u.has(var_sym):
                 ratio_u = cand_ratio_u
 
+        if ratio_u.has(var_sym) and u_expr.is_polynomial(var_sym):
+            terms = sp.Poly(u_expr, var_sym).terms()
+            nonconstant = [(degree, coeff) for (degree,), coeff in terms if degree]
+            if len(nonconstant) == 1 and nonconstant[0][0] > 1:
+                degree, coeff = nonconstant[0]
+                power = var_sym**degree
+                transformed = (u_sym - u_expr.subs(var_sym, 0)) / coeff
+                candidate = sp.simplify(ratio.subs(power, transformed))
+                if candidate.free_symbols <= {u_sym}:
+                    ratio_u = candidate
+                    power_relation = (power, transformed)
+
         # -------------------------------------------------------------
         # 1. Direct Substitution case
         # -------------------------------------------------------------
-        if not ratio_u.has(var_sym):
+        if ratio_u.free_symbols <= {u_sym} and sp.simplify(du * ratio_u.subs(u_sym, u_expr) - expr) == 0:
             antideriv_u = sp.integrate(ratio_u, u_sym)
             if not antideriv_u.has(sp.Integral) and not any(antideriv_u.has(f) for f in SPECIAL_FUNCS):
                 antideriv_u_disp = _wrap_new_logs(antideriv_u, ratio_u)
@@ -701,21 +875,29 @@ def verify_user_u_substitution(
                 antideriv_x = _wrap_new_logs(antideriv_x, expr)
                 dx_lat = _format_dx_from_du(du, var_sym)
                 is_exact_factor = not sp.denom(expr / du).has(var_sym)
-                if is_exact_factor:
+                if power_relation is not None:
+                    power, transformed = power_relation
                     diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$"
                     sub_step = (
-                        f"แทนค่าลงในอินทิกรัลโดยจับกลุ่มตัวประกอบร่วม: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$\n"
+                        f"จัดรูปพีชคณิตเสริม: จาก $u = {_to_latex(u_expr)}$ ได้ ${_to_latex(power)} = {_to_latex(transformed)}$ "
+                        f"และตรวจสอบว่า $f({v_lat}) = \\left({_to_latex(ratio_u.subs(u_sym, u_expr))}\\right)\\left({_to_latex(du)}\\right)$ บนโดเมนของโจทย์\n"
+                        f"$$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$$"
+                    )
+                elif is_exact_factor:
+                    diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$"
+                    sub_step = (
+                        f"แทนค่าลงในปริพันธ์โดยจับกลุ่มตัวประกอบร่วม: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$\n"
                         f"(จับกลุ่มพจน์ ${_to_latex(du)} \\, d{v_lat} = du$ โดยตรง)"
                     )
                 else:
                     diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat} \\implies d{v_lat} = {dx_lat}$"
                     sub_step = (
-                        f"แทนค่าลงในอินทิกรัลและสังเกตการตัดทอน: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(expr)} \\cdot \\frac{{du}}{{{_to_latex(du)}}} = \\int {_to_latex(ratio_u)} \\, du$\n"
+                        f"แทนค่าลงในปริพันธ์และสังเกตการตัดทอน: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(expr)} \\cdot \\frac{{du}}{{{_to_latex(du)}}} = \\int {_to_latex(ratio_u)} \\, du$\n"
                         f"ตัวแปร ${v_lat}$ ถูกตัดทอนหมด เหลือเพียงฟังก์ชันของตัวแปร $u$"
                     )
 
                 steps = [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     diff_step,
                     sub_step,
                     f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(ratio_u)} \\, du = {_to_latex(antideriv_u_disp)} + C$",
@@ -724,8 +906,8 @@ def verify_user_u_substitution(
                 ]
                 return {
                     "ok": True,
-                    "status": "direct",
-                    "status_th": "ทำได้โดยตรง (สำเร็จ)",
+                    "status": "algebraic_adjustment" if power_relation is not None else "direct",
+                    "status_th": "ทำได้โดยจัดรูปพีชคณิต" if power_relation is not None else "ทำได้โดยตรง (สำเร็จ)",
                     "message": f"ถูกต้องตามหลักการ: การเลือก $u = {_to_latex(u_expr)}$ ทำให้อนุพันธ์ตัดทอนตัวแปรเดิมได้หมด",
                     "steps": steps,
                     "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv_x)} + C",
@@ -739,12 +921,12 @@ def verify_user_u_substitution(
         # -------------------------------------------------------------
         # 2. Algebraic Adjustment case
         # -------------------------------------------------------------
-        if u_expr != 1 / var_sym and (not check_standard_form(expr, var_sym) or expr == 1 / var_sym):
+        if u_expr != 1 / var_sym:
             sols = sp.solve(sp.Eq(u_sym, u_expr), var_sym)
-            if sols:
+            if len(sols) == 1:
                 for x_sol in sols:
                     subbed = sp.simplify(ratio.subs(var_sym, x_sol))
-                    if not subbed.has(var_sym):
+                    if subbed.free_symbols <= {u_sym} and sp.simplify(du * subbed.subs(u_sym, u_expr) - expr) == 0:
                         int_u = sp.integrate(subbed, u_sym)
                         if not int_u.has(sp.Integral) and not any(int_u.has(f) for f in SPECIAL_FUNCS):
                             if check_standard_form(subbed, u_sym):
@@ -755,10 +937,10 @@ def verify_user_u_substitution(
                                 antideriv_x = _wrap_new_logs(antideriv_x, expr)
                                 dx_lat = _format_dx_from_du(du, var_sym)
                                 steps = [
-                                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                                     f"กำหนดตัวแปรและหาอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat} \\implies d{v_lat} = {dx_lat}$",
-                                    f"แทนค่าลงในอินทิกรัล (พบตัวแปรตกค้าง): $\\int {_to_latex(expr)} \\, d{v_lat} = \\int \\left({_to_latex(ratio)}\\right) du$\nสังเกตว่าตัวแปร ${v_lat}$ ด้านหน้ายังตัดทอนไม่หมด",
-                                    f"จัดรูปพีชคณิตเสริมโดยแก้สมการย้อนกลับ: จาก $u = {_to_latex(u_expr)}$ แก้สมการหาค่า ${v_lat}$ ในรูปของ $u$ ได้เป็น $${v_lat} = {_to_latex(x_sol)}$$\nนำค่า ${v_lat}$ ไปแทนที่ในอินทิกรัล แล้วคูณกระจาย จะได้ฟังก์ชันของ $u$ ล้วน:\n$$\\int {_to_latex(subbed)} \\, du$$",
+                                    f"แทนค่าลงในปริพันธ์ (พบตัวแปรตกค้าง): $\\int {_to_latex(expr)} \\, d{v_lat} = \\int \\left({_to_latex(ratio)}\\right) du$\nสังเกตว่ายังมีตัวแปร ${v_lat}$ เหลืออยู่",
+                                    f"จัดรูปพีชคณิตเสริมโดยแก้สมการย้อนกลับ: จาก $u = {_to_latex(u_expr)}$ แก้สมการหาค่า ${v_lat}$ ในรูปของ $u$ ได้เป็น $${v_lat} = {_to_latex(x_sol)}$$\nนำค่า ${v_lat}$ ไปแทนที่ในปริพันธ์ แล้วคูณกระจาย จะได้ฟังก์ชันของ $u$ ล้วน:\n$$\\int {_to_latex(subbed)} \\, du$$",
                                     f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {_to_latex(subbed)} \\, du = {_to_latex(int_u_disp)} + C$",
                                     f"แทนค่าตัวแปรกลับในผลลัพธ์: แทนค่า $u = {_to_latex(u_expr)}$ ได้เป็น ${_to_latex(antideriv_x)} + C$",
                                     domain_note,
@@ -767,7 +949,7 @@ def verify_user_u_substitution(
                                     "ok": True,
                                     "status": "algebraic_adjustment",
                                     "status_th": "ทำได้โดยต้องจัดรูปพีชคณิตเสริมก่อน",
-                                    "message": f"ทำได้สำเร็จ: เมื่อแทนค่าแล้วตัวแปร ${v_lat}$ ยังตัดไม่หมด ต้องจัดรูปแก้สมการกลับ ${v_lat} = {_to_latex(x_sol)}$ แทนลงไปเพื่อคูณกระจาย",
+                                    "message": f"ทำได้สำเร็จ: เมื่อแทนค่าแล้วยังเหลือตัวแปร ${v_lat}$ ต้องจัดรูปแก้สมการกลับ ${v_lat} = {_to_latex(x_sol)}$ แทนลงไปเพื่อคูณกระจาย",
                                     "steps": steps,
                                     "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv_x)} + C",
                                     "result": antideriv_x,
@@ -790,9 +972,9 @@ def verify_user_u_substitution(
                 "ok": False,
                 "status": "unsuitable_for_substitution",
                 "status_th": "ไม่เหมาะกับการแทนตัวแปร u",
-                "message": "โจทย์ข้อนี้ไม่สามารถแก้ด้วยการแทนตัวแปร u ได้ เนื่องจากไม่มีพจน์อนุพันธ์ร่วมคูณอยู่ แนะนำให้ใช้วิธีการอินทิเกรตทีละส่วน (Integration by Parts)",
+                "message": "ระบบยังตรวจวิธีแทนตัวแปรนี้ไม่ได้ แนะนำให้ลองการอินทิเกรตทีละส่วน (Integration by Parts)",
                 "steps": [
-                    f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                    f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"ข้อสังเกต: โจทย์ข้อนี้อยู่ในรูปแบบผลคูณของสองฟังก์ชันที่แตกต่างกันอย่างสิ้นเชิง ซึ่งสอดคล้องกับกฎ LIATE แนะนำให้เปิดหน้า \"4. การอินทิเกรตทีละส่วน\"",
                 ],
                 "latex": "",
@@ -803,13 +985,12 @@ def verify_user_u_substitution(
         return {
             "ok": False,
             "status": "incompatible",
-            "status_th": "ทำไม่ได้ด้วยตัวแปร u นี้",
-            "message": f"การเลือก $u = {_to_latex(u_expr)}$ ไม่สามารถแก้ได้: ตัวแปร ${v_lat}$ ไม่สามารถตัดทอนให้หมดไปได้ (ตัดทอนไม่หมด) และไม่ช่วยลดรูปอินทิกรัล",
+            "status_th": "ระบบยังตรวจวิธีนี้ไม่ได้",
+            "message": f"ระบบยังไม่พบวิธีจัดรูป $u = {_to_latex(u_expr)}$ เพื่อกำจัดตัวแปร ${v_lat}$ ได้ทั้งหมด (ยังเหลือตัวแปร ${v_lat}$)",
             "steps": [
-                f"กำหนดโจทย์อินทิกรัล: $\\int {_to_latex(expr)} \\, d{v_lat}$",
+                f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                 f"กำหนดตัวแปรและหาอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$",
-                f"แทนค่าลงในโจทย์: $$\\int {_to_latex(expr)} \\cdot \\frac{{du}}{{{_to_latex(du)}}} = \\int \\left({_to_latex(ratio)}\\right) du$$",
-                f"ข้อสังเกต: สังเกตว่าพจน์ของตัวแปร ${v_lat}$ ยังคงตกค้างอยู่ และไม่สามารถเขียนแทนด้วยตัวแปร $u$ ได้อย่างสะดวก จึงไม่สามารถอินทิเกรตต่อได้",
+                f"ข้อสังเกต: ระบบยังเขียนพจน์ที่เหลือให้เป็นฟังก์ชันของ $u$ อย่างเดียวไม่ได้ ข้อนี้ไม่ใช่ข้อสรุปว่าวิธีที่เลือกใช้ไม่ได้",
             ],
             "latex": "",
             "result": None,
