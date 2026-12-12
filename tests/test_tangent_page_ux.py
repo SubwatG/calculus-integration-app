@@ -209,18 +209,18 @@ class TestRequiredCases:
     def test_polynomial_increasing_case(self):
         at = _render("x^2", 1.0)
         assert [(m.label, m.value) for m in at.metric] == [("ความชันเส้นสัมผัส m = f'(a)", "2.0000")]
-        assert "เพิ่มขึ้น" in _feedback(at)
+        assert "เป็นค่าบวก" in _feedback(at)
         assert _raw_latex_leaks(at) == []
 
     def test_valid_transcendental_case(self):
         at = _render("sin(x)", 0.0)
         assert [(m.label, m.value) for m in at.metric] == [("ความชันเส้นสัมผัส m = f'(a)", "1.0000")]
-        assert "เพิ่มขึ้น" in _feedback(at)
+        assert "เป็นค่าบวก" in _feedback(at)
 
     def test_decreasing_case_reports_negative_slope(self):
         at = _render("x^3 - 3*x", 0.0)
         assert [m.value for m in at.metric] == ["-3.0000"]
-        assert "ลดลง" in _feedback(at)
+        assert "เป็นค่าลบ" in _feedback(at)
 
     def test_stationary_case_reports_zero_slope_and_stationary_point(self):
         at = _render("x^3", 0.0)
@@ -233,15 +233,15 @@ class TestRequiredCases:
         at = _render("abs(x)", 0.0)
         assert [m.value for m in at.metric] == ["ไม่มีค่า (หาอนุพันธ์ไม่ได้)"]
         fb = _feedback(at)
-        assert "หาอนุพันธ์ไม่ได้" in fb
-        assert "ไม่มีเส้นสัมผัส" in fb
+        assert "หาอนุพันธ์ที่จุดดังกล่าวไม่ได้" in fb
+        assert "ไม่มีเส้นสัมผัสเส้นเดียวที่ใช้ได้ทั้งสองด้าน" in " ".join(_visible_texts(at))
         assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "curve with the corner point should still be plotted"
         assert _raw_latex_leaks(at) == []
 
     def test_cusp_case_is_shown_as_a_vertical_line(self):
         """Cusp: both one-sided slopes are infinite, so the page shows the vertical line."""
         at = _render("sqrt(abs(x))", 0.0)
-        assert [m.value for m in at.metric] == ["∞ (แนวดิ่ง)"]
+        assert [m.value for m in at.metric] == ["เส้นสัมผัสแนวดิ่ง"]
         texts = " ".join(_visible_texts(at))
         assert "แนวดิ่ง" in _feedback(at)
         assert "จุดยอดแหลม" in texts
@@ -251,7 +251,7 @@ class TestRequiredCases:
 
     def test_domain_endpoint_case_stays_one_sided_on_the_page(self):
         at = _render("sqrt(x)", 0.0)
-        assert [m.value for m in at.metric] == ["∞ (แนวดิ่ง)"]
+        assert [m.value for m in at.metric] == ["เส้นสัมผัสแนวดิ่ง"]
         texts = " ".join(_visible_texts(at))
         assert "เฉพาะด้านขวา" in texts
         assert "จุดยอดแหลม" not in texts

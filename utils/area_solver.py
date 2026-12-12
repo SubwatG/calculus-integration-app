@@ -919,7 +919,7 @@ def compute_area_between(f_str: str, g_str: str, a: float, b: float) -> dict:
             try:
                 num_val = complex(piece_integral.evalf(30))
                 if abs(num_val.imag) > 1e-9:
-                    raise ValueError("ผลการอินทิเกรตไม่เป็นจำนวนจริง (ฟังก์ชันอยู่นอกโดเมนของจำนวนจริง)")
+                    raise ValueError("ผลการหาปริพันธ์ไม่เป็นจำนวนจริง (ฟังก์ชันอยู่นอกโดเมนของจำนวนจริง)")
             except ValueError:
                 raise
             except Exception:

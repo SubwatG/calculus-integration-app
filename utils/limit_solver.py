@@ -28,12 +28,13 @@ TRANSFORMATIONS = standard_transformations + (
 )
 
 from utils.sympy_solver import (
+    limit_with_domain,
     TRIG_FUNCTION_ALIASES,
     _clean_calculus_input,
     _get_variable,
     sanitize_math_input,
 )
-from utils.limit_analysis import analyze_finite_limit, real_odd_root_branch
+from utils.limit_analysis import real_odd_root_branch
 
 LOCAL_MATH_DICT = {
     "e": sp.E,
@@ -221,6 +222,42 @@ def _steps_direct_substitution(expr: sp.Expr, a_str: str, v_lat: str, f_a: sp.Ex
     return steps, _as_finite_float(f_a), latex_str
 
 
+def _zero_ratio_steps(num, den, var, point, expected):
+    """Use at most two applications on locally analytic elementary quotients."""
+    # Affine trig/exp/log arguments and polynomial terms have no nearby poles.
+    for term in (num, den):
+        if any(p.exp.is_Integer is not True or p.exp < 0 for p in term.atoms(sp.Pow)):
+            return []
+        for fn in term.atoms(sp.Function):
+            if fn.func not in (sp.exp, sp.sin, sp.cos, sp.log):
+                return []
+            arg = fn.args[0]
+            if not arg.is_polynomial(var) or sp.degree(arg, var) > 1:
+                return []
+            if fn.func == sp.log and arg.subs(var, point).is_positive is not True:
+                return []
+    out = []
+    for _ in range(2):
+        if not all(v.subs(var, point).is_zero for v in (num, den)):
+            return []
+        num, den = sp.diff(num, var), sp.diff(den, var)
+        # Prove the denominator derivative is nonzero on a punctured interval.
+        d0 = den.subs(var, point)
+        if not (d0.is_nonzero or (d0.is_zero and sp.diff(den, var).subs(var, point).is_nonzero)):
+            return []
+        out.append(f"ใช้กฎของโลปิตาล: เศษและส่วนเข้าใกล้ศูนย์ ทั้งคู่หาอนุพันธ์ได้ "
+                   f"และอนุพันธ์ของส่วนไม่เป็นศูนย์เมื่ออยู่ใกล้จุดที่พิจารณาโดยไม่นับจุดนั้น\n"
+                   f"\\lim_{{{_to_latex(var)} \\to {_to_latex(point)}}} "
+                   f"\\frac{{{_to_latex(num)}}}{{{_to_latex(den)}}}")
+        if d0.is_nonzero:
+            n0 = num.subs(var, point)
+            if sp.simplify(n0/d0 - expected) != 0:
+                return []
+            out.append(f"แทนค่าในอัตราส่วนสุดท้าย: เมื่อ ${_to_latex(var)}={_to_latex(point)}$ ตัวเศษได้ ${_to_latex(n0)}$ และตัวส่วนได้ ${_to_latex(d0)}$")
+            return out
+    return []
+
+
 def _steps_indeterminate_factoring(expr: sp.Expr, var_sym: sp.Symbol, a_sp: sp.Expr,
                                    a_str: str, v_lat: str, lim_val: sp.Expr):
     r"""Level 2: Indeterminate form 0/0 (factorization and cancellation)."""
@@ -250,13 +287,14 @@ def _steps_indeterminate_factoring(expr: sp.Expr, var_sym: sp.Symbol, a_sp: sp.E
     except Exception:
         sub_val = None
     val_float = _as_finite_float(sub_val)
+    reduce_changed = reduce_changed and val_float is not None and _is_zero_expr(sub_val - lim_val)
     if val_float is None:
         sub_val = _safe_simplify(lim_val)
         val_float = _as_finite_float(sub_val)
     val_tex = _to_latex(sub_val)
 
     steps = [
-        f"ตรวจสอบการแทนค่าเบื้องต้น: แทน ${v_lat} = {a_str}$ ตรง ๆ ทั้งเศษและส่วนได้รูป $\\frac{{0}}{{0}}$ ซึ่งเป็นรูปแบบยังไม่กำหนด จึงยังสรุปค่าลิมิตไม่ได้ ต้องจัดรูปพีชคณิตก่อน",
+        f"ตรวจสอบการแทนค่าเบื้องต้น: แทน ${v_lat} = {a_str}$ ตรง ๆ ทั้งเศษและส่วนได้รูป $\\frac{{0}}{{0}}$ ซึ่งเป็นรูปแบบยังไม่กำหนด จึงยังสรุปค่าลิมิตไม่ได้ ต้องพิจารณาต่อ",
     ]
 
     if did_factor:
@@ -279,12 +317,8 @@ def _steps_indeterminate_factoring(expr: sp.Expr, var_sym: sp.Symbol, a_sp: sp.E
             f"\\lim_{{{v_lat} \\to {a_str}}} \\left({reduced_tex}\\right) = {val_tex}"
         )
     else:
-        steps.append(
-            f"การจัดรูปต่อ (คูณด้วยสังยุค / เอกลักษณ์ตรีโกณมิติ): เพราะตัดทอนตัวร่วมตรง ๆ ไม่ได้ ต้องใช้เทคนิคอื่นกำจัดรูป $\\frac{{0}}{{0}}$ โดยอาศัยหลักการเดิมว่า ${v_lat} \\neq {a_str}$ ตลอดเวลาในการเข้าใกล้"
-        )
-        steps.append(
-            f"สรุปค่าลิมิตจากรูปที่จัดแล้ว: $\\lim_{{{v_lat} \\to {a_str}}} \\left({reduced_tex}\\right) = {val_tex}$"
-        )
+        derivation = _zero_ratio_steps(num_e, den_e, var_sym, a_sp, lim_val)
+        steps.extend(derivation or ["ข้อจำกัด: ระบบคำนวณค่าลิมิตได้ แต่ยังแสดงวิธีจัดรูปทีละขั้นสำหรับโจทย์นี้ไม่ได้"])
 
     steps.append(
         f"สรุปผลค่าลิมิต: \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {val_tex}"
@@ -322,24 +356,24 @@ def _steps_infinite_asymptote(expr: sp.Expr, a_str: str, v_lat: str,
 
     def _side_note(val) -> str:
         if val == sp.oo:
-            return f"ค่าของ $f({v_lat})$ เป็นบวกและมีขนาดเพิ่มขึ้นอย่างไม่มีขอบเขต พุ่งขึ้นสู่อนันต์ ($+\\infty$)"
+            return f"ค่าของ $f({v_lat})$ เป็นบวกและมีขนาดเพิ่มขึ้นอย่างไม่มีขอบเขต ($+\\infty$)"
         if val == -sp.oo:
-            return f"ค่าของ $f({v_lat})$ ติดลบและมีขนาดเพิ่มขึ้นอย่างไม่มีขอบเขต พุ่งลงสู่ลบอนันต์ ($-\\infty$)"
+            return f"ค่าของ $f({v_lat})$ ติดลบและมีขนาดเพิ่มขึ้นอย่างไม่มีขอบเขต ($-\\infty$)"
         return f"ค่าของ $f({v_lat})$ มีแนวโน้มลู่เข้าหาค่าคงที่ {_to_latex(val)}"
 
     steps = [
-        f"ตรวจสอบการแทนค่า: ขณะที่ ${v_lat} \\to {a_str}$ ตัวเศษลู่เข้าหาค่าคงที่ที่ไม่ใช่ศูนย์ ($c \\neq 0$) แต่ตัวส่วนลู่เข้าสู่ $0$ (รูป $\\frac{{c}}{{0}}$) ค่าฟังก์ชันจึงไม่มีขอบเขต ต้องวิเคราะห์เครื่องหมายจากทั้งสองฝั่งของ ${v_lat} = {a_str}$ (เส้นกำกับแนวดิ่ง / Vertical Asymptote)",
+        f"เส้นกำกับแนวดิ่ง: เมื่อลิมิตอย่างน้อยหนึ่งข้างเป็น $+\\infty$ หรือ $-\\infty$ เส้นตรง ${v_lat}={a_str}$ เป็นเส้นกำกับแนวดิ่ง ให้ตรวจแต่ละข้างแยกกัน",
         f"พิจารณาลิมิตทางซ้าย (Left-hand limit, ${v_lat} \\to {a_dir_left}$): ลองแทนค่า ${v_lat} = {s_left_ex} \\dots$ เพื่อดูเครื่องหมาย\n{_side_note(lim_left)}\n\\lim_{{{v_lat} \\to {a_dir_left}}} \\left({expr_tex}\\right) = {left_tex}",
         f"พิจารณาลิมิตทางขวา (Right-hand limit, ${v_lat} \\to {a_dir_right}$): ลองแทนค่า ${v_lat} = {s_right_ex} \\dots$ เพื่อดูเครื่องหมาย\n{_side_note(lim_right)}\n\\lim_{{{v_lat} \\to {a_dir_right}}} \\left({expr_tex}\\right) = {right_tex}",
     ]
 
     if lim_left == lim_right and left_tex == right_tex:
         steps.append(
-            f"สรุปผล: เครื่องหมายของตัวส่วนจากทั้งสองฝั่งเหมือนกัน ทำให้ $\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {left_tex}$ ลิมิตลู่ออกสู่อนันต์ (Diverges) และเส้นตรง ${v_lat} = {a_str}$ เป็นเส้นกำกับแนวดิ่ง\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {left_tex}"
+            f"สรุปผล: ลิมิตทั้งสองข้างเท่ากัน กล่าวคือ $\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {left_tex}$ ลิมิตลู่ออกสู่อนันต์ (Diverges) และเส้นตรง ${v_lat} = {a_str}$ เป็นเส้นกำกับแนวดิ่ง\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {left_tex}"
         )
     else:
         steps.append(
-            f"สรุปผล: เครื่องหมายของตัวส่วนจากสองฝั่งต่างกัน จึงได้ $\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {left_tex} \\neq \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {right_tex}$ เส้นกราฟแยกออกจากกันคนละทิศทาง จึงสรุปว่าไม่มีลิมิต\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
+            f"สรุปผล: เปรียบเทียบลิมิตทั้งสองข้างได้ $\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {left_tex} \\neq \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {right_tex}$ ลิมิตสองด้านจึงหาค่าไม่ได้\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
         )
 
     if lim_left == lim_right and left_tex == right_tex:
@@ -350,8 +384,13 @@ def _steps_infinite_asymptote(expr: sp.Expr, a_str: str, v_lat: str,
 
 
 def _detect_exponential_limit(expr: sp.Expr, var: sp.Symbol, a_sp: sp.Expr):
-    """Detect if expression contains exponential b**(u(x)) where u(x) has a pole at a."""
-    for p in expr.atoms(sp.Pow):
+    """Detect if expression contains exponential b**(u(x)) where u(x) has a pole at a.
+
+    Both Pow bases (e.g. 2**(1/x)) and exp(...) nodes (base E) are checked; a plain exp()
+    is not a Pow instance, so scanning atoms(Pow) alone missed exp(1/x)-style poles.
+    """
+    candidates = list(expr.atoms(sp.Pow)) + list(expr.atoms(sp.exp))
+    for p in candidates:
         b, exp = p.as_base_exp()
         if b.is_number and b.is_real and b > 0 and b != 1 and exp.has(var):
             try:
@@ -402,15 +441,15 @@ def _steps_exponential_pole(expr: sp.Expr, a_str: str, v_lat: str,
 
     left_explanation = (
         f"เลขชี้กำลัง ${exp_lat} \\to {u_left_lat}$ ส่งผลให้พจน์ ${pow_lat} \\to {p_left_lat}$ "
-        f"และค่าของฟังก์ชันทั้งก้อนลู่เข้าสู่ {left_tex}"
+        f"จึงได้ลิมิตทางซ้ายเป็น ${left_tex}$"
     )
     right_explanation = (
         f"เลขชี้กำลัง ${exp_lat} \\to {u_right_lat}$ ส่งผลให้พจน์ ${pow_lat} \\to {p_right_lat}$ "
-        f"และค่าของฟังก์ชันทั้งก้อนลู่เข้าสู่ {right_tex}"
+        f"จึงได้ลิมิตทางขวาเป็น ${right_tex}$"
     )
 
     steps = [
-        f"ตรวจสอบพฤติกรรมเลขชี้กำลัง: เมื่อ ${v_lat} \\to {a_str}$ พจน์เลขชี้กำลัง ${exp_lat}$ มีค่าพุ่งสู่อนันต์ จึงต้องวิเคราะห์พฤติกรรมแยกฝั่งซ้ายและขวาอย่างชัดเจน",
+        f"พิจารณาเลขชี้กำลัง: เปรียบเทียบค่าของ ${exp_lat}$ เมื่อ ${v_lat}$ เข้าใกล้ ${a_str}$ ทางซ้ายและทางขวา",
         f"พิจารณาลิมิตทางซ้าย (Left-hand limit, ${v_lat} \\to {a_dir_left}$): {left_explanation}\n\\lim_{{{v_lat} \\to {a_dir_left}}} \\left({expr_tex}\\right) = {left_tex}",
         f"พิจารณาลิมิตทางขวา (Right-hand limit, ${v_lat} \\to {a_dir_right}$): {right_explanation}\n\\lim_{{{v_lat} \\to {a_dir_right}}} \\left({expr_tex}\\right) = {right_tex}",
     ]
@@ -421,64 +460,90 @@ def _steps_exponential_pole(expr: sp.Expr, a_str: str, v_lat: str,
             f"\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {left_tex}"
         )
         latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} = {left_tex}"
+        # Report the finite common value; a shared infinite value stays "diverges" (result None).
+        result = lim_left if lim_left not in (sp.oo, -sp.oo) else None
     else:
         steps.append(
-            f"สรุปผล: ลิมิตทางซ้ายและขวาไม่เท่ากัน ($\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {left_tex} \\neq {right_tex} = \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat})$) จึงสรุปว่าไม่มีลิมิตสองด้าน\n"
+            f"สรุปผล: ลิมิตทางซ้ายและขวาไม่เท่ากัน ($\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {left_tex} \\neq {right_tex} = \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat})$) ลิมิตสองด้านจึงหาค่าไม่ได้\n"
             f"\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
         )
         latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(does not exist)}}"
+        result = None
 
-    return steps, None, latex_str
+    return steps, result, latex_str
 
 
 def _steps_abs_piecewise(expr: sp.Expr, a_str: str, v_lat: str,
                          lim_left: sp.Expr, lim_right: sp.Expr,
                          a_dir_left: str, a_dir_right: str,
-                         s_left_ex: str, s_right_ex: str, has_abs: bool):
+                         var_sym: sp.Symbol, a_sp: sp.Expr, has_abs: bool):
     r"""Level 5: Absolute value and piecewise limits evaluated from both sides."""
     expr_tex = _to_latex(expr)
     left_tex = _to_latex(lim_left)
     right_tex = _to_latex(lim_right)
 
-    if has_abs:
-        why = f"โจทย์มีพจน์ค่าสัมบูรณ์ (Absolute Value) ซึ่งมีนิยามไม่เหมือนกันสองฝั่งของจุด ${v_lat} = {a_str}$ จึงต้องพิจารณาลิมิตทีละฝั่งอย่างชัดเจน"
-        left_unwrap = f"เมื่อ ${v_lat} < {a_str}$ นิพจน์ภายในค่าสัมบูรณ์เป็นลบ จึงปลดค่าสัมบูรณ์เป็น $-({v_lat} - {a_str}) = {a_str} - {v_lat}$"
-        right_unwrap = f"เมื่อ ${v_lat} > {a_str}$ นิพจน์ภายในค่าสัมบูรณ์เป็นบวก จึงปลดค่าสัมบูรณ์ได้ตรง ๆ เป็น ${v_lat} - {a_str}$"
-    else:
-        why = f"โจทย์เป็นฟังก์ชันแบ่งช่วง (Piecewise) ที่มีสูตรนิยามไม่เหมือนกันสองฝั่งของจุด ${v_lat} = {a_str}$ จึงต้องพิจารณาลิมิตทีละฝั่ง"
-        left_unwrap = f"เลือกใช้สูตรของฟังก์ชันเมื่อ ${v_lat} < {a_str}$"
-        right_unwrap = f"เลือกใช้สูตรของฟังก์ชันเมื่อ ${v_lat} > {a_str}$"
+    def side_note(direction):
+        if not has_abs:
+            return "เลือกสูตรที่ใช้ได้ในด้านนี้"
+        # For a polynomial, its lowest nonzero power in h fixes the local sign.
+        h = sp.Dummy('h', positive=True)
+        notes = []
+        for term in sorted(expr.atoms(sp.Abs), key=sp.default_sort_key):
+            arg = term.args[0]
+            if not arg.is_polynomial(var_sym) or sp.degree(arg, var_sym) > 12:
+                continue
+            poly = sp.Poly(arg.subs(var_sym, a_sp + direction*h), h)
+            coeff = poly.terms()[-1][1]
+            if coeff.is_positive or coeff.is_negative:
+                value = arg if coeff.is_positive else -arg
+                sign = '>' if coeff.is_positive else '<'
+                notes.append(f"${_to_latex(arg)} {sign} 0$ จึงได้ ${_to_latex(term)} = {_to_latex(value)}$")
+        if notes:
+            return "เมื่อเข้าใกล้จุดที่พิจารณาจากด้านนี้ " + " และ ".join(notes)
+        return "พิจารณาลิมิตด้านนี้โดยคงเครื่องหมายค่าสัมบูรณ์ไว้"
 
-    steps = [
-        f"ข้อสังเกตสำคัญ: {why}",
-        f"พิจารณาลิมิตทางซ้าย (Left-hand limit, ${v_lat} \\to {a_dir_left}$): {left_unwrap} แล้วแทนค่าตัวอย่าง ${v_lat} = {s_left_ex} \\dots$\n\\lim_{{{v_lat} \\to {a_dir_left}}} \\left({expr_tex}\\right) = {left_tex}",
-        f"พิจารณาลิมิตทางขวา (Right-hand limit, ${v_lat} \\to {a_dir_right}$): {right_unwrap} แล้วแทนค่าตัวอย่าง ${v_lat} = {s_right_ex} \\dots$\n\\lim_{{{v_lat} \\to {a_dir_right}}} \\left({expr_tex}\\right) = {right_tex}",
-    ]
+    why = ("ตรวจเครื่องหมายของนิพจน์ภายในค่าสัมบูรณ์ในแต่ละด้านก่อนเขียนตามนิยาม"
+           if has_abs else "ตรวจว่าสูตรใดใช้ได้ในแต่ละช่วงของฟังก์ชันแบ่งช่วง")
+    steps = [f"แนวคิด: {why}"]
+    for label, direction, point, value in [('ซ้าย', -1, a_dir_left, left_tex), ('ขวา', 1, a_dir_right, right_tex)]:
+        steps.append(f"พิจารณาลิมิตทาง{label}: {side_note(direction)}\n"
+                     f"\\lim_{{{v_lat} \\to {point}}} \\left({expr_tex}\\right) = {value}")
 
-    if lim_left == lim_right and _as_finite_float(lim_left) is not None:
-        result = float(lim_left)
-        steps.append(
-            f"สรุปผล: ลิมิตจากสองฝั่งให้ค่าเดียวกัน ({left_tex} = {right_tex}) กล่าวคือ $\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {left_tex}$ จึงสรุปได้ว่าลิมิตสองด้านมีค่าเท่ากับ {left_tex}\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {left_tex}"
-        )
-        latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} = {left_tex}"
+    result = None
+    latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right)"
+    if lim_left == lim_right:
+        if lim_left in (sp.oo, -sp.oo):
+            trend = "เพิ่มขึ้น" if lim_left == sp.oo else "ลดลง"
+            reason = f"ค่าฟังก์ชัน{trend}โดยไม่มีขอบเขตทั้งสองด้าน ลิมิตจึงเป็น ${left_tex}$ ไม่ใช่ค่าจำกัด"
+        else:
+            result = _as_finite_float(lim_left)
+            reason = f"ลิมิตทางซ้ายและทางขวาเท่ากัน ลิมิตสองด้านจึงเท่ากับ ${left_tex}$"
+        latex_str += f" = {left_tex}"
     else:
-        result = None
-        steps.append(
-            f"สรุปผล: ลิมิตจากสองฝั่งให้ค่าไม่เท่ากัน ($\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {left_tex} \\neq \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {right_tex}$) กราฟเกิดรอยกระโดด (Jump Discontinuity) จึงสรุปว่าไม่มีลิมิต\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
-        )
-        latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(does not exist)}}"
+        reason = f"ลิมิตทางซ้ายเป็น ${left_tex}$ ส่วนลิมิตทางขวาเป็น ${right_tex}$ ค่าทั้งสองไม่เท่ากัน ลิมิตสองด้านจึงหาค่าไม่ได้"
+        latex_str += r"\quad \text{(does not exist)}"
+    steps.append(f"สรุปผล: {reason}\n{latex_str}")
     return steps, result, latex_str
 
 
-def _steps_generic_finite(expr: sp.Expr, a_str: str, v_lat: str, lim_val: sp.Expr):
+def _steps_generic_finite(expr: sp.Expr, a_str: str, v_lat: str, lim_val: sp.Expr, var, point):
     r"""Fallback for finite real limits requiring algebraic transformation."""
     expr_tex = _to_latex(expr)
     val_tex = _to_latex(_safe_simplify(lim_val))
     steps = [
-        "การจัดรูปเชิงพีชคณิต: โจทย์นี้ไม่อยู่ในรูปแบบการแทนค่าตรง รูปแบบ 0/0 แบบตรีโกณมิติพื้นฐาน หรือแบบค่าสัมบูรณ์ จึงจัดรูปนิพจน์และใช้ทฤษฎีบทที่เกี่ยวข้อง (เช่น ทฤษฎีบทบีบ / การจัดรูปเศษส่วน) ก่อนแทนค่า",
-        f"พิจารณาค่าลิมิต: \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {val_tex}",
+        "ข้อจำกัด: ระบบคำนวณค่าลิมิตได้ แต่ยังไม่สามารถแสดงวิธีทำทีละขั้นสำหรับโจทย์นี้",
         f"สรุปผลค่าลิมิต: \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) = {val_tex}",
     ]
+    if lim_val == 0 and expr.is_Mul:
+        for factor in expr.args:
+            if factor.func not in (sp.sin, sp.cos):
+                continue
+            bound = expr / factor
+            if bound.is_polynomial(var) and bound.subs(var, point).is_zero:
+                steps[0] = (f"ใช้ทฤษฎีบทการบีบ: เนื่องจาก $|{_to_latex(factor)}| \\le 1$ จึงได้ "
+                            f"$0 \\le |{expr_tex}| \\le |{_to_latex(bound)}|$ "
+                            f"เมื่อ ${v_lat}$ เข้าใกล้ ${a_str}$ ขอบบนและขอบล่างต่างเข้าใกล้ศูนย์")
+                break
     latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} = {val_tex}"
     return steps, _as_finite_float(_safe_simplify(lim_val)), latex_str
 
@@ -512,9 +577,9 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             is_pos_inf = (a_sp == sp.oo)
             dir_tex = "\\infty" if is_pos_inf else "-\\infty"
             x_desc = (
-                f"มีค่าเป็นบวกเพิ่มขึ้นอย่างมหาศาล (${v_lat} \\to +\\infty$)"
+                f"เพิ่มขึ้นโดยไม่มีขอบเขต (${v_lat} \\to +\\infty$)"
                 if is_pos_inf
-                else f"มีค่าเป็นลบลดลงอย่างมหาศาล (${v_lat} \\to -\\infty$)"
+                else f"ลดลงโดยไม่มีขอบเขต (${v_lat} \\to -\\infty$)"
             )
 
             try:
@@ -530,7 +595,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 steps = [
                     f"กำหนดโจทย์ลิมิตที่อนันต์ (End Behavior): เมื่อตัวแปร ${v_lat}$ {x_desc}\n\\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right)",
                     f"การวิเคราะห์พฤติกรรม: ฟังก์ชันมีการแกว่งกวัดขึ้นลงไม่สิ้นสุด (Oscillating) ในช่วง ${_to_latex(lim_val)}$ เมื่อ ${v_lat} \\to {dir_tex}$ จึงไม่ลู่เข้าหาค่าคงที่ใด",
-                    f"สรุปผล (ไม่มีลิมิตเนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(does not exist)}}",
+                    f"สรุปผล (ลิมิตหาค่าไม่ได้เนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(does not exist)}}",
                 ]
             elif lim_val in (sp.oo, -sp.oo):
                 status = "infinite"
@@ -538,7 +603,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 latex_str = f"\\lim_{{{v_lat} \\to {dir_tex}}} {_to_latex(expr)} = {_to_latex(lim_val)}"
                 steps = [
                     f"กำหนดโจทย์ลิมิตที่อนันต์ (End Behavior): เมื่อตัวแปร ${v_lat}$ {x_desc}\n\\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right)",
-                    f"การวิเคราะห์พฤติกรรม: ค่าฟังก์ชันเพิ่มขึ้น/ลดลงอย่างไม่มีขอบเขต พุ่งไปสู่ ${_to_latex(lim_val)}$",
+                    f"พฤติกรรมของฟังก์ชัน: ค่าฟังก์ชัน{'เพิ่มขึ้น' if lim_val == sp.oo else 'ลดลง'}โดยไม่มีขอบเขต",
                     f"สรุปผล (ลิมิตลู่ออกสู่อนันต์): \\lim_{{{v_lat} \\to {dir_tex}}} \\left({_to_latex(expr)}\\right) = {_to_latex(lim_val)}",
                 ]
             elif lim_val is not None and getattr(lim_val, "is_finite", False) and getattr(lim_val, "is_real", False):
@@ -580,7 +645,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
         # Finite point limit var -> a (finite number or symbol)
         # ---------------------------------------------------------
         a_num = float(a_sp.evalf())
-        analysis = analyze_finite_limit(expr, var_sym, a_sp)
+        analysis = limit_with_domain(clean_str, expr, var_sym, a_sp)
         lim_left = analysis["left_limit"]
         lim_right = analysis["right_limit"]
         status = analysis["status"]
@@ -598,6 +663,8 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
         result = None
         latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(unsupported)}}"
 
+        if analysis.get("restriction"):
+            steps.append(analysis["restriction"])
         if status == "right_only":
             steps.append(
                 f"ข้อสังเกตโดเมน: ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทางซ้ายของ ${v_lat} = {a_str}$ (เช่น รากที่สองหรือลอการิทึม) จึงพิจารณาเฉพาะลิมิตทางขวาเท่านั้น"
@@ -670,7 +737,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 )
             steps.append(obs_text)
             steps.append(
-                f"สรุปผล (ไม่มีลิมิตเนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
+                f"สรุปผล (ลิมิตหาค่าไม่ได้เนื่องจากการแกว่งกวัด): \\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
             )
             result = None
             latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(does not exist)}}"
@@ -682,7 +749,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 f_a = _safe_simplify(real_odd_root_branch(expr).subs(var_sym, a_sp))
             except Exception:
                 f_a = None
-            f_a_num = _as_finite_float(f_a)
+            f_a_num = _as_finite_float(f_a) if analysis.get("defined_at_point") else None
 
             try:
                 num_e, den_e = sp.fraction(sp.together(expr))
@@ -706,7 +773,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 has_piecewise = bool(expr.atoms(sp.Piecewise))
             except Exception:
                 has_piecewise = False
-            is_jump = has_abs or has_piecewise
+            needs_side_formulas = has_abs or has_piecewise
             sides_infinite = (lim_left in (sp.oo, -sp.oo)) or (lim_right in (sp.oo, -sp.oo))
 
             is_exp, b_val, exp_expr, pow_expr = _detect_exponential_limit(expr, var_sym, a_sp)
@@ -716,11 +783,11 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                     a_dir_left, a_dir_right, a_sp,
                 )
                 steps += body_steps
-            elif is_jump:
+            elif needs_side_formulas:
                 # Level 5: Absolute Value / Piecewise
                 body_steps, result, latex_str = _steps_abs_piecewise(
                     expr, a_str, v_lat, lim_left, lim_right,
-                    a_dir_left, a_dir_right, s_left_ex, s_right_ex, has_abs,
+                    a_dir_left, a_dir_right, var_sym, a_sp, has_abs,
                 )
                 steps += body_steps
             elif status == "finite" and f_a_num is not None and (f_a - lim_left).is_zero is True:
@@ -741,7 +808,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                     )
                     steps += body_steps
                 else:
-                    body_steps, result, latex_str = _steps_generic_finite(expr, a_str, v_lat, lim_left)
+                    body_steps, result, latex_str = _steps_generic_finite(expr, a_str, v_lat, lim_left, var_sym, a_sp)
                     steps += body_steps
             elif status == "infinite" or (status == "dne" and sides_infinite):
                 # Level 4: Infinite Limit / Vertical Asymptote
@@ -752,7 +819,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
                 steps += body_steps
             elif status == "dne":
                 steps.append(
-                    f"สรุปผล (ไม่มีลิมิตสองด้านเนื่องจากลิมิตซ้ายไม่เท่ากับลิมิตขวา): เส้นกราฟจากฝั่งซ้ายและฝั่งขวาแยกออกจากกันและไม่มาบรรจบกันที่จุดเดียวกัน\n\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {_to_latex(lim_left)} \\neq \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {_to_latex(lim_right)}\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
+                    f"สรุปผล (ลิมิตสองด้านหาค่าไม่ได้): ลิมิตทางซ้ายและทางขวาไม่เท่ากัน\n\\lim_{{{v_lat} \\to {a_dir_left}}} f({v_lat}) = {_to_latex(lim_left)} \\neq \\lim_{{{v_lat} \\to {a_dir_right}}} f({v_lat}) = {_to_latex(lim_right)}\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right) \\quad \\text{{(does not exist)}}"
                 )
                 result = None
                 latex_str = f"\\lim_{{{v_lat} \\to {a_str}}} {expr_tex} \\quad \\text{{(does not exist)}}"
@@ -772,6 +839,7 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
             "right_limit": lim_right,
             "has_real_approach": analysis["has_real_approach"],
             "defined_at_point": analysis.get("defined_at_point", False),
+            "restriction": analysis.get("restriction"),
             "is_oscillating": is_oscillating,
             "a_sp": a_sp,
             "a_str": a_str,
@@ -800,6 +868,8 @@ def is_function_undefined_at_point(res: dict) -> bool:
     Used to label a removable discontinuity (a hole); it is not used to infer the
     solving method.
     """
+    if res.get("restriction") and res.get("defined_at_point") is False:
+        return True
     expr = res.get("expr")
     a_sp = res.get("a_sp")
     var_name = res.get("variable", "x")

@@ -75,6 +75,73 @@ def _wrap_new_logs(antideriv: sp.Expr, orig_expr: sp.Expr) -> sp.Expr:
     return antideriv.replace(sp.log, lambda a: repl(sp.log(a)))
 
 
+def _derivative_matches(candidate: sp.Expr, expr: sp.Expr, var: sp.Symbol) -> bool:
+    """True when candidate'(var) reproduces expr symbolically (exact check, no sampling)."""
+    if candidate is None or expr is None:
+        return False
+    try:
+        diff = sp.simplify(sp.expand(sp.diff(candidate, var)) - sp.expand(expr))
+        return diff == 0
+    except Exception:
+        return False
+
+
+def _radical_u_integrand(
+    expr: sp.Expr,
+    u_expr: sp.Expr,
+    var: sp.Symbol,
+    u_sym: sp.Symbol,
+) -> tuple[sp.Expr, sp.Expr] | None:
+    r"""Return (F(u), g) such that f(x) = F(u(x)) u'(x) for u = sqrt(g(x)).
+
+    Uses the algebraic relation u^2 = g(x) and reduces f/u' modulo g in `var`, so no inverse
+    branch x(u) = +-sqrt(...) has to be chosen. The caller must still confirm the derivative
+    identity and the real-domain condition g(x) >= 0.
+    """
+    if not (isinstance(u_expr, sp.Pow) and u_expr.exp == sp.Rational(1, 2)):
+        return None
+    g = u_expr.base
+    if not g.has(var) or g == var:
+        return None
+    try:
+        poly_g = sp.Poly(g, var)
+        if poly_g.is_quadratic:
+            a_c, b_c, c_c = poly_g.all_coeffs()
+            if a_c < 0 and (b_c**2 - 4 * a_c * c_c) < 0:
+                return None  # g < 0 everywhere, so sqrt(g) is never real
+        dg = sp.simplify(sp.diff(g, var))
+        if dg == 0 or dg.has(u_expr):
+            return None
+        ratio = sp.cancel(sp.simplify(2 * u_expr * expr / dg))
+        numer, denom = sp.fraction(ratio)
+        q_n, r_n = sp.div(sp.Poly(numer, var), poly_g)
+        q_d, r_d = sp.div(sp.Poly(denom, var), poly_g)
+    except Exception:
+        return None
+    q_n, r_n = q_n.as_expr(), r_n.as_expr()
+    q_d, r_d = q_d.as_expr(), r_d.as_expr()
+    if q_n.has(var) or q_d.has(var):
+        # An affine g has the single branch x = (u^2 - b)/a, so reducing g -> u^2 is exact.
+        if poly_g.degree() != 1:
+            return None
+        try:
+            x_in_u = sp.solve(sp.Eq(g, u_sym**2), var)[0]
+        except Exception:
+            return None
+        q_n, r_n = q_n.subs(var, x_in_u), r_n.subs(var, x_in_u)
+        q_d, r_d = q_d.subs(var, x_in_u), r_d.subs(var, x_in_u)
+    try:
+        reduced = sp.simplify(
+            (q_n * u_sym**2 + r_n.subs(u_expr, u_sym))
+            / (q_d * u_sym**2 + r_d.subs(u_expr, u_sym))
+        )
+    except Exception:
+        return None
+    if reduced.has(var) or reduced.free_symbols - {u_sym}:
+        return None
+    return reduced, g
+
+
 def _parse_input(expr_str: str) -> sp.Expr:
     clean = (expr_str or "").strip()
     if not clean:
@@ -313,9 +380,11 @@ def _get_domain_note(expr: sp.Expr, var: sp.Symbol = X) -> str:
     """Generate domain condition note under the Universal Step Contract."""
     notes = []
     has_pos_x = False
+    positive_args = set()
     if expr.has(sp.log):
         for node in expr.atoms(sp.log):
             notes.append(f"${_to_latex(node.args[0])} > 0$")
+            positive_args.add(node.args[0])
             if node.args[0] == var:
                 has_pos_x = True
     numer, denom = expr.as_numer_denom()
@@ -324,6 +393,8 @@ def _get_domain_note(expr: sp.Expr, var: sp.Symbol = X) -> str:
             notes.append(f"${_to_latex(denom)} \\neq 0$")
     for node in expr.atoms(sp.Pow):
         if node.exp.is_Rational and node.exp.q % 2 == 0:
+            if node.base in positive_args:
+                continue
             try:
                 poly = sp.Poly(node.base, var)
                 if poly.is_quadratic:
@@ -403,7 +474,7 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                         expr = simp_expr
                         antideriv = res_simp
                         simplified_step = (
-                            f"จัดรูปฟังก์ชันตรีโกณมิติก่อนอินทิเกรต: "
+                            f"จัดรูปฟังก์ชันตรีโกณมิติก่อนหาปริพันธ์: "
                             f"แปลงรูปฟังก์ชันเพื่อให้หาปฏิยานุพันธ์ได้:\n"
                             f"{_to_latex(orig_expr)} = {_to_latex(simp_expr)}"
                         )
@@ -499,13 +570,15 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
             v_p = sp.integrate(dv_p, var_sym)
             v_du = sp.simplify(v_p * du_p)
             rem_integral = sp.integrate(v_du, var_sym)
-            if not rem_integral.has(sp.Integral) and antideriv.has(sp.Integral):
-                antideriv = u_p * v_p - rem_integral
+            if not rem_integral.has(sp.Integral):
+                constructed = sp.simplify(u_p * v_p - rem_integral)
+                if _derivative_matches(constructed, expr, var_sym):
+                    antideriv = constructed
             antideriv = _wrap_new_logs(antideriv, orig_expr)
             rem_integral_disp = _wrap_new_logs(rem_integral, v_du)
 
             steps.append(
-                f"เลือกวิธี: การอินทิเกรตทีละส่วน (Integration by parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$ ({parts_reason})"
+                f"เลือกวิธี: การหาปริพันธ์ทีละส่วน (By Parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$ ({parts_reason})"
             )
             steps.append(
                 f"กำหนดตัวแปร: กำหนดตัวแปรและหาอนุพันธ์กับปฏิยานุพันธ์:\n"
@@ -569,8 +642,14 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                 else "เลือกวิธี: การเปลี่ยนตัวแปร (Integration by Substitution) โดยเลือกฟังก์ชันก้อนในที่มีอนุพันธ์คูณร่วมอยู่"
             )
             dx_lat = _format_dx_from_du(du_cand, var_sym)
+            is_exact_factor = not sp.denom(sp.simplify(expr / du_cand)).has(var_sym)
             if du_cand == 1 or du_cand == sp.Integer(1):
                 du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = d{v_lat}$"
+            elif is_exact_factor:
+                du_step = (
+                    f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = {_to_latex(du_cand)} \\, d{v_lat}$ "
+                    f"โดยจับกลุ่มทั้งก้อน ${_to_latex(du_cand)} \\, d{v_lat} = du$ จากตัวประกอบที่มีอยู่แล้วในโจทย์"
+                )
             else:
                 du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = {_to_latex(du_cand)} \\, d{v_lat}$ หรือ $d{v_lat} = {dx_lat}$"
             steps.append(du_step)
@@ -584,8 +663,14 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                 if isinstance(integrand_u, sp.Add)
                 else _to_latex(integrand_u)
             )
+            subst_lead = (
+                f"เปลี่ยนรูปปริพันธ์: จับกลุ่มพจน์ ${_to_latex(du_cand)} \\, d{v_lat} = du$ ที่มีอยู่แล้วในโจทย์ "
+                f"แล้วแทนค่า $u$ โดยไม่ต้องเขียน ${v_lat}$ เป็นฟังก์ชันของ $u$ และไม่ต้องหารด้วย ${_to_latex(du_cand)}$"
+                if is_exact_factor
+                else f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat} = {dx_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$"
+            )
             steps.append(
-                f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {integrand_u_tex} \\, du$"
+                f"{subst_lead}:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {integrand_u_tex} \\, du$"
             )
             steps.append(
                 f"คำนวณปริพันธ์เทียบกับตัวแปร u: $\\int {integrand_u_tex} \\, du = {_to_latex(integral_u_disp)} + C$"
@@ -814,7 +899,7 @@ def verify_user_u_substitution(
                 "message": f"ตัวแปร $u$ ต้องขึ้นอยู่กับตัวแปร ${v_lat}$ ไม่สามารถเป็นค่าคงที่ได้",
                 "steps": [
                     f"โจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                    f"ค่าที่เลือก: $u = {_to_latex(u_expr)}$ เป็นค่าคงที่ ไม่มีตัวแปร ${v_lat}$ จึงไม่สามารถหาอนุพันธ์เทียบกับ ${v_lat}$ ได้",
+                    f"ค่าที่เลือก: $u = {_to_latex(u_expr)}$ เป็นค่าคงที่ ไม่มีตัวแปร ${v_lat}$ จึงมี $du = 0$ และใช้แทนตัวแปรไม่ได้",
                 ],
                 "latex": "",
                 "result": None,
@@ -827,11 +912,29 @@ def verify_user_u_substitution(
                 "ok": True,
                 "status": "trivial",
                 "status_th": "ไม่มีการลดทอนความซับซ้อน",
-                "message": f"การกำหนด $u = {v_lat}$ เป็นเพียงการเปลี่ยนชื่อตัวอักษร ไม่ได้ช่วยให้อินทิเกรตง่ายขึ้น",
+                "message": f"การกำหนด $u = {v_lat}$ เป็นเพียงการเปลี่ยนชื่อตัวอักษร ไม่ได้ช่วยให้หาปริพันธ์ง่ายขึ้น",
                 "steps": [
                     f"โจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
                     f"กำหนด $u = {v_lat} \\implies du = d{v_lat}$",
                     f"แทนค่าแล้วได้: $\\int {_to_latex(expr.subs(var_sym, sp.Symbol('u')))} \\, du$ ซึ่งมีความซับซ้อนเท่ากับโจทย์เดิมทุกประการ",
+                ],
+                "latex": "",
+                "result": None,
+                "variable": str(var_sym.name),
+            }
+
+        # Reject u built from symbols other than the integration variable (e.g. u = x + y)
+        extra_symbols = u_expr.free_symbols - {var_sym}
+        if extra_symbols:
+            names = ", ".join(sorted(s.name for s in extra_symbols))
+            return {
+                "ok": False,
+                "status": "invalid",
+                "status_th": "ตัวแปร u ไม่ถูกต้อง",
+                "message": f"โปรแกรมรับนิพจน์ที่ใช้เฉพาะตัวแปร ${v_lat}$ สำหรับปริพันธ์นี้ แต่ค่าที่ใส่มีตัวแปรอื่นปนอยู่ ({names}) กรุณาตรวจตัวแปรที่ป้อน",
+                "steps": [
+                    f"โจทย์ปริพันธ์: ${_to_latex(sp.Integral(expr, var_sym))}$",
+                    f"ค่าที่เลือก: $u = {_to_latex(u_expr)}$ มีตัวแปรอื่นที่ไม่ใช่ ${v_lat}$ โปรแกรมจึงตรวจวิธีแทนตัวแปรต่อไม่ได้",
                 ],
                 "latex": "",
                 "result": None,
@@ -843,8 +946,18 @@ def verify_user_u_substitution(
         u_sym = sp.Symbol("u")
         power_relation = None
 
-        # Prevent SymPy from automatically converting x to 1/u when u_expr is 1/x or power term
+        # A reciprocal of an affine term can turn f dx into c du/u.
         ratio_u = ratio.replace(u_expr, u_sym)
+        reciprocal = False
+        numerator, denominator = u_expr.as_numer_denom()
+        if (numerator.is_real and numerator.is_nonzero and denominator.is_polynomial(var_sym)
+                and sp.degree(denominator, var_sym) == 1):
+            scale = sp.cancel(ratio * u_expr)
+            if scale.is_number and scale.is_real and scale.is_nonzero:
+                reciprocal = True
+                ratio_u = scale / u_sym
+                power_relation = (denominator, numerator / u_sym)
+                domain_note = f"เงื่อนไข: ใช้บนแต่ละช่วงที่ ${_to_latex(denominator)} \\ne 0$ และ $u \\ne 0$ ภายในโดเมนเดิม"
         if ratio_u.has(var_sym) and not u_expr.is_Pow and u_expr != 1 / var_sym:
             cand_ratio_u = sp.simplify(ratio.subs(u_expr, u_sym))
             if not cand_ratio_u.has(var_sym):
@@ -863,16 +976,68 @@ def verify_user_u_substitution(
                     power_relation = (power, transformed)
 
         # -------------------------------------------------------------
+        # 0. Radical substitution u = sqrt(g): use u^2 = g(x), not an inverse branch
+        # -------------------------------------------------------------
+        if ratio_u.has(var_sym):
+            radical_res = _radical_u_integrand(expr, u_expr, var_sym, u_sym)
+            if radical_res is not None and sp.simplify(
+                du * radical_res[0].subs(u_sym, u_expr) - expr
+            ) == 0:
+                integrand_u_rad, g_base = radical_res
+                integral_u_rad = sp.integrate(integrand_u_rad, u_sym)
+                antideriv_rad = sp.simplify(integral_u_rad.subs(u_sym, u_expr))
+                if (
+                    not integral_u_rad.has(sp.Integral)
+                    and not any(integral_u_rad.has(f) for f in SPECIAL_FUNCS)
+                    and _derivative_matches(antideriv_rad, expr, var_sym)
+                ):
+                    integral_u_rad_disp = _wrap_new_logs(integral_u_rad, integrand_u_rad)
+                    antideriv_rad_disp = _wrap_new_logs(antideriv_rad, expr)
+                    dg_base = sp.simplify(sp.diff(g_base, var_sym))
+                    steps = [
+                        f"กำหนดโจทย์ปริพันธ์: ${_to_latex(sp.Integral(expr, var_sym))}$",
+                        (
+                            f"ให้ $u = {_to_latex(u_expr)}$ เมื่อ ${_to_latex(g_base)} > 0$ "
+                            f"จะได้ $u^2 = {_to_latex(g_base)}$ และ "
+                            f"$2u\\,du = {_to_latex(dg_base)} \\, d{v_lat}$"
+                        ),
+                        f"จัดรูปด้วยความสัมพันธ์ข้างต้น: ${_to_latex(sp.Integral(expr, var_sym))} = {_to_latex(sp.Integral(integrand_u_rad, u_sym))}$",
+                        f"หาปริพันธ์เทียบกับ $u$: ${_to_latex(sp.Integral(integrand_u_rad, u_sym))} = {_to_latex(integral_u_rad_disp)} + C$",
+                        f"แทนค่ากลับ: แทนค่า $u = {_to_latex(u_expr)}$ ได้เป็น ${_to_latex(antideriv_rad_disp)} + C$",
+                        domain_note,
+                    ]
+                    return {
+                        "ok": True,
+                        "status": "radical",
+                        "status_th": "ทำได้โดยใช้ความสัมพันธ์ระหว่าง $u$ กับรากที่สอง",
+                        "message": (
+                            f"ถูกต้อง: เลือก $u = {_to_latex(u_expr)}$ และใช้ $u^2 = {_to_latex(g_base)}$ "
+                            f"จัดรูปได้โดยไม่ต้องแก้สมการย้อนกลับซึ่งมีสองกิ่ง"
+                        ),
+                        "steps": steps,
+                        "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv_rad_disp)} + C",
+                        "result": antideriv_rad_disp,
+                        "u_expr": u_expr,
+                        "du_expr": du,
+                        "integrand_u": integrand_u_rad,
+                        "variable": str(var_sym.name),
+                    }
+
+        # -------------------------------------------------------------
         # 1. Direct Substitution case
         # -------------------------------------------------------------
         if ratio_u.free_symbols <= {u_sym} and sp.simplify(du * ratio_u.subs(u_sym, u_expr) - expr) == 0:
             antideriv_u = sp.integrate(ratio_u, u_sym)
             if not antideriv_u.has(sp.Integral) and not any(antideriv_u.has(f) for f in SPECIAL_FUNCS):
                 antideriv_u_disp = _wrap_new_logs(antideriv_u, ratio_u)
-                antideriv_x = sp.simplify(antideriv_u.subs(u_sym, u_expr))
-                antideriv_x = sp.expand_log(antideriv_x, force=True)
-                antideriv_x = sp.simplify(antideriv_x)
-                antideriv_x = _wrap_new_logs(antideriv_x, expr)
+                if reciprocal:
+                    # Keep the real primitive; expanding log of a negative scale adds i*pi.
+                    antideriv_x = sp.simplify(antideriv_u_disp.subs(u_sym, u_expr))
+                else:
+                    antideriv_x = sp.simplify(antideriv_u.subs(u_sym, u_expr))
+                    antideriv_x = sp.expand_log(antideriv_x, force=True)
+                    antideriv_x = sp.simplify(antideriv_x)
+                    antideriv_x = _wrap_new_logs(antideriv_x, expr)
                 dx_lat = _format_dx_from_du(du, var_sym)
                 is_exact_factor = not sp.denom(expr / du).has(var_sym)
                 if power_relation is not None:
@@ -972,10 +1137,10 @@ def verify_user_u_substitution(
                 "ok": False,
                 "status": "unsuitable_for_substitution",
                 "status_th": "ไม่เหมาะกับการแทนตัวแปร u",
-                "message": "ระบบยังตรวจวิธีแทนตัวแปรนี้ไม่ได้ แนะนำให้ลองการอินทิเกรตทีละส่วน (Integration by Parts)",
+                "message": "ระบบยังตรวจวิธีแทนตัวแปรนี้ไม่ได้ แนะนำให้ลองการหาปริพันธ์ทีละส่วน (By Parts)",
                 "steps": [
                     f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                    f"ข้อสังเกต: โจทย์ข้อนี้อยู่ในรูปแบบผลคูณของสองฟังก์ชันที่แตกต่างกันอย่างสิ้นเชิง ซึ่งสอดคล้องกับกฎ LIATE แนะนำให้เปิดหน้า \"4. การอินทิเกรตทีละส่วน\"",
+                    f"ข้อสังเกต: โจทย์ข้อนี้อยู่ในรูปแบบผลคูณของสองฟังก์ชันที่แตกต่างกันอย่างสิ้นเชิง ซึ่งสอดคล้องกับกฎ LIATE แนะนำให้เปิดหน้า \"4. การหาปริพันธ์ทีละส่วน\"",
                 ],
                 "latex": "",
                 "result": None,

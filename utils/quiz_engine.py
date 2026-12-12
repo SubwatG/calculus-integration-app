@@ -28,7 +28,7 @@ QUIZ_TOPIC_LABELS: dict[str, str] = {
     "techniques": "บทที่ 3-4: การแทนตัวแปรและปริพันธ์ทีละส่วน",
     "area_between": "บทที่ 5: พื้นที่ระหว่างเส้นโค้ง",
     "improper_integrals": "บทที่ 6: ปริพันธ์ไม่ตรงแบบ",
-    "basic_rules": "พื้นฐานปริพันธ์: กฎพื้นฐานและทฤษฎีบท",
+    "basic_rules": "ปริพันธ์พื้นฐาน: กฎพื้นฐานและทฤษฎีบท",
 }
 
 LEGACY_QUIZ_TOPIC_LABELS: dict[str, str] = {
@@ -36,10 +36,32 @@ LEGACY_QUIZ_TOPIC_LABELS: dict[str, str] = {
     "volume_revolution": "ปริมาตรของรูปทรงตันจากการหมุน",
 }
 
+# ---------------------------------------------------------------------------
+# Three main areas: the primary grouping used by navigation, the home page and
+# quiz result summaries. Sub-lesson labels stay unchanged.
+# ---------------------------------------------------------------------------
+TOPIC_GROUP_LABELS: dict[str, str] = {
+    "limits": "ลิมิต",
+    "derivatives": "อนุพันธ์",
+    "integrals": "ปริพันธ์",
+}
+TOPIC_GROUP_ORDER: tuple[str, ...] = ("limits", "derivatives", "integrals")
+
+QUIZ_TOPIC_GROUP: dict[str, str] = {
+    "limits": "limits",
+    "tangent": "derivatives",
+    "techniques": "integrals",
+    "area_between": "integrals",
+    "improper_integrals": "integrals",
+    "basic_rules": "integrals",
+    "riemann": "integrals",
+    "volume_revolution": "integrals",
+}
+
 QUIZ_REVIEW_PAGES: dict[str, str] = {
     "limits": "หน้า '1. ลิมิต'",
     "tangent": "หน้า '2. เส้นสัมผัสและอนุพันธ์'",
-    "techniques": "หน้า '3. อินทิเกรตโดยการแทนตัวแปร' และ '4. การอินทิเกรตทีละส่วน'",
+    "techniques": "หน้า '3. การหาปริพันธ์โดยการแทนตัวแปร' และ '4. การหาปริพันธ์ทีละส่วน'",
     "area_between": "หน้า '5. พื้นที่ระหว่างเส้นโค้ง'",
     "improper_integrals": "หน้า '6. ปริพันธ์ไม่ตรงแบบ'",
     "basic_rules": "หน้า 'ภาพรวมบทเรียนและทฤษฎี' และ 'เครื่องคิดเลขสัญลักษณ์ SymPy'",
@@ -73,6 +95,51 @@ def resolve_question_topic_label(active_topic: str, question: dict[str, Any]) ->
             return get_quiz_topic_label(q_topic)
         return "รวมโจทย์ทุกบท"
     return get_quiz_topic_label(active_topic)
+
+
+def get_topic_group(topic_key: str) -> str:
+    """Return the main area key ('limits', 'derivatives', 'integrals') for a topic."""
+    return QUIZ_TOPIC_GROUP.get(topic_key, "integrals")
+
+
+def group_quiz_results(
+    questions: list[dict[str, Any]],
+    answers: dict[int, str | None],
+) -> list[dict[str, Any]]:
+    """Bucket per-question results under the three main areas.
+
+    Each question is classified as correct, incorrect or unanswered, so a
+    learner never sees an unanswered item reported as a wrong answer. Areas
+    with no questions are omitted.
+    """
+    buckets: dict[str, dict[str, Any]] = {
+        key: {
+            "group_key": key,
+            "label": TOPIC_GROUP_LABELS[key],
+            "total": 0,
+            "correct": 0,
+            "incorrect": 0,
+            "unanswered": 0,
+            "items": [],
+        }
+        for key in TOPIC_GROUP_ORDER
+    }
+
+    for idx, q in enumerate(questions):
+        group_key = get_topic_group(str(q.get("topic", "")).strip())
+        bucket = buckets[group_key]
+        user_answer = answers.get(idx)
+        if not user_answer:
+            status = "unanswered"
+        elif user_answer == q["answer"]:
+            status = "correct"
+        else:
+            status = "incorrect"
+        bucket[status] += 1
+        bucket["total"] += 1
+        bucket["items"].append({"index": idx, "status": status})
+
+    return [buckets[key] for key in TOPIC_GROUP_ORDER if buckets[key]["total"]]
 
 
 def get_quiz_questions(topic: str) -> list[dict[str, Any]]:

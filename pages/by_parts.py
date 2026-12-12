@@ -1,4 +1,4 @@
-"""pages/by_parts.py : การอินทิเกรตทีละส่วน (Integration by Parts)
+"""pages/by_parts.py : การหาปริพันธ์ทีละส่วน (Integration by Parts)
 
 ออกแบบเพื่อสร้างแนวคิดการตัดสินใจเลือก u และ dv ตามกฎ LIATE
 ครอบคลุมทั้งรูปแบบพหุนามคูณเอกซ์โพเนนเชียล ลอการิทึม การทำซ้ำหลายชั้น และการวนลูป
@@ -15,8 +15,8 @@ from utils.special_functions import describe_special_functions, special_function
 from utils.theme import render_hero
 
 render_hero(
-    "การอินทิเกรตทีละส่วน (Integration by Parts)",
-    "หลักการเลือก u และ dv ตามกฎ LIATE พร้อมเทคนิคการอินทิเกรตแบบวนลูป",
+    "การหาปริพันธ์ทีละส่วน (Integration by Parts)",
+    "หลักการเลือก u และ dv ตามกฎ LIATE พร้อมกรณีที่ปริพันธ์กลับมาอยู่ในรูปเดิม",
 )
 # Custom Tactile Bauhaus styling & responsive table protection (matching Quiz UX)
 st.markdown(
@@ -135,18 +135,18 @@ with st.container(border=True):
         r"""
 | ลำดับ LIATE | ประเภทฟังก์ชัน | บทบาทที่แนะนำ | เหตุผลทางคณิตศาสตร์ |
 | :---: | :--- | :---: | :--- |
-| L, I | ลอการิทึม / ตรีโกณผกผัน | เลือกเป็น $u$ เสมอ | หาปริพันธ์ตรงยาก แต่หาอนุพันธ์แล้วกลายเป็นพีชคณิต |
-| A | พหุนาม / พีชคณิต $x^n$ | เลือกเป็น $u$ เมื่อคูณกับ $T$ หรือ $E$ | หาอนุพันธ์แล้วดีกรีลดลงเรื่อย ๆ จนกลายเป็นค่าคงที่ |
-| T, E | ตรีโกณมิติ / เลขชี้กำลัง | มักเลือกเป็น $dv$ | อินทิเกรตง่ายและวนกลับมารูปเดิม |
+| L, I | ฟังก์ชันลอการิทึม / ฟังก์ชันตรีโกณมิติผกผัน | มักลองเลือกเป็น $u$ แล้วตรวจว่าหาปริพันธ์ของ $dv$ ได้และปริพันธ์ที่เหลือง่ายขึ้นหรือไม่ | ในหลายกรณี อนุพันธ์อยู่ในรูปพีชคณิตที่จัดรูปต่อได้ง่ายกว่า |
+| A | ฟังก์ชันพีชคณิต เช่น พหุนาม | มักเลือกเป็น $u$ เมื่อคูณกับ $T$ หรือ $E$ | ถ้าเป็นพหุนาม การหาอนุพันธ์ซ้ำจะลดดีกรีจนได้ค่าคงที่ ส่วนฟังก์ชันพีชคณิตอื่น เช่น $\sqrt{x}$ ไม่ได้ลดจนเป็นค่าคงที่ |
+| T, E | ฟังก์ชันตรีโกณมิติ / ฟังก์ชันเอกซ์โพเนนเชียล | มักเลือกเป็น $dv$ | หาปริพันธ์ได้ง่ายและอาจกลับมาอยู่ในรูปเดิม |
         """
     )
 
-with st.expander("อ่านหลักการตัดสินใจและเทคนิคการอินทิเกรตทีละส่วน", expanded=False):
+with st.expander("อ่านหลักการตัดสินใจและเทคนิคการหาปริพันธ์ทีละส่วน", expanded=False):
     st.markdown(
         r"""
 - **หลักการเลือก $u$:** ฟังก์ชันที่ **หาอนุพันธ์แล้วได้รูปที่ง่ายขึ้นหรือดีกรีลดลง**
 - **หลักการเลือก $dv$:** ฟังก์ชันที่ **หาปริพันธ์กลับเป็น $v$ ได้ง่ายโดยรูปไม่ซับซ้อนขึ้น**
-- **ลำดับความสำคัญตามกฎ LIATE (เลือกเป็น $u$ จากซ้ายไปขวา):** $L$ (Log), $I$ (Inv Trig), $A$ (Algebra), $T$ (Trig), $E$ (Exp)
+- **แนวทางตามกฎ LIATE (มักเลือก $u$ จากซ้ายไปขวา):** $L$ (Log), $I$ (Inv Trig), $A$ (Algebra), $T$ (Trig), $E$ (Exp)
 - **เทคนิคการวนซ้ำ:** กรณีฟังก์ชันตรีโกณมิติกับเอกซ์โพเนนเชียล เช่น $\int e^x \sin x\,dx$ หรือ $\int 2^x \cos x\,dx$ หลังทำ By Parts สองรอบจะได้รูปเดิม ให้ย้ายข้างสมการทางพีชคณิตเพื่อหาคำตอบ
         """
     )
@@ -173,7 +173,7 @@ st.divider()
 # =============================================================================
 # 3. By Parts calculator using SymPy
 # =============================================================================
-st.markdown("### คำนวณโจทย์การอินทิเกรตทีละส่วนด้วย SymPy")
+st.markdown("### คำนวณโจทย์การหาปริพันธ์ทีละส่วนด้วย SymPy")
 
 if "byparts_expr" not in st.session_state:
     st.session_state["byparts_expr"] = "x*exp(x)"
@@ -222,7 +222,7 @@ if expr_input.strip() or btn_calc:
         if res["ok"]:
             v_name = res.get("variable", "x")
             if v_name != "x":
-                st.info(f"ตรวจพบตัวแปร **${v_name}$**: ระบบคำนวณและอินทิเกรตเทียบกับ $d{v_name}$ อัตโนมัติ")
+                st.info(f"ตรวจพบตัวแปร **${v_name}$**: ระบบหาปริพันธ์เทียบกับ $d{v_name}$ อัตโนมัติ")
 
             st.markdown("#### ผลลัพธ์การคำนวณ")
             render_latex(res["latex"])
@@ -231,14 +231,14 @@ if expr_input.strip() or btn_calc:
             if special_names:
                 st.info(describe_special_functions(special_names))
             elif res.get("status") == "better_suited_for_substitution":
-                st.warning(res.get("warning", "โจทย์ข้อนี้เหมาะสมกับการใช้การแทนตัวแปร u มากกว่าการอินทิเกรตทีละส่วน"))
+                st.warning(res.get("warning", "โจทย์ข้อนี้เหมาะสมกับการใช้การแทนตัวแปร u มากกว่าการหาปริพันธ์ทีละส่วน"))
             elif res.get("status") == "non_elementary":
                 st.warning("ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน")
             elif res.get("parts_info"):
                 p = res["parts_info"]
                 u_lat = format_inverse_trig(sp.latex(p["u"]))
                 dv_lat = format_inverse_trig(sp.latex(p["dv"]))
-                st.info(f"การอินทิเกรตทีละส่วน (By Parts): กำหนด $u = {u_lat}$ และ $dv = {dv_lat} \\, d{v_name}$")
+                st.info(f"การหาปริพันธ์ทีละส่วน (By Parts): กำหนด $u = {u_lat}$ และ $dv = {dv_lat} \\, d{v_name}$")
 
             st.divider()
             render_steps(res["steps"])

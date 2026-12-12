@@ -5,6 +5,7 @@ from utils.quiz_engine import (
     apply_quiz_submission,
     get_quiz_questions,
     get_review_recommendation,
+    group_quiz_results,
     prepare_shuffled_questions,
     resolve_question_topic_label,
 )
@@ -17,7 +18,7 @@ QUIZ_OPTIONS = {
     "[บทที่ 3-4] การแทนตัวแปรและปริพันธ์ทีละส่วน (10 ข้อ)": "techniques",
     "[บทที่ 5] พื้นที่ระหว่างเส้นโค้ง (10 ข้อ)": "area_between",
     "[บทที่ 6] ปริพันธ์ไม่ตรงแบบ (10 ข้อ)": "improper_integrals",
-    "[พื้นฐานปริพันธ์] กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
+    "[ปริพันธ์พื้นฐาน] กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
 }
 
 inject_css()
@@ -257,18 +258,34 @@ if st.session_state.quiz_done:
 
     st.divider()
     st.markdown("### สรุปคำตอบและคำอธิบายรายข้อ")
+    st.caption(
+        "แยกตามสามหมวดหลัก และแยกข้อที่ตอบผิดออกจากข้อที่ยังไม่ได้ตอบ "
+        "คำตอบที่ยังไม่ได้ตอบจะไม่ถูกนับเป็นข้อผิด"
+    )
 
     saved_answers = st.session_state.quiz_user_answers
-    for idx, q in enumerate(questions):
-        user_ans = saved_answers.get(idx, "ไม่ได้ตอบ")
-        is_correct = user_ans == q["answer"]
-        status_symbol = "[ถูกต้อง]" if is_correct else "[ยังไม่ถูก]"
+    status_labels = {
+        "correct": "[ถูกต้อง]",
+        "incorrect": "[ยังไม่ถูก]",
+        "unanswered": "[ยังไม่ได้ตอบ]",
+    }
+    for group in group_quiz_results(questions, saved_answers):
+        st.markdown(
+            f"#### {group['label']} "
+            f"(ตอบถูก {group['correct']} / {group['total']} ข้อ, "
+            f"ตอบผิด {group['incorrect']} ข้อ, ยังไม่ได้ตอบ {group['unanswered']} ข้อ)"
+        )
+        for item in group["items"]:
+            idx = item["index"]
+            q = questions[idx]
+            user_ans = saved_answers.get(idx, "ไม่ได้ตอบ")
+            status_symbol = status_labels[item["status"]]
 
-        with st.expander(f"ข้อ {idx + 1}: {status_symbol}", expanded=False):
-            st.markdown(f"**คำถาม:**\n\n{format_math_spacing(q['question'])}")
-            st.markdown(f"**คำตอบของคุณ:** {format_math_spacing(user_ans)}")
-            st.markdown(f"**คำตอบที่ถูกต้อง:** {format_math_spacing(q['answer'])}")
-            st.info(f"**คำอธิบาย:**\n\n{format_math_spacing(q['explanation'])}")
+            with st.expander(f"ข้อ {idx + 1}: {status_symbol}", expanded=False):
+                st.markdown(f"**คำถาม:**\n\n{format_math_spacing(q['question'])}")
+                st.markdown(f"**คำตอบของคุณ:** {format_math_spacing(user_ans)}")
+                st.markdown(f"**คำตอบที่ถูกต้อง:** {format_math_spacing(q['answer'])}")
+                st.info(f"**คำอธิบาย:**\n\n{format_math_spacing(q['explanation'])}")
 
     st.write("")
     col_btn1, col_btn2 = st.columns(2)
@@ -404,6 +421,7 @@ else:
                     width="stretch",
                     key=f"btn_force_reveal_{q_idx}",
                 ):
+                    st.session_state.quiz_current_choice = None
                     st.session_state.quiz_revealed = True
                     st.session_state.quiz_show_hint = False
                     st.session_state.quiz_last_wrong_choice = None

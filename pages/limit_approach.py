@@ -276,7 +276,7 @@ else:
             elif status == "dne":
                 l_str = "ลิมิตหาค่าไม่ได้"
             elif status == "unsupported":
-                l_str = "ยังตัดสินไม่ได้"
+                l_str = "ระบบยังตัดสินไม่ได้"
             else:
                 lim_val = res["result"]
                 l_str = f"{lim_val:.4f}" if lim_val is not None else "หาค่าไม่ได้"
@@ -295,10 +295,13 @@ else:
 
         # Plot of limit approach
         st.markdown("### กราฟการเข้าใกล้ลิมิต")
-        render_plotly_or_static(
-            lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),
-            lambda: plot_limit_near(res["expr"], a_input, delta=delta_val),
-        )
+        if res.get("restriction"):
+            st.info("งดแสดงกราฟ เพราะรูปที่จัดแล้วอาจแสดงจุดที่อยู่นอกโดเมนเดิม")
+        else:
+            render_plotly_or_static(
+                lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),
+                lambda: plot_limit_near(res["expr"], a_input, delta=delta_val),
+            )
 
         # -------------------------------------------------------------
         # Worked solution: display steps immediately without collapsing

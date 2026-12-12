@@ -27,21 +27,27 @@ home_page = st.Page("pages/home.py", title="หน้าหลัก", icon=":ma
 lessons_page = st.Page("pages/lessons.py", title="ภาพรวมบทเรียนและทฤษฎี", icon=":material/menu_book:")
 
 # -----------------------------------------------------------------------------
-# 2. Learning Topics (filtered via shared HIDDEN_LESSON_KEYS in utils/theory.py)
+# 2. Learning Topics grouped into the three main areas
+#    (filtered via shared HIDDEN_LESSON_KEYS in utils/theory.py)
 # -----------------------------------------------------------------------------
 LEARNING_TOPIC_PAGES = [
     ("limit", st.Page("pages/limit_approach.py", title="1. ลิมิต", icon=":material/adjust:")),
     ("tangent", st.Page("pages/tangent.py", title="2. เส้นสัมผัสและอนุพันธ์", icon=":material/trending_up:")),
-    ("substitution", st.Page("pages/substitution.py", title="3. อินทิเกรตโดยการแทนตัวแปร", icon=":material/sync:")),
-    ("by_parts", st.Page("pages/by_parts.py", title="4. การอินทิเกรตทีละส่วน", icon=":material/call_split:")),
+    ("substitution", st.Page("pages/substitution.py", title="3. การหาปริพันธ์โดยการแทนตัวแปร", icon=":material/sync:")),
+    ("by_parts", st.Page("pages/by_parts.py", title="4. การหาปริพันธ์ทีละส่วน", icon=":material/call_split:")),
     ("area_between", st.Page("pages/area_between.py", title="5. พื้นที่ระหว่างเส้นโค้ง", icon=":material/area_chart:")),
     ("improper", st.Page("pages/improper_integrals.py", title="6. ปริพันธ์ไม่ตรงแบบ", icon=":material/all_inclusive:")),
     ("riemann_sum", st.Page("pages/riemann.py", title="ผลรวมรีมันน์", icon=":material/bar_chart:")),
     ("volume", st.Page("pages/volume_revolution.py", title="ปริมาตรของรูปทรงตัน", icon=":material/rotate_right:")),
 ]
-visible_learning_pages = [
-    page for key, page in LEARNING_TOPIC_PAGES if key not in HIDDEN_LESSON_KEYS
-]
+PAGES_BY_KEY = dict(LEARNING_TOPIC_PAGES)
+
+# Three main areas shown as sidebar headings; sub-lesson order is preserved.
+TOPIC_NAV_GROUPS = (
+    ("ลิมิต", ("limit",)),
+    ("อนุพันธ์", ("tangent",)),
+    ("ปริพันธ์", ("substitution", "by_parts", "area_between", "improper", "riemann_sum", "volume")),
+)
 
 # -----------------------------------------------------------------------------
 # 3. Tools & Assessment
@@ -57,15 +63,21 @@ history_page = st.Page("pages/history.py", title="ประวัติคะแ
 help_page = st.Page("pages/help.py", title="คู่มือการใช้งานและโครงงาน", icon=":material/help:")
 creators_page = st.Page("pages/creators.py", title="ประวัติคณะผู้จัดทำ", icon=":material/group:")
 
-pg = st.navigation(
-    {
-        "ภาพรวมระบบ": [home_page, lessons_page],
-        "หัวข้อการเรียนรู้": visible_learning_pages,
-        "เครื่องมือและการประเมิน": [solver_page, quiz_page, survey_page],
-        "ข้อมูลโครงงาน": [history_page, help_page, creators_page],
-    },
-    position="sidebar",
-)
+navigation_sections: dict[str, list[st.Page]] = {
+    "ภาพรวมระบบ": [home_page, lessons_page],
+}
+for group_title, group_keys in TOPIC_NAV_GROUPS:
+    group_pages = [
+        PAGES_BY_KEY[key]
+        for key in group_keys
+        if key not in HIDDEN_LESSON_KEYS and key in PAGES_BY_KEY
+    ]
+    if group_pages:
+        navigation_sections[group_title] = group_pages
+navigation_sections["เครื่องมือและการประเมิน"] = [solver_page, quiz_page, survey_page]
+navigation_sections["ข้อมูลโครงงาน"] = [history_page, help_page, creators_page]
+
+pg = st.navigation(navigation_sections, position="sidebar")
 
 inject_css()
 

@@ -178,7 +178,7 @@ def _format_part_outcome(status: str, part_val) -> str:
             return r"ลู่ออก (Diverges สู่ $-\infty$)"
         if isinstance(part_val, AccumulationBounds):
             return "ลู่ออก (Diverges แบบแกว่งกวัด)"
-        return "ลู่ออก (Diverges หาค่าไม่ได้)"
+        return "ลู่ออก (Diverges)"
     return "ไม่สามารถสรุปค่าได้"
 
 
@@ -213,8 +213,8 @@ def _format_divergent_limit_rhs(lim_val) -> str:
     if lim_val == -sp.oo:
         return r"-\infty"
     if isinstance(lim_val, AccumulationBounds):
-        return r"\text{ไม่มีลิมิต (แกว่งกวัด)}"
-    return r"\text{ไม่มีลิมิตจำกัด}"
+        return r"\text{ลิมิตหาค่าไม่ได้ (แกว่งกวัด)}"
+    return r"\text{ไม่ลู่เข้าสู่ค่าจำกัด}"
 
 
 def _simplify_improper_value(val: sp.Expr) -> sp.Expr:
@@ -590,7 +590,119 @@ def _divergence_reason(antideriv: sp.Expr, var: sp.Symbol, lim_val=None) -> str:
         return r"เพราะ $F(t) \to -\infty$ เมื่อ $t \to \infty$"
     if lim_val == sp.oo:
         return r"เพราะ $F(t) \to +\infty$ เมื่อ $t \to \infty$"
-    return r"เพราะ $F(t)$ ไม่มีลิมิตจำกัดเมื่อ $t \to \infty$"
+    return r"เพราะ $F(t)$ ไม่ลู่เข้าสู่ค่าจำกัดเมื่อ $t \to \infty$"
+
+
+def _fast_p_integral(
+    expr: sp.Expr,
+    var_sym: sp.Symbol,
+    lower: sp.Expr,
+    upper: sp.Expr,
+    lower_latex: str,
+    bound_latex: str,
+    steps: list[str],
+) -> dict | None:
+    r"""Exact fast path for $\int_a^\infty x^{-p}\,dx$ with rational $p>0$ and finite $a>0$.
+
+    The p-test limit is evaluated symbolically from the power rule, so any
+    rational exponent (for example 1001/1000) returns its exact value without
+    numeric sampling or special-cased constants.
+    """
+    if upper != sp.oo or lower in (sp.oo, -sp.oo):
+        return None
+    if not expr.is_Pow or expr.base != var_sym or expr.free_symbols != {var_sym}:
+        return None
+    exponent = expr.exp
+    if not getattr(exponent, "is_Rational", False) or not exponent.is_negative:
+        return None
+    p = -exponent
+    a_value = _safe_float(lower)
+    if a_value is None or a_value <= 0:
+        return None
+
+    v_lat = _to_latex(var_sym)
+    p_tex = _to_latex(p)
+    a_tex = lower_latex
+    expr_tex = _to_latex(expr)
+    t_sym = sp.Symbol("t", positive=True)
+    t_tex = _to_latex(t_sym)
+
+    steps.append(
+        f"ปริพันธ์ไม่ตรงแบบชนิดที่ 1 (ขอบบนเป็นอนันต์) และอยู่ในรูปปริพันธ์ $p$: "
+        f"$\\int_{{{a_tex}}}^{{\\infty}} {expr_tex} \\, d{v_lat}$ โดยมี $p = {p_tex}$ "
+        f"เกณฑ์การลู่เข้า: ลู่เข้าเมื่อ $p > 1$ และลู่ออกเมื่อ $p \\le 1$"
+    )
+
+    if p == 1:
+        anti_tex = f"\\ln {v_lat}"
+        diff_tex = f"\\ln {t_tex}" if lower == 1 else f"\\ln {t_tex} - \\ln {a_tex}"
+        steps.append(
+            f"หาปฏิยานุพันธ์และแทนค่าขอบเขต:\n"
+            f"$$\\left[ {anti_tex} \\right]_{{{a_tex}}}^{{t}} = {diff_tex}$$"
+        )
+        steps.append(
+            f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
+            f"$$\\lim_{{t \\to \\infty}} \\left( {diff_tex} \\right) = +\\infty$$"
+        )
+        steps.append(
+            "สรุปผลลัพธ์: ลิมิตไม่มีค่าจำกัดเมื่อ $t \\to \\infty$ "
+            "ดังนั้นปริพันธ์ **ลู่ออก (Diverges)**"
+        )
+        status = "divergent"
+        res_val = sp.oo
+        result = None
+        value_latex = "\\text{diverges}"
+    else:
+        anti = sp.Pow(var_sym, 1 - p) / (1 - p)
+        anti_tex = _to_latex(anti)
+        diff_t = sp.simplify(anti.subs(var_sym, t_sym) - anti.subs(var_sym, lower))
+        diff_tex = _to_latex(diff_t)
+        steps.append(
+            f"หาปฏิยานุพันธ์ด้วยสูตรกำลัง: $\\int {v_lat}^{{-p}} \\, d{v_lat} = "
+            f"\\frac{{{v_lat}^{{1-p}}}}{{1-p}}$ เมื่อ $p \\ne 1$ และแทนค่าขอบเขต:\n"
+            f"$$\\left[ {anti_tex} \\right]_{{{a_tex}}}^{{t}} = {diff_tex}$$"
+        )
+        if p > 1:
+            res_val = _to_real_roots(sp.simplify(anti.subs(var_sym, lower) * -1))
+            result = _safe_float(res_val)
+            value_latex = _to_latex(res_val)
+            steps.append(
+                f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
+                f"$$\\lim_{{t \\to \\infty}} \\left( {diff_tex} \\right) = {value_latex}$$"
+            )
+            steps.append(
+                f"สรุปผลลัพธ์: ลิมิตมีค่าจริงจำกัด เท่ากับ "
+                f"${_format_approx_eq(value_latex, result)}$ "
+                "ดังนั้นปริพันธ์ **ลู่เข้า (Converges)**"
+            )
+            status = "finite"
+        else:
+            res_val = sp.oo
+            result = None
+            value_latex = "\\text{diverges}"
+            steps.append(
+                f"คำนวณค่าลิมิตเมื่อ $t \\to \\infty$:\n"
+                f"$$\\lim_{{t \\to \\infty}} \\left( {diff_tex} \\right) = +\\infty$$"
+            )
+            steps.append(
+                "สรุปผลลัพธ์: ลิมิตไม่มีค่าจำกัดเมื่อ $t \\to \\infty$ "
+                "ดังนั้นปริพันธ์ **ลู่ออก (Diverges)**"
+            )
+            status = "divergent"
+
+    latex_str = f"\\int_{{{a_tex}}}^{{{bound_latex}}} {expr_tex} \\, d{v_lat} = {value_latex}"
+    return {
+        "ok": True,
+        "result": result,
+        "latex": latex_str,
+        "steps": steps,
+        "expr": expr,
+        "value_expr": res_val,
+        "error": None,
+        "status": status,
+        "interior_singularities": [],
+        "variable": str(var_sym.name),
+    }
 
 
 def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: float | int | str | sp.Expr | None = None) -> dict:
@@ -660,6 +772,17 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
         steps = [
             f"กำหนดโจทย์ปริพันธ์: $\\int_{{{lower_latex}}}^{{{bound_latex}}} \\left({_to_latex(expr)}\\right) \\, d{v_lat}$",
         ]
+
+        # Positive powers of a positive base are real throughout this interval.
+        # Only take the shortcut for a literal power, not a cancelled expression.
+        if expr.is_Pow and upper == sp.oo and lower.is_positive is True and lower.is_finite is True:
+            raw = parse_expr(sanitize_math_input(clean_str), transformations=TRANSFORMATIONS,
+                             local_dict=LOCAL_MATH_DICT, evaluate=False)
+            if all(not term.has(var_sym) or term == var_sym or term.is_Mul or
+                   (term.is_Pow and term.exp.is_number) for term in sp.preorder_traversal(raw)):
+                fast_result = _fast_p_integral(expr, var_sym, lower, upper, lower_latex, bound_latex, steps)
+                if fast_result is not None:
+                    return fast_result
 
         if _is_outside_real_domain(expr, var_sym, lower, upper):
             steps.append(
@@ -1135,7 +1258,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                             f"เงื่อนไขโดเมนและการลู่เข้า: พบส่วนย่อยที่ลู่ออกที่จุด {div_pts_str} ตามนิยามทางคณิตศาสตร์ หากมีส่วนย่อยอย่างน้อย 1 ช่วงลู่ออก "
                             "ปริพันธ์ไม่ตรงแบบทั้งหมดจะถือว่า **ลู่ออก** (ไม่สามารถนำค่าของช่วงอื่นหรือ $\\pm\\infty$ มาหักล้างกันได้)"
                         )
-                        steps.append(f"ผลลัพธ์: ปริพันธ์นี้ลู่ออก เนื่องจากส่วนย่อยที่ {div_pts_str} ไม่มีลิมิตจำกัด")
+                        steps.append(f"ผลลัพธ์: ปริพันธ์นี้ลู่ออก เนื่องจากส่วนย่อยที่ {div_pts_str} ไม่ลู่เข้าสู่ค่าจำกัด")
                     else:
                         steps.append(
                             "เงื่อนไขโดเมนและการลู่เข้า: ตามนิยามทางคณิตศาสตร์ หากมีส่วนย่อยอย่างน้อย 1 ช่วงลู่ออก "

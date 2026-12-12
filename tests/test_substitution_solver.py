@@ -241,8 +241,8 @@ class TestSolveSubstitution:
         assert "cos(x)" in cands_tan
         assert cands_tan[0] == "cos(x)"
 
-    def test_verify_user_u_rejects_spurious_reciprocal(self):
-        """การใส่ u = 1/x กับโจทย์ที่ไม่เข้าพวกต้องถูกปฏิเสธเป็น incompatible"""
+    def test_verify_user_u_reciprocal_scope(self):
+        """ตรวจการแทนแบบส่วนกลับและแยกกรณีที่ระบบยังไม่รองรับ"""
         from utils.substitution_solver import verify_user_u_substitution
         res_lin = verify_user_u_substitution("1/(2*x+1)", "1/x")
         assert res_lin["ok"] is False
@@ -253,7 +253,9 @@ class TestSolveSubstitution:
         assert res_loglog["status"] == "incompatible"
 
         res_basic = verify_user_u_substitution("1/x", "1/x")
-        assert res_basic["ok"] is False
+        assert res_basic["ok"] is True
+        assert res_basic["status"] == "algebraic_adjustment"
+        assert str(res_basic["integrand_u"]) == "-1/u"
 
     def test_step_titles_do_not_duplicate_prefix(self):
         """ข้อความขั้นตอนต้องไม่มี 'ขั้นที่ 1:' นำหน้าซ้ำซ้อน"""

@@ -16,6 +16,7 @@ from utils.special_functions import has_special_function
 from utils.substitution_solver import (
     SPECIAL_FUNCS,
     _detect_u_candidate,
+    _derivative_matches,
     _get_domain_note,
     _to_latex,
     _wrap_new_logs,
@@ -125,6 +126,137 @@ def _simplify_tan_logs(expr: sp.Expr) -> sp.Expr:
         return expr
 
 
+def _match_sec2_linear_parts(expr: sp.Expr, var: sp.Symbol):
+    """Match coef*var*sec(a*var+b)**2 with a real, nonzero constant slope.
+
+    Returns (coef, arg, slope) for arg = slope*var + offset, or None.
+    The equivalent coef*var/cos(a*var+b)**2 form is accepted too.
+    """
+    if not expr.is_Mul:
+        return None
+
+    coef = sp.Integer(1)
+    core = []
+    for factor in expr.as_ordered_factors():
+        if factor.is_number:
+            coef *= factor
+        else:
+            core.append(factor)
+    if len(core) != 2:
+        return None
+
+    if core[0] == var:
+        sec_factor = core[1]
+    elif core[1] == var:
+        sec_factor = core[0]
+    else:
+        return None
+
+    arg = None
+    if sec_factor.is_Pow and sec_factor.exp == 2 and isinstance(sec_factor.base, sp.sec):
+        arg = sec_factor.base.args[0]
+    elif (
+        sec_factor.is_Pow
+        and sec_factor.exp == -2
+        and getattr(sec_factor.base, "func", None) is sp.cos
+    ):
+        arg = sec_factor.base.args[0]
+    if arg is None or coef.is_zero or coef.is_real is not True:
+        return None
+
+    try:
+        poly = sp.Poly(arg, var)
+        if poly.degree() != 1:
+            return None
+        slope = poly.coeff_monomial(var)
+        offset = poly.coeff_monomial(1)
+    except Exception:
+        return None
+
+    if slope.is_zero is not False or slope.is_real is not True or offset.is_real is not True:
+        return None
+    return coef, arg, slope
+
+
+def _solve_sec2_linear_parts(
+    expr: sp.Expr, var: sp.Symbol, v_lat: str, domain_note: str
+) -> dict | None:
+    """Fast elementary solution for coef*var*sec(a*var+b)**2, with real Abs log steps."""
+    matched = _match_sec2_linear_parts(expr, var)
+    if matched is None:
+        return None
+
+    coef, arg, slope = matched
+    u_p = var
+    dv_p = sp.sec(arg) ** 2
+    du_p = sp.Integer(1)
+    v_p = sp.tan(arg) / slope
+    remainder = v_p * du_p
+    # int tan(arg)/slope dx = -(1/slope**2) ln|cos(arg)|, valid on each interval with cos(arg) != 0.
+    rem_integral = -sp.log(sp.Abs(sp.cos(arg))) / slope**2
+    result = coef * (u_p * v_p - rem_integral)
+
+    expr_lat = _to_latex(expr)
+    u_lat = _to_latex(u_p)
+    dv_lat = _to_latex(dv_p)
+    du_lat = _to_latex(du_p)
+    v_expr_lat = _to_latex(v_p)
+    rem_lat = _to_latex(remainder)
+    rem_integral_lat = _to_latex(rem_integral)
+    arg_lat = _to_latex(arg)
+    slope_lat = _to_latex(slope)
+    result_lat = _to_latex(result)
+
+    steps = [
+        f"กำหนดโจทย์ปริพันธ์: $\\int {expr_lat} \\, d{v_lat}$",
+        "เลือกวิธี: การหาปริพันธ์ทีละส่วน (By Parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$",
+        (
+            "วิเคราะห์รูปแบบ: เลือกตัวแปรที่ยกกำลังหนึ่งเป็น $u$ "
+            "เพื่อให้ดีกรีลดลงเมื่อหาอนุพันธ์ และเลือกกำลังสองของฟังก์ชันซีแคนต์ (T) เป็น $dv$ "
+            f"ใช้สูตรบนช่วงที่ $\\cos({arg_lat}) \\neq 0$"
+        ),
+        (
+            "กำหนดตัวแปรและหาอนุพันธ์:\n"
+            f"- กำหนด $u = {u_lat} \\implies du = {du_lat} \\, d{v_lat}$\n"
+            f"- กำหนด $dv = {dv_lat} \\, d{v_lat} \\implies v = \\int {dv_lat} \\, d{v_lat} = {v_expr_lat}$\n"
+            f"โดยใช้ $\\dfrac{{d}}{{d{v_lat}}}\\tan({arg_lat}) = {slope_lat}\\,\\sec^{{2}}({arg_lat})$"
+        ),
+        (
+            "แทนค่าลงในสูตร By Parts:\n"
+            f"$$\\int u \\, dv = uv - \\int v \\, du$$\n"
+            f"$$= \\left({u_lat}\\right)\\left({v_expr_lat}\\right) - \\int \\left({v_expr_lat}\\right)\\left({du_lat}\\right) \\, d{v_lat}$$"
+        ),
+        (
+            f"คำนวณปริพันธ์ที่เหลือ: $\\int {rem_lat} \\, d{v_lat} = {rem_integral_lat}$\n"
+            f"เขียน $\\ln\\left|\\cos({arg_lat})\\right|$ ด้วยค่าสัมบูรณ์ เพราะ $\\cos({arg_lat})$ "
+            "เป็นได้ทั้งบวกและลบ และสูตรนี้ใช้ได้ทุกช่วงที่ $\\cos(" + arg_lat + ") \\neq 0$"
+        ),
+        f"สรุปผลลัพธ์: $\\int {expr_lat} \\, d{v_lat} = {result_lat} + C$",
+        domain_note,
+    ]
+
+    if coef != 1:
+        steps.insert(1, f"แยกตัวคูณคงตัว: นำ ${_to_latex(coef)}$ ออกนอกปริพันธ์ แล้วคูณกลับในขั้นสรุป")
+
+    return {
+        "ok": True,
+        "result": result,
+        "latex": f"\\int {expr_lat} \\, d{v_lat} = {result_lat} + C",
+        "steps": steps,
+        "status": "elementary",
+        "warning": None,
+        "error": None,
+        "variable": str(var.name),
+        "parts_info": {
+            "u": u_p,
+            "dv": dv_p,
+            "du": du_p,
+            "v": v_p,
+            "remainder": remainder,
+        },
+    }
+
+
 def detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, sp.Expr, str, bool] | None:
     """Identify decomposition expr = u * v' for integration by parts using LIATE rule.
 
@@ -165,7 +297,7 @@ def detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, 
         u_cand = sp.Mul(*exp_factors)
         dv_cand = sp.Mul(*trig_factors)
         if u_cand * dv_cand == expr:
-            return u_cand, dv_cand, "ฟังก์ชันเอกซ์โพเนนเชียลคูณกับตรีโกณมิติ (อินทิเกรตแบบวนลูป Cyclic Integration)", True
+            return u_cand, dv_cand, "ฟังก์ชันเอกซ์โพเนนเชียลคูณกับตรีโกณมิติ (Cyclic: เมื่อหาปริพันธ์ทีละส่วนซ้ำจะได้ปริพันธ์เดิมกลับมา จึงย้ายข้างแก้สมการ)", True
 
     return None
 
@@ -209,6 +341,11 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
 
         v_lat = _to_latex(var_sym)
         domain_note = _get_domain_note(expr, var_sym)
+
+        fast_sec2 = _solve_sec2_linear_parts(expr, var_sym, v_lat, domain_note)
+        if fast_sec2 is not None:
+            return fast_sec2
+
         antideriv = sp.integrate(expr, var_sym)
 
         has_special = (
@@ -224,7 +361,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                 "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                 "steps": [
                     f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                    "ข้อสังเกตเชิงแนวคิด: ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน (Non-Elementary Antiderivative) ตามทฤษฎีบทของ Liouville จึงไม่สามารถหาคำตอบในรูปมูลฐานด้วยวิธีอินทิเกรตทีละส่วนหรือสูตรพื้นฐานได้",
+                    "ข้อสังเกตเชิงแนวคิด: ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน (Non-Elementary Antiderivative) ตามทฤษฎีบทของ Liouville จึงไม่สามารถหาคำตอบในรูปมูลฐานด้วยวิธีหาปริพันธ์ทีละส่วนหรือสูตรพื้นฐานได้",
                     f"ผลลัพธ์อยู่ในรูปฟังก์ชันพิเศษระดับสูง: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                     domain_note,
                 ],
@@ -258,7 +395,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                         domain_note,
                     ],
                     "status": "better_suited_for_substitution",
-                    "warning": "โจทย์ข้อนี้เหมาะสมกับการใช้การแทนตัวแปร u มากกว่าการอินทิเกรตทีละส่วน",
+                    "warning": "โจทย์ข้อนี้เหมาะสมกับการใช้การแทนตัวแปร u มากกว่าการหาปริพันธ์ทีละส่วน",
                     "error": None,
                     "variable": str(var_sym.name),
                     "parts_info": None,
@@ -276,7 +413,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                 "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                 "steps": [
                     f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                    "ข้อสังเกต: โจทย์ข้อนี้ไม่ได้อยู่ในรูปผลคูณของสองฟังก์ชันที่ต้องใช้วิธี By Parts โดยตรง สามารถอินทิเกรตด้วยสูตรพื้นฐานได้",
+                    "ข้อสังเกต: โจทย์ข้อนี้ไม่ได้อยู่ในรูปผลคูณของสองฟังก์ชันที่ต้องใช้วิธี By Parts โดยตรง สามารถหาปริพันธ์ด้วยสูตรพื้นฐานได้",
                     f"สรุปผลลัพธ์: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                     domain_note,
                 ],
@@ -317,9 +454,9 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
 
             steps = [
                 f"กำหนดโจทย์ปริพันธ์: $\\int {expr_lat} \\, d{v_lat}$",
-                f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
+                f"วิเคราะห์การเลือกตัวแปร: {parts_reason}",
                 (
-                    f"การอินทิเกรตทีละส่วนรอบที่ 1 (First Integration by Parts):\n"
+                    f"การหาปริพันธ์ทีละส่วนรอบที่ 1 (First Integration by Parts):\n"
                     f"กำหนด $I = \\int {expr_lat} \\, d{v_lat}$\n"
                     f"- ให้ $u = {u1_lat} \\implies du = {du1_lat} \\, d{v_lat}$\n"
                     f"- ให้ $dv = {_to_latex(dv_p)} \\, d{v_lat} \\implies v = {v1_lat}$\n"
@@ -327,7 +464,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                     f"$$I = ({u1_lat})({v1_lat}) - \\int ({v1_lat})({du1_lat}) \\, d{v_lat}$$"
                 ),
                 (
-                    f"การอินทิเกรตทีละส่วนรอบที่ 2 (Second Integration by Parts):\n"
+                    f"การหาปริพันธ์ทีละส่วนรอบที่ 2 (Second Integration by Parts):\n"
                     f"ทำ By Parts ซ้ำกับก้อนปริพันธ์ $\\int ({v1_lat})({du1_lat}) \\, d{v_lat}$ โดยคงบทบาทตัวแปรเดิม:\n"
                     f"- ให้ $u = {u2_lat} \\implies du = {du2_lat} \\, d{v_lat}$\n"
                     f"- ให้ $dv = {_to_latex(dv2)} \\, d{v_lat} \\implies v = {v2_lat}$\n"
@@ -355,7 +492,12 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                         pass
             rem_integral = _simplify_tan_logs(rem_integral)
 
-            if rem_integral.has(sp.Integral) or antideriv.has(sp.Integral):
+            constructed = _clean_trig(sp.simplify(u_p * v_p - rem_integral))
+            if not rem_integral.has(sp.Integral) and _derivative_matches(constructed, expr, var_sym):
+                # Prefer the answer built by the displayed By Parts steps when it is verified;
+                # sp.integrate may return a Piecewise/Meijer G form that does not match them.
+                antideriv = constructed
+            elif rem_integral.has(sp.Integral) or antideriv.has(sp.Integral):
                 if not rem_integral.has(sp.Integral):
                     antideriv = _clean_trig(u_p * v_p - rem_integral)
                 else:
@@ -365,7 +507,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                         "latex": "",
                         "steps": [
                             f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                            f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
+                            f"วิเคราะห์การเลือกตัวแปร: {parts_reason}",
                             f"เมื่อแทนค่าลงในสูตร By Parts ระบบยังหาปฏิยานุพันธ์ของ $\\int {_to_latex(v_du)} \\, d{v_lat}$ ไม่ได้",
                         ],
                         "status": "unsupported",
@@ -387,8 +529,8 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             rem_integral_disp = _wrap_new_logs(_clean_trig(rem_integral), v_du)
             steps = [
                 f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                f"เลือกวิธี: การอินทิเกรตทีละส่วน (Integration by parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$",
-                f"วิเคราะห์ตามกฎ LIATE: {parts_reason}",
+                f"เลือกวิธี: การหาปริพันธ์ทีละส่วน (By Parts) ตามสูตร $\\int u \\, dv = uv - \\int v \\, du$",
+                f"วิเคราะห์การเลือกตัวแปร: {parts_reason}",
                 f"กำหนดตัวแปรและหาอนุพันธ์:\n"
                 f"- กำหนด $u = {_to_latex(u_p)} \\implies du = {_to_latex(du_p)} \\, d{v_lat}$\n"
                 f"- กำหนด $dv = {_to_latex(dv_p)} \\, d{v_lat} \\implies v = \\int {_to_latex(dv_p)} \\, d{v_lat} = {_to_latex(v_p)}$",

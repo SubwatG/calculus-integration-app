@@ -6,9 +6,12 @@ from utils.special_functions import describe_special_functions, special_function
 from utils.sympy_solver import compute_limit, detect_variable, differentiate, integrate
 from utils.theme import render_hero
 
-render_hero("เครื่องคิดเลขแคลคูลัส", "คำนวณอินทิเกรต อนุพันธ์ และลิมิต พร้อมแจกแจงวิธีทำทีละขั้นตอนด้วย SymPy")
+render_hero("เครื่องคิดเลขแคลคูลัส", "หาปริพันธ์ อนุพันธ์ และลิมิต พร้อมแสดงวิธีทำ")
 
 op_options = ["อินทิเกรต", "อนุพันธ์", "ลิมิต"]
+def _operation_label(value):
+    return "ปริพันธ์" if value == op_options[0] else value
+
 if "solver_op" not in st.session_state:
     st.session_state["solver_op"] = "อินทิเกรต"
 
@@ -46,11 +49,11 @@ with col_op:
     if hasattr(st, "segmented_control"):
         operation = st.segmented_control(
             "ประเภทการคำนวณ",
-            op_options,
+            op_options, format_func=_operation_label,
             key="solver_op",
         )
     else:
-        operation = st.selectbox("ประเภทการคำนวณ", op_options, key="solver_op")
+        operation = st.selectbox("ประเภทการคำนวณ", op_options, format_func=_operation_label, key="solver_op")
 
 # Point input for limit
 point_val = 0.0
@@ -178,18 +181,18 @@ if res:
                     check_block = (
                         f"- **การตรวจสอบความถูกต้อง:** ตรวจสอบได้ทันทีโดยการหาอนุพันธ์กลับคืน:\n"
                         f"  $$\\frac{{d}}{{d{res_var}}}\\left[ {res_tex} + C \\right] = {check_diff_tex}$$\n"
-                        f"  จะเห็นว่าได้ตัวถูกอินทิเกรตกลับมาตรงกันพอดี"
+                        f"  ได้ฟังก์ชันที่โจทย์กำหนดกลับมา"
                         if check_diff_tex
                         else ""
                     )
                     st.markdown(
                         f"**1. ปฏิยานุพันธ์:**\n"
-                        f"- ผลลัพธ์ $F({res_var}) + C$ คือฟังก์ชันต้นแบบที่มีความชันเท่ากับฟังก์ชันตัวถูกอินทิเกรตเดิม\n"
+                        f"- ผลลัพธ์ $F({res_var}) + C$ เป็นปฏิยานุพันธ์ของฟังก์ชันที่โจทย์กำหนด\n"
                         f"{check_block}"
                     )
                 with col_exp2:
                     st.markdown(
-                        f"**2. ค่าคงตัวของการอินทิเกรต $+ C$:**\n"
+                        f"**2. ค่าคงตัวของการหาปริพันธ์ $+ C$:**\n"
                         f"- เนื่องจากอนุพันธ์ของค่าคงที่ใดๆ มีค่าเป็น $0$ เสมอ ($\\frac{{d}}{{d{res_var}}}[C] = 0$) คำตอบจึงเป็น **กลุ่มของกราฟเส้นโค้ง (Family of Curves)**\n"
                         f"- ทุกเส้นกราฟมีรูปร่างและความชันเท่ากัน ณ ตำแหน่ง ${res_var}$ เดียวกัน แต่เลื่อนขนานขึ้น-ลงตามแกนตั้งตามระดับค่า $C$ ที่แตกต่างกัน\n"
                         f"- **การนำไปประยุกต์ใช้:** ใช้หาฟังก์ชันระยะทางจากความเร็ว ($s(t) = \\int v(t)\\,dt$), การคำนวณพื้นที่ใต้กราฟเมื่อกำหนดช่วง $[a, b]$, และการแก้สมการเชิงอนุพันธ์"
@@ -227,20 +230,20 @@ if res:
                     status = res.get("status")
                     res_val_tex = format_inverse_trig(sp.latex(res['result'])) if res.get("result") is not None else ""
                     if status == "finite":
-                        status_desc = f"ลู่เข้าสู่จำนวนจริงจำกัด ${res_val_tex}$ (กราฟจากฝั่งซ้ายและขวาวิ่งมาบรรจบที่ระดับความสูงเดียวกัน)"
+                        status_desc = f"ลิมิตมีค่าเท่ากับ ${res_val_tex}$"
                     elif status == "infinite":
-                        status_desc = f"ลู่ไปสู่ทิศทางอนันต์ (${res_val_tex}$) ฟังก์ชันพุ่งขึ้นหรือลงอย่างไร้ขอบเขต เกิดเส้นกำกับแนวดิ่ง ${res_var} = {pt_disp}$"
+                        status_desc = "ค่าฟังก์ชันเพิ่มขึ้นหรือลดลงโดยไม่มีขอบเขต จึงไม่มีค่าจำกัด"
                     elif status == "dne" and res.get("has_real_approach") is False:
                         if res.get("defined_at_point"):
                             status_desc = "ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดเป้าหมายเท่านั้น ไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
                         else:
                             status_desc = "ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดเป้าหมายและในย่านใกล้เคียง จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้"
                     elif status == "dne" and res.get("is_oscillating"):
-                        status_desc = "ไม่มีลิมิตสองด้าน เพราะค่าฟังก์ชันอย่างน้อยหนึ่งด้านแกว่งและไม่ลู่เข้าสู่ค่าเดียว"
+                        status_desc = "ลิมิตสองด้านหาค่าไม่ได้ เพราะค่าฟังก์ชันอย่างน้อยหนึ่งด้านแกว่งและไม่ลู่เข้าสู่ค่าเดียว"
                     elif status == "dne":
                         left_tex = format_inverse_trig(sp.latex(res["left_limit"]))
                         right_tex = format_inverse_trig(sp.latex(res["right_limit"]))
-                        status_desc = f"ไม่มีลิมิตสองด้าน (หาค่าไม่ได้) เพราะลิมิตทางซ้าย ${left_tex}$ ไม่เท่ากับลิมิตทางขวา ${right_tex}$"
+                        status_desc = f"ลิมิตสองด้านหาค่าไม่ได้ เพราะลิมิตทางซ้าย ${left_tex}$ ไม่เท่ากับลิมิตทางขวา ${right_tex}$"
                     elif status in ("left_only", "right_only"):
                         side = "ซ้าย" if status == "left_only" else "ขวา"
                         status_desc = f"โดเมนจริงมีจุดให้เข้าใกล้จากทาง{side}เท่านั้น จึงแสดงลิมิตด้านเดียว"

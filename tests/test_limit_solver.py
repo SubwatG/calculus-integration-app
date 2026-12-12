@@ -81,7 +81,7 @@ class TestComputeLimitNear:
         assert res["left_limit"] == -sp.oo
         assert res["right_limit"] == sp.oo
         assert "\\neq" in res["steps"][-1]
-        assert "ไม่มีลิมิต" in res["steps"][-1]
+        assert "หาค่าไม่ได้" in res["steps"][-1]
 
     def test_one_sided_domain_boundary_sqrt(self):
         res = compute_limit_near("sqrt(x)", 0)
@@ -214,7 +214,7 @@ class TestPedagogicalHierarchy:
         assert "เส้นกำกับแนวดิ่ง" in text
         assert "พิจารณาลิมิตทางซ้าย" in text
         assert "พิจารณาลิมิตทางขวา" in text
-        assert "ไม่มีลิมิต" in res["steps"][-1]
+        assert "หาค่าไม่ได้" in res["steps"][-1]
         assert "\\neq" in res["steps"][-1]
 
     def test_level4_infinite_asymptote_same_sign(self):
@@ -235,7 +235,7 @@ class TestPedagogicalHierarchy:
         assert "ค่าสัมบูรณ์" in text
         assert "พิจารณาลิมิตทางซ้าย" in text
         assert "พิจารณาลิมิตทางขวา" in text
-        assert "ไม่มีลิมิต" in res["steps"][-1]
+        assert "หาค่าไม่ได้" in res["steps"][-1]
 
     def test_level5_absolute_value_shifted_dne(self):
         res = compute_limit_near("abs(x-2)/(x-2)", 2)
@@ -243,7 +243,7 @@ class TestPedagogicalHierarchy:
         assert res["result"] is None
         text = _steps_text(res)
         assert "ค่าสัมบูรณ์" in text
-        assert "ไม่มีลิมิต" in res["steps"][-1]
+        assert "หาค่าไม่ได้" in res["steps"][-1]
 
     def test_level5_absolute_value_continuous_point(self):
         res = compute_limit_near("abs(x)", 0)
@@ -386,7 +386,7 @@ class TestDomainAwareOneSidedLimits:
         assert (res["left_limit"], res["right_limit"]) == (1, 0)
         left_step = res["steps"][2]
         assert r"2^{\frac{1}{x}} \to 0" in left_step
-        assert "ลู่เข้าสู่ 1" in left_step  # whole expression, not the power subterm
+        assert "ลิมิตทางซ้ายเป็น $1$" in left_step  # whole expression, not the power subterm
         assert res["status"] == "dne"
 
     def test_domain_is_decided_arbitrarily_close_to_the_point(self):

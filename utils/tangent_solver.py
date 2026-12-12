@@ -26,6 +26,7 @@ TRANSFORMATIONS = standard_transformations + (
 )
 
 from utils.sympy_solver import (
+    original_domain,
     LOCAL_MATH_DICT,
     _clean_calculus_input,
     _get_variable,
@@ -369,8 +370,20 @@ def compute_tangent(expr_str: str, a: float) -> dict:
         if a_f.is_integer():
             a_sym = sp.Integer(int(a_f))
         else:
-            a_sym = sp.Rational(str(a))
+            a_sym = a if isinstance(a, sp.Expr) and not a.has(sp.Float) else sp.Rational(str(a_f))
         a_lat = _to_latex(a_sym)
+        defined, left, right = original_domain(clean_str, expr, var_sym, a_sym)
+        if not defined or not (left and right):
+            if not defined:
+                message = "นิพจน์เดิมไม่กำหนดที่จุดนี้ จึงไม่มีจุดบนกราฟให้หาเส้นสัมผัส"
+            elif left or right:
+                side = "ซ้าย" if left else "ขวา"
+                message = f"โดเมนของนิพจน์เดิมมีเฉพาะด้าน{side}ใกล้จุดนี้ จึงหาอนุพันธ์สองด้านไม่ได้"
+            else:
+                message = "ไม่มีจุดอื่นในโดเมนใกล้จุดนี้ จึงหาอนุพันธ์ไม่ได้"
+            return {"ok": False, "result": None, "latex": "", "steps": [message],
+                    "expr": expr, "error": message, "variable": var_sym.name,
+                    "status": "undefined_point" if not defined else "non_differentiable"}
         is_vertical = False
         is_cusp = False
 
@@ -537,7 +550,7 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                         f"วิเคราะห์รูปกราฟ: อัตราส่วนผลต่างทางซ้ายลู่สู่ ${_to_latex(left_m)}$ และทางขวาลู่สู่ ${_to_latex(right_m)}$ "
                         f"กราฟจึงมีจุดยอดแหลม (cusp) ที่ {point_lat} "
                         f"โดยเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ เป็นเส้นเดียวกันที่กราฟเข้าใกล้จากทั้งสองด้าน",
-                        f"สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์ได้ที่จุดยอดแหลมนี้ เพราะอัตราส่วนผลต่างไม่มีลิมิตเป็นจำนวนจริงจำกัด "
+                        f"สรุปผลการวิเคราะห์: ที่จุดยอดแหลมนี้หาอนุพันธ์ไม่ได้ เพราะอัตราส่วนผลต่างไม่ลู่เข้าจำนวนจริง "
                         f"แต่กราฟมีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$",
                     ]
                 elif left_kind == "infinite" and right_kind == "infinite":
@@ -549,9 +562,9 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                         side_note,
                         _quotient_line(-1, left_m),
                         _quotient_line(1, right_m),
-                        f"วิเคราะห์รูปกราฟ: ความชันทั้งสองด้านลู่สู่อนันต์ด้วยเครื่องหมายเดียวกัน "
+                        f"วิเคราะห์รูปกราฟ: อัตราส่วนผลต่างทั้งสองด้านเพิ่มขึ้นโดยไม่มีขอบเขตด้วยเครื่องหมายเดียวกัน "
                         f"กราฟมีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ ที่ {point_lat}",
-                        f"สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์ได้เพราะความชันไม่มีค่าจำกัดเป็นจำนวนจริง "
+                        f"สรุปผลการวิเคราะห์: หาอนุพันธ์ไม่ได้ เพราะอัตราส่วนผลต่างไม่ลู่เข้าจำนวนจริง "
                         f"แต่เส้นสัมผัสแนวดิ่งคือ ${v_lat} = {a_lat}$",
                     ]
                 elif left_kind == "finite" and right_kind == "finite":
@@ -570,7 +583,7 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                             _quotient_line(-1, left_m),
                             _quotient_line(1, right_m),
                             f"สรุปผลการวิเคราะห์: เนื่องจาก $f'_-({a_lat}) = {_to_latex(left_m)} \\neq {_to_latex(right_m)} = f'_+({a_lat})$ "
-                            f"กราฟมีจุดมุมหัก (Corner Point) ฟังก์ชันจึงหาอนุพันธ์ไม่ได้และไม่มีเส้นสัมผัส",
+                            f"ฟังก์ชันจึงหาอนุพันธ์ที่จุดนี้ไม่ได้ และไม่มีเส้นสัมผัสเส้นเดียวที่ใช้ได้ทั้งสองด้าน",
                         ]
                 elif {left_kind, right_kind} == {"finite", "infinite"}:
                     status = "non_differentiable"
@@ -580,9 +593,9 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                         side_note,
                         _quotient_line(-1, left_m),
                         _quotient_line(1, right_m),
-                        "วิเคราะห์รูปกราฟ: ความชันด้านหนึ่งเป็นจำนวนจริงจำกัด แต่อีกด้านลู่สู่อนันต์ "
-                        "จึงไม่มีเส้นตรงเส้นเดียวที่สัมผัสกราฟทั้งสองด้าน",
-                        "สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์ได้ที่จุดนี้ และไม่มีเส้นสัมผัสที่มีความชันเป็นจำนวนจริงจำกัด",
+                        "วิเคราะห์รูปกราฟ: อัตราส่วนผลต่างด้านหนึ่งมีค่าจำกัดเป็นจำนวนจริง แต่อีกด้านเพิ่มขึ้นหรือลดลงโดยไม่มีขอบเขต "
+                        "จึงไม่มีเส้นตรงเส้นเดียวที่ใช้เป็นเส้นสัมผัสได้ทั้งสองด้าน",
+                        "สรุปผลการวิเคราะห์: ฟังก์ชันนี้หาอนุพันธ์ที่จุดดังกล่าวไม่ได้",
                     ]
                 else:
                     status = "unsupported"
@@ -607,9 +620,9 @@ def compute_tangent(expr_str: str, a: float) -> dict:
                     steps = base_steps + [
                         domain_note,
                         _quotient_line(direction, side_m),
-                        f"วิเคราะห์รูปกราฟ: ความชันจากด้าน{side_name}ลู่สู่อนันต์ "
+                        f"วิเคราะห์รูปกราฟ: อัตราส่วนผลต่างจากด้าน{side_name}ไม่มีขอบเขต (ความชันของเส้นตัดไม่ลู่เข้าจำนวนจริงใด ๆ) "
                         f"กราฟมีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ จากด้าน{side_name}",
-                        f"สรุปผลการวิเคราะห์: ฟังก์ชันไม่หาอนุพันธ์แบบสองข้างที่จุดปลายโดเมนนี้ "
+                        f"สรุปผลการวิเคราะห์: ที่ปลายโดเมนนี้หาอนุพันธ์แบบสองข้างไม่ได้ "
                         f"แต่มีเส้นสัมผัสแนวดิ่ง ${v_lat} = {a_lat}$ จากด้าน{side_name}",
                     ]
                 elif side_kind == "finite":
@@ -685,11 +698,11 @@ def format_tangent_case_feedback(res: dict) -> tuple[str, str]:
         if value > 0:
             return "success", (
                 f"**สรุป:** ความชันที่จุด a แสดงเป็น {format_tangent_slope(value)} เป็นค่าบวก "
-                "กราฟกำลังเพิ่มขึ้นที่จุดนี้ เส้นสัมผัสจึงชันขึ้นจากซ้ายไปขวา"
+                "เส้นสัมผัสจึงเอียงขึ้นจากซ้ายไปขวา"
             )
         return "success", (
             f"**สรุป:** ความชันที่จุด a แสดงเป็น {format_tangent_slope(value)} เป็นค่าลบ "
-            "กราฟกำลังลดลงที่จุดนี้ เส้นสัมผัสจึงลาดลงจากซ้ายไปขวา"
+            "เส้นสัมผัสที่จุดนี้จึงลาดลงจากซ้ายไปขวา"
         )
 
     if status == "vertical" or res.get("is_vertical"):
@@ -698,9 +711,10 @@ def format_tangent_case_feedback(res: dict) -> tuple[str, str]:
             "ความชันไม่มีค่าจำกัดเป็นจำนวนจริง ณ จุดนี้"
         )
     if status == "non_differentiable":
+        if res.get("ok") is False:
+            return "warning", "**สรุป:** หาอนุพันธ์สองด้านไม่ได้ จึงไม่แสดงเส้นสัมผัสจากรูปที่ลดทอนแล้ว"
         return "warning", (
-            "**สรุป:** ระบบรายงานว่าฟังก์ชันหาอนุพันธ์ไม่ได้ที่จุดนี้ "
-            "จึงไม่มีเส้นสัมผัสที่มีความชันเป็นจำนวนจริงจำกัด "
+            "**สรุป:** ฟังก์ชันนี้หาอนุพันธ์ที่จุดดังกล่าวไม่ได้ "
             "เปิดวิธีทำเพื่อดูพฤติกรรมของอัตราส่วนผลต่างจากแต่ละด้าน"
         )
     if status == "undefined_point":

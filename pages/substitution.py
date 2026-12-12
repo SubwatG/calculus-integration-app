@@ -1,4 +1,4 @@
-"""pages/substitution.py : การอินทิเกรตโดยการแทนตัวแปร (Integration by Substitution)
+"""pages/substitution.py : การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)
 
 ออกแบบเพื่อสร้างแนวคิดการตัดสินใจเลือกตัวแปร u และ du พร้อมระบบปลดล็อควิธีทำ (Active Scaffolding)
 ครอบคลุมทั้งรูปแบบฟังก์ชันยกกำลัง ตัวส่วน ตรีโกณมิติ และการจัดรูปพีชคณิต
@@ -19,7 +19,7 @@ from utils.substitution_solver import (
 from utils.theme import render_hero
 
 render_hero(
-    "การอินทิเกรตโดยการแทนตัวแปร (Integration by Substitution)",
+    "การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)",
     "หลักการและขั้นตอนการเลือกตัวแปร u และ du เพื่อลดรูปปริพันธ์ให้อยู่ในรูปพื้นฐาน",
 )
 # Custom Tactile Bauhaus styling & responsive table protection (matching Quiz UX)
@@ -262,7 +262,7 @@ with tab_user:
             ver_res = verify_user_u_substitution(expr_input, u_input_val)
             st.divider()
 
-            if ver_res["status"] == "direct":
+            if ver_res["status"] in ("direct", "radical"):
                 st.success(f"**{ver_res['status_th']}** : {ver_res['message']}")
                 st.markdown("##### ผลลัพธ์สุดท้าย")
                 render_latex(ver_res["latex"])
@@ -312,7 +312,7 @@ with tab_auto:
                 elif res.get("status") == "non_elementary":
                     st.warning("ฟังก์ชันนี้ไม่มีปฏิยานุพันธ์ในรูปฟังก์ชันมูลฐาน")
                 elif res.get("method") == "by_parts":
-                    st.warning("ข้อสังเกต: โจทย์ข้อนี้ไม่สามารถแก้ด้วยการแทนตัวแปร u ได้ แนะนำให้ใช้วิธีการอินทิเกรตทีละส่วน (Integration by Parts)")
+                    st.warning("ข้อสังเกต: โจทย์ข้อนี้ไม่สามารถแก้ด้วยการแทนตัวแปร u ได้ แนะนำให้ใช้วิธีการหาปริพันธ์ทีละส่วน (Integration by Parts)")
                 elif res.get("u_candidate") is not None:
                     u_c = format_inverse_trig(sp.latex(res["u_candidate"]))
                     du_c = format_inverse_trig(sp.latex(res["du_candidate"]))

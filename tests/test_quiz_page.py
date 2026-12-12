@@ -121,6 +121,21 @@ def test_u2_quiz_manual_reveal_awards_zero_points():
     assert "แสดงเฉลยและวิธีทำ" in info_text
 
 
+def test_manual_reveal_after_wrong_answer_uses_reveal_message():
+    at = AppTest.from_file(QUIZ_PAGE, default_timeout=30).run()
+    question = at.session_state.quiz_questions[0]
+    wrong_index = next(i for i, choice in enumerate(question["choices"]) if choice != question["answer"])
+    at.radio[-1].set_value(wrong_index).run()
+    at.button(key="btn_submit_0").click().run()
+    assert any("ยังไม่ถูกต้อง" in alert.value for alert in at.error)
+
+    at.button(key="btn_force_reveal_0").click().run()
+    assert not at.exception and not at.error
+    assert any("แสดงเฉลยและวิธีทำ" in alert.value for alert in at.info)
+    assert at.session_state.quiz_score == 0
+    assert at.session_state.quiz_user_answers[0] == question["choices"][wrong_index]
+
+
 def test_quiz_all_mode_shows_current_question_chapter_badge():
     from utils.quiz_engine import get_quiz_topic_label
 

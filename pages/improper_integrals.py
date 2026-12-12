@@ -13,7 +13,7 @@ from utils.special_functions import special_functions_in
 from utils.theme import inject_css, render_hero
 
 inject_css()
-render_hero("ปริพันธ์ไม่ตรงแบบ", "สำรวจการลู่เข้าหรือลู่ออกของปริพันธ์บนช่วงอนันต์และจุดที่ฟังก์ชันไม่ต่อเนื่อง")
+render_hero("ปริพันธ์ไม่ตรงแบบ", "สำรวจการลู่เข้าหรือลู่ออกของปริพันธ์บนช่วงอนันต์และจุดที่ฟังก์ชันไม่มีขอบเขต")
 
 # Responsive Table Styling Protection for Mobile
 st.markdown(
@@ -89,7 +89,7 @@ with st.container(border=True):
         """
 | ประเภทการพิจารณา | เงื่อนไขทางคณิตศาสตร์ | พฤติกรรมการลู่เข้า / ลู่ออก |
 | :---: | :--- | :--- |
-| ค่าของลิมิต | $\\lim_{t \\to \\infty} \\int_a^t f(x)\\,dx = L$ | มีค่าจริง = ลู่เข้า (Converges) / หาค่าไม่ได้ = ลู่ออก (Diverges) |
+| ค่าของลิมิต | $\\lim_{t \\to \\infty} \\int_a^t f(x)\\,dx = L$ | ลิมิตมีค่าจำกัด = ลู่เข้า (Converges) / ลิมิตเป็นอนันต์หรือไม่ลู่เข้าค่าเดียว = ลู่ออก (Diverges) |
 | การทดสอบด้วยปริพันธ์พี (p-Integral Test) | $\\int_1^\\infty \\frac{1}{x^p}\\,dx$ บนช่วง $[1, \\infty)$ | ลู่เข้าเมื่อ $p > 1$ และ ลู่ออกเมื่อ $p \\le 1$ |
         """
     )
@@ -109,7 +109,7 @@ def _set_improper_preset(expr_val: str, a_val: str, b_val: str) -> None:
     st.session_state["improper_a_str"] = a_val
     st.session_state["improper_b_str"] = b_val
 
-st.markdown("**ตัวอย่างโจทย์ตามสถานะการคำนวณ:**")
+st.markdown("**ตัวอย่างปริพันธ์ไม่ตรงแบบ:**")
 p_cols = st.columns(4)
 with p_cols[0]:
     st.button("ลู่เข้า: $\\frac{1}{x^2}$ บน $[1, \\infty)$", key="pre_imp_1", width="stretch", on_click=_set_improper_preset, args=("1/x**2", "1", "inf"))
@@ -118,7 +118,7 @@ with p_cols[1]:
 with p_cols[2]:
     st.button("นอกโดเมน: $\\frac{1}{\\sqrt{x(1-x)}}$ บน $[2, 3]$", key="pre_imp_3", width="stretch", on_click=_set_improper_preset, args=("1/sqrt(x*(1-x))", "2", "3"))
 with p_cols[3]:
-    st.button("ระบบยังคำนวณไม่ได้: $\\frac{\\sin(6x+6)}{(x+1)^2}$ บน $[0, \\infty)$", key="pre_imp_4", width="stretch", on_click=_set_improper_preset, args=("sin(6*x + 6)/(x + 1)**2", "0", "inf"))
+    st.button("ฟังก์ชันแกว่งกวัด: $\\frac{\\sin(6x+6)}{(x+1)^2}$ บน $[0, \\infty)$", key="pre_imp_4", width="stretch", on_click=_set_improper_preset, args=("sin(6*x + 6)/(x + 1)**2", "0", "inf"))
 
 expr_input = st.text_input(
     "ฟังก์ชัน f(x)",
@@ -142,7 +142,7 @@ with col_b:
         key="improper_b_str",
     )
 
-st.caption("[คำแนะนำ] รองรับช่วงกึ่งอนันต์ [a, ∞), ช่วงสองฝั่ง (-∞, ∞), และช่วงจำกัด [a, b] ที่มีจุดที่ฟังก์ชันไม่ต่อเนื่องภายในช่วง")
+st.caption("[คำแนะนำ] รองรับช่วงกึ่งอนันต์ [a, ∞), ช่วงสองฝั่ง (-∞, ∞), และช่วงจำกัด [a, b] ที่มีจุดที่ฟังก์ชันไม่มีขอบเขตภายในช่วง")
 
 if not expr_input.strip():
     st.info("กรุณาระบุฟังก์ชัน f(x) หรือคลิกเลือกตัวอย่างด้านบน")
@@ -157,7 +157,7 @@ else:
         render_latex(res["latex"])
         special_names = special_functions_in(res.get("value_expr"))
         if special_names:
-            st.info("**หมายเหตุ:** ไม่มีสูตรอินทิเกรตพื้นฐาน จึงแสดงผลลัพธ์เป็นค่าประมาณ")
+            st.info("**หมายเหตุ:** ไม่มีสูตรการหาปริพันธ์พื้นฐาน จึงแสดงผลลัพธ์เป็นค่าประมาณ")
 
         status = res.get("status")
         if status == "divergent":

@@ -328,7 +328,7 @@ def plot_tangent(
             linestyle="--",
             label=f"Vertical Tangent at {var_name}={a_num:.2f}",
         )
-        title_str = f"Vertical Tangent at {var_name} = {a_num:.2f}  |  Slope m = ∞"
+        title_str = f"Vertical Tangent at {var_name} = {a_num:.2f}  |  Tangent line {var_name} = {a_num:.2f}"
     elif status == "non_differentiable":
         title_str = f"Non-Differentiable at {var_name} = {a_num:.2f}"
     elif status == "finite" and slope is not None:
@@ -1189,9 +1189,9 @@ def plot_tangent_plotly(
             line=dict(color="#D96B27", width=2.2, dash="dash"),
             annotation_text=f"เส้นสัมผัสแนวดิ่ง {var_name}={a_num:.2f}",
         )
-        title_str = f"เส้นสัมผัสแนวดิ่งที่ {var_name} = {a_num:.2f} (ความชัน m = ∞)"
+        title_str = f"เส้นสัมผัสแนวดิ่งที่ {var_name} = {a_num:.2f} (สมการ {var_name} = {a_num:.2f})"
     elif status == "non_differentiable":
-        title_str = f"หาอนุพันธ์ไม่ได้ที่ {var_name} = {a_num:.2f} (จุดหักมุม)"
+        title_str = f"หาอนุพันธ์ไม่ได้ที่ {var_name} = {a_num:.2f}"
     elif status == "finite" and slope is not None:
         ys_tangent = slope * (xs - a_num) + fa
         fig.add_trace(go.Scatter(

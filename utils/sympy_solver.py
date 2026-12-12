@@ -116,6 +116,68 @@ def _parse_input(expr_str: str) -> sp.Expr:
     return parse_expr(clean_str, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
 
 
+def original_domain(text, expr, var, point):
+    """Recover real-domain restrictions erased by simplification."""
+    if not any(t in text for t in ('/', 'log', 'ln', 'sqrt', '**', '^')):
+        return True, True, True
+    raw = parse_expr(sanitize_math_input(text), transformations=TRANSFORMATIONS,
+                     local_dict=LOCAL_MATH_DICT, evaluate=False)
+    if raw.has(sp.Piecewise):
+        return True, True, True
+    defined = left = right = True
+    for node in sp.preorder_traversal(raw):
+        # Leave constraints still present in the evaluated expression to the solver.
+        if not (node.func == sp.log or node.is_Pow) or not node.has(var):
+            continue
+        if expr.has(node.doit()):
+            continue
+        if node.func == sp.log:
+            arg, strict = node.args[0], True
+        elif node.is_Pow:
+            exponent = node.exp.doit() if node.exp.is_number else node.exp
+            if exponent.is_negative and node.base.subs(var, point).is_zero:
+                defined = False
+            if not (exponent.is_Rational and exponent.q % 2 == 0):
+                continue
+            arg, strict = node.base, exponent.is_negative
+        else:
+            continue
+        if arg.free_symbols - {var}:
+            continue
+        value = arg.subs(var, point).doit()
+        if value.is_negative or (strict and value.is_zero):
+            defined = False
+        if value.is_negative:
+            left = right = False
+        elif value.is_zero:
+            h = sp.Dummy('h', positive=True)
+            for side in (-1, 1):
+                lead = arg.subs(var, point + side*h).as_leading_term(h, cdir=1)
+                if lead.is_negative or (strict and lead.is_zero):
+                    if side < 0:
+                        left = False
+                    else:
+                        right = False
+    return defined, left, right
+
+
+def limit_with_domain(text, expr, var, point):
+    data = analyze_finite_limit(expr, var, point)
+    defined, left, right = original_domain(text, expr, var, point)
+    if not defined:
+        data['defined_at_point'] = False
+    if not left or not right:
+        data['has_real_approach'] = left or right
+        data['status'] = 'left_only' if left else 'right_only' if right else 'dne'
+        if not left:
+            data['left_limit'] = None
+        if not right:
+            data['right_limit'] = None
+    if not (defined and left and right):
+        data['restriction'] = 'ใช้รูปที่จัดแล้วเฉพาะในโดเมนของนิพจน์เดิม' + ('' if defined else ' ที่จุดนี้ฟังก์ชันเดิมไม่กำหนด')
+    return data
+
+
 def _get_variable(expr: sp.Expr, default: str = "x") -> sp.Symbol:
     """Auto-detect independent variable in expression:
     - If constant (e.g. 5), returns default (Symbol('x'))
@@ -323,7 +385,7 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
                 res_simp = sp.integrate(simp_expr, var_sym)
                 if not res_simp.has(sp.Integral):
                     steps.append(
-                        f"จัดรูปฟังก์ชันตรีโกณมิติก่อนอินทิเกรต: "
+                        f"จัดรูปฟังก์ชันตรีโกณมิติก่อนหาปริพันธ์: "
                         f"แปลงรูปฟังก์ชันเพื่อให้หาปฏิยานุพันธ์ได้:\n"
                         f"{_to_latex(expr)} = {_to_latex(simp_expr)}"
                     )
@@ -358,12 +420,12 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
             )
             steps.append(
                 f"สรุปผลลัพธ์ปริพันธ์: "
-                f"นำค่าคงที่คูณกลับและใส่ค่าคงที่ของการอินทิเกรต $C$:\n"
+                f"นำค่าคงที่คูณกลับและใส่ค่าคงที่ของการหาปริพันธ์ $C$:\n"
                 f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(result)} + C"
             )
             steps.append(
                 f"ตรวจสอบความถูกต้องโดยการหาอนุพันธ์กลับ: "
-                f"อนุพันธ์ของคำตอบต้องเท่ากับตัวถูกอินทิเกรตเดิม:\n"
+                f"อนุพันธ์ของคำตอบต้องเท่ากับฟังก์ชันที่โจทย์กำหนด:\n"
                 f"\\frac{{d}}{{d{v_lat}}}\\left[{_to_latex(result)} + C\\right] = {_to_latex(expr)}"
             )
         elif expr == var_sym:
@@ -398,7 +460,7 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
             else:
                 steps.append(
                     f"ใช้กฎยกกำลัง: "
-                    f"สูตรอินทิเกรตฟังก์ชันพหุนามและเลขยกกำลัง:\n"
+                    f"สูตรการหาปริพันธ์ฟังก์ชันพหุนามและเลขยกกำลัง:\n"
                     f"\\int {v_lat}^n \\, d{v_lat} = \\frac{{{v_lat}^{{n+1}}}}{{n+1}} + C \\quad (n \\neq -1)"
                 )
                 steps.append(
@@ -419,8 +481,8 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
             terms = expr.as_ordered_terms()
             terms_integrals = " + ".join(f"\\int \\left({_to_latex(term)}\\right) \\, d{v_lat}" for term in terms)
             steps.append(
-                f"ใช้สมบัติเชิงเส้นของการอินทิเกรต: "
-                f"สามารถแยกอินทิเกรตทีละพจน์บวก-ลบได้อิสระ:\n"
+                f"ใช้สมบัติเชิงเส้นของการหาปริพันธ์: "
+                f"แยกหาปริพันธ์ทีละพจน์โดยคงเครื่องหมายเดิม:\n"
                 f"\\int \\left({_to_latex(expr)}\\right) \\, d{v_lat} = {terms_integrals}"
             )
             sub_results = []
@@ -429,13 +491,13 @@ def integrate(expr_str: str, var: str | sp.Symbol | None = None) -> dict[str, An
                 sub_res = _wrap_new_logs(sub_res, term)
                 sub_results.append(f"\\int \\left({_to_latex(term)}\\right) \\, d{v_lat} = {_to_latex(sub_res)}")
             steps.append(
-                f"คำนวณอินทิเกรตทีละพจน์: "
+                f"หาปริพันธ์ทีละพจน์: "
                 f"หาปฏิยานุพันธ์ของแต่ละส่วนประกอบย่อย:\n"
                 + "\n".join(sub_results)
             )
             steps.append(
                 f"รวมผลลัพธ์ทุกพจน์และบวกค่าคงที่ C: "
-                f"รวมผลการอินทิเกรตทั้งหมดเข้าด้วยกัน:\n"
+                f"รวมผลการหาปริพันธ์ทั้งหมดเข้าด้วยกัน:\n"
                 f"\\int \\left({_to_latex(expr)}\\right) \\, d{v_lat} = {_to_latex(result)} + C"
             )
             steps.append(
@@ -841,7 +903,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
 
         try:
             a_sp = to_sympy_point(point)
-            analysis = analyze_finite_limit(expr, var_sym, a_sp)
+            analysis = limit_with_domain(clean_str, expr, var_sym, a_sp)
             left = analysis["left_limit"]
             right = analysis["right_limit"]
             status = analysis["status"]
@@ -861,6 +923,8 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
             f"กำหนดโจทย์ลิมิตที่ต้องการหา: ศึกษาพฤติกรรมของค่าฟังก์ชันเมื่อตัวแปร ${v_lat}$ ขยับเข้าใกล้จุด ${v_lat} = {pt_str}$ (โดยที่ ${v_lat} \\neq {pt_str}$)\n\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right)"
         ]
 
+        if analysis.get("restriction"):
+            steps.append(analysis["restriction"])
         if status == "right_only":
             result = float(right) if (getattr(right, "is_finite", False) and getattr(right, "is_real", False)) else None
             res_latex = _to_latex(right)
@@ -906,7 +970,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
 
             try:
                 direct_val = real_odd_root_branch(expr).subs(var_sym, a_sp)
-                if direct_val.is_number and direct_val.is_finite and (direct_val - result).is_zero is True:
+                if analysis.get("defined_at_point") and direct_val.is_number and direct_val.is_finite and (direct_val - result).is_zero is True:
                     steps.append(
                         f"ทดสอบการแทนค่าโดยตรง: ฟังก์ชันต่อเนื่องที่จุดนี้ สามารถแทนค่าได้ทันที\nf({pt_str}) = {_to_latex(direct_val)}"
                     )
@@ -960,7 +1024,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
                             rf"\lim_{{{v_lat} \to {pt_str}^{direction}}} f({v_lat}) = {_to_latex(value)}"
                         )
                 steps.append(
-                    f"สรุป: ไม่มีลิมิตสองด้าน เพราะอย่างน้อยหนึ่งด้านไม่มีลิมิตจากการแกว่ง\n"
+                    f"สรุป: ลิมิตสองด้านหาค่าไม่ได้ เพราะค่าฟังก์ชันแกว่งและไม่ลู่เข้าค่าเดียวอย่างน้อยหนึ่งด้าน\n"
                     rf"\lim_{{{v_lat} \to {pt_str}}} \left({_to_latex(expr)}\right) \quad \text{{(หาค่าไม่ได้)}}"
                 )
             else:
@@ -971,7 +1035,7 @@ def compute_limit(expr_str: str, point: float | int | sp.Expr = 0, var: str | sp
                     f"พิจารณาลิมิตทางขวา: สัญลักษณ์ ${v_lat} \\to {pt_str}^+$ หมายถึงให้ค่า ${v_lat}$ ขยับเข้าใกล้ {pt_str} จากฝั่งขวา (${v_lat} > {pt_str}$ เช่น ${v_lat} = {s_right_ex} \\dots$)\n\\lim_{{{v_lat} \\to {pt_str}^+}} \\left({_to_latex(expr)}\\right) = {_to_latex(right)}"
                 )
                 steps.append(
-                    f"สรุปผล (ไม่มีลิมิตสองด้านเนื่องจากลิมิตซ้ายไม่เท่ากับลิมิตขวา): เส้นกราฟจากฝั่งซ้ายและฝั่งขวาแยกออกจากกันและไม่มาบรรจบกันที่จุดเดียวกัน\n\\lim_{{{v_lat} \\to {pt_str}^-}} f({v_lat}) = {_to_latex(left)} \\neq \\lim_{{{v_lat} \\to {pt_str}^+}} f({v_lat}) = {_to_latex(right)}\n\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(หาค่าไม่ได้)}}"
+                    f"สรุปผล (ลิมิตสองด้านหาค่าไม่ได้): ลิมิตทางซ้ายและทางขวาไม่เท่ากัน\n\\lim_{{{v_lat} \\to {pt_str}^-}} f({v_lat}) = {_to_latex(left)} \\neq \\lim_{{{v_lat} \\to {pt_str}^+}} f({v_lat}) = {_to_latex(right)}\n\\lim_{{{v_lat} \\to {pt_str}}} \\left({_to_latex(expr)}\\right) \\quad \\text{{(หาค่าไม่ได้)}}"
                 )
 
         else:
