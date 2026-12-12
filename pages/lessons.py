@@ -3,102 +3,132 @@
 แสดงเนื้อหาบทเรียนโดยรวมจาก utils/theory.py (THEORY_CONTENT)
 ของแต่ละหัวข้อ interactive พร้อมปุ่มไปยังหน้า interactive ที่เกี่ยวข้อง
 
-tab "เอกสารอ้างอิง" ยังเปิดเนื้อหา markdown ฉบับเต็มจาก data/lessons/ ได้
-แต่ไม่ใช่การแสดงหลักอีกต่อไป
+The reference tab links to external PDFs, not the local Markdown archive.
 """
 
 import streamlit as st
 
 from utils.math_render import format_math_spacing
 from utils.theme import render_hero
-from utils.theory import THEORY_CONTENT
+from utils.theory import THEORY_CONTENT, HIDDEN_LESSON_KEYS
 
-render_hero("ภาพรวมบทเรียนและทฤษฎี (Calculus Lessons)", "สำรวจสรุปทฤษฎีบท มโนทัศน์สำคัญ และเอกสารอ้างอิงฉบับเต็ม")
+render_hero("ภาพรวมบทเรียนและทฤษฎี", "สำรวจสรุปทฤษฎีบท หลักการสำคัญ และเอกสารอ้างอิงฉบับเต็ม")
 
 # ---------------------------------------------------------------------------
-# Mapping: key ใน THEORY_CONTENT -> หน้า interactive ที่เกี่ยวข้อง
+# Mapping: THEORY_CONTENT key -> corresponding interactive page
 # ---------------------------------------------------------------------------
 INTERACTIVE_PAGES = {
     "limit": "pages/limit_approach.py",
     "tangent": "pages/tangent.py",
-    "riemann_sum": "pages/riemann.py",
     "substitution": "pages/substitution.py",
+    "by_parts": "pages/by_parts.py",
     "area_between": "pages/area_between.py",
-    "volume": "pages/volume_revolution.py",
     "improper": "pages/improper_integrals.py",
 }
 
-# key ที่ยังไม่มีหน้า interactive (เผื่อเพิ่มในอนาคต)
-ALL_THEORY_KEYS = list(THEORY_CONTENT.keys())
+# Hidden topics per requirements imported from utils.theory
 
 tab_interactive, tab_reference = st.tabs(
-    ["บทเรียน Interactive", "เอกสารอ้างอิง (ฉบับเต็ม)"]
+    ["บทเรียน", "เอกสารอ้างอิง (ฉบับเต็ม)"]
 )
 
 # ---------------------------------------------------------------------------
-# Tab 1: บทเรียน interactive (จาก theory.py)
+# Tab 1: Interactive lessons (from theory.py)
 # ---------------------------------------------------------------------------
 with tab_interactive:
-    interactive_keys = [k for k in ALL_THEORY_KEYS if k in INTERACTIVE_PAGES]
-    if not interactive_keys:
-        st.warning("ยังไม่มีบทเรียน interactive")
+    # Three main areas; sub-lesson keys and page targets stay unchanged.
+    LESSON_GROUPS = (
+        ("limits", "ลิมิต", "ลิมิตและความต่อเนื่อง", ("limit",)),
+        ("derivatives", "อนุพันธ์", "เส้นสัมผัสและอัตราการเปลี่ยนแปลง", ("tangent",)),
+        (
+            "integrals",
+            "ปริพันธ์",
+            "เทคนิคการหาปริพันธ์ พื้นที่ระหว่างเส้นโค้ง และปริพันธ์ไม่ตรงแบบ",
+            ("substitution", "by_parts", "area_between", "improper"),
+        ),
+    )
+
+    available_groups = []
+    for group_key, group_label, group_caption, group_keys in LESSON_GROUPS:
+        visible_keys = [
+            k for k in group_keys
+            if k in INTERACTIVE_PAGES and k not in HIDDEN_LESSON_KEYS
+        ]
+        if visible_keys:
+            available_groups.append((group_key, group_label, group_caption, visible_keys))
+
+    if not available_groups:
+        st.warning("ยังไม่มีบทเรียน")
     else:
+        group_labels = [group[1] for group in available_groups]
+        selected_group_label = st.radio(
+            "เลือกหมวดหลัก",
+            group_labels,
+            horizontal=True,
+            key="lessons_group_selector",
+        )
+        group_key, group_label, group_caption, interactive_keys = next(
+            group for group in available_groups if group[1] == selected_group_label
+        )
+        st.caption(f"หมวด {group_label}: {group_caption}")
+
         lesson_titles = {
-            k: THEORY_CONTENT[k]["title"]
-            for k in interactive_keys
+            "substitution": "การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)",
+            "by_parts": "การหาปริพันธ์ทีละส่วน (Integration by Parts)",
         }
         selected_key = st.selectbox(
             "เลือกบทเรียน",
             interactive_keys,
-            format_func=lambda k: lesson_titles[k],
-            key="selectbox_interactive_lesson",
+            format_func=lambda k: lesson_titles.get(k, THEORY_CONTENT[k]["title"]),
+            key=f"selectbox_interactive_lesson_{group_key}",
         )
 
         theory = THEORY_CONTENT[selected_key]
 
-        st.markdown(f"## {format_math_spacing(theory['title'])}")
+        title = lesson_titles.get(selected_key, theory["title"])
+        st.markdown(f"## {format_math_spacing(title)}")
 
-        # 1. สูตรคำนวณสำคัญ
+        # 1. Key Formulas
         with st.container(border=True):
-            st.markdown("### สูตรคำนวณสำคัญ (Key Formulas)")
+            st.markdown("### สูตรคำนวณสำคัญ")
             for item in theory["formulas"]:
                 st.markdown(f"* {format_math_spacing(item)}")
 
-        # 2. เงื่อนไข และ สมบัติสำคัญ
+        # 2. Conditions and Properties
         col_cond, col_prop = st.columns(2)
         with col_cond:
             with st.container(border=True):
-                st.markdown("#### เงื่อนไขการใช้งาน (Conditions)")
+                st.markdown("#### เงื่อนไขการใช้งาน")
                 for item in theory["conditions"]:
                     st.markdown(f"* {format_math_spacing(item)}")
         with col_prop:
             with st.container(border=True):
-                st.markdown("#### สมบัติสำคัญ (Properties)")
+                st.markdown("#### สมบัติสำคัญ")
                 for item in theory["properties"]:
                     st.markdown(f"* {format_math_spacing(item)}")
 
-        # 3. ข้อควรระวัง
+        # 3. Cautions
         st.warning("**ข้อควรระวังสำคัญ:** " + " • ".join(format_math_spacing(c) for c in theory["cautions"]), icon=":material/warning:")
 
-        # 4. การประยุกต์ใช้ และ คำแนะนำ
+        # 4. Applications and Decision Guide
         col_app, col_dec = st.columns(2)
         with col_app:
             with st.container(border=True):
-                st.markdown("#### การประยุกต์ใช้งาน (Applications)")
+                st.markdown("#### การประยุกต์ใช้งาน")
                 for item in theory["applications"]:
                     st.markdown(f"* {format_math_spacing(item)}")
         with col_dec:
             with st.container(border=True):
-                st.markdown("#### คำแนะนำการเลือกวิธี (Decision Guide)")
+                st.markdown("#### คำแนะนำการเลือกวิธี")
                 st.markdown(format_math_spacing(theory["decision_guide"]))
 
         st.write("")
         target = INTERACTIVE_PAGES[selected_key]
-        if st.button("ไปทดลองเล่นแบบจำลอง Interactive แบบเต็มรูปแบบ", icon=":material/play_arrow:", type="primary", key="btn_go_interactive", use_container_width=True):
+        if st.button("ลองทำโจทย์ในบทนี้", icon=":material/play_arrow:", type="primary", key="btn_go_interactive", width="stretch"):
             st.switch_page(target)
 
 # ---------------------------------------------------------------------------
-# Tab 2: เอกสารอ้างอิงและตำราเรียน (ภาควิชาคณิตศาสตร์ มหาวิทยาลัยศิลปากร)
+# Tab 2: Reference documents and textbook materials
 # ---------------------------------------------------------------------------
 with tab_reference:
     st.markdown(
@@ -129,7 +159,7 @@ with tab_reference:
         "https://math.sc.su.ac.th/หนังสือ/",
         icon=":material/public:",
         type="primary",
-        use_container_width=True,
+        width="stretch",
     )
 
     st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)

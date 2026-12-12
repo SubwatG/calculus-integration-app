@@ -4,6 +4,41 @@
 
 ---
 
+## [2026-12-07] - PR #4 Math Correctness, UX & Terminology Polish
+
+* **รอบ 1 (M1-M7):**
+  * `utils/improper_solver.py` (M1, M2): แยกช่วงคำนวณตามจุดไม่ต่อเนื่องภายในทุกจุดพร้อมจุดกึ่งกลาง ตรวจจับการลู่ออกที่ $x = 2$ สำหรับ $\int_0^3 \left(\frac{1}{(x-1)^{2/3}} + \frac{1}{(x-2)^2}\right)dx$ และคำนวณ $\int_{-2}^2 \frac{1}{\sqrt{|x^2-1|}}\,dx = 2\operatorname{arcosh}(2) + \pi$ ได้ถูกต้อง พร้อมแสดงเครื่องหมายลิมิตลู่ออก $+\infty$ / $-\infty$ ตรงตามเครื่องหมายจริง
+  * `data/lessons/cal2/ch02/01-integration-by-substitution.md` และ `data/lessons/cal2/ch04/03-improper-type2-unbounded.md` (M3, M6): แก้ไขขั้นตอนสูตรลดทอนในตัวอย่าง 2.3.3 และผลลัพธ์ $\int_0^{\ln 2}\ln x\,dx = \ln(2)(\ln\ln(2)-1)$ ในตัวอย่าง 4.2.3
+  * `utils/area_solver.py` (M4, M5): ตรวจสอบจุดหักมุมก่อนบันทึกเป็นจุดสัมผัส (ไม่รายงาน $0$ เป็นจุดสัมผัสของ $|x|$ กับ $1/2$) และคำนวณพื้นที่ช่วงตัดประชิดด้วยเลขตรรกยะแม่นยำและ `evalf(30)` ผ่านชุดตรวจบท 5-6 ครบ 40/40 เคส
+  * `utils/limit_analysis.py`, `utils/limit_solver.py`, `pages/limit_approach.py` (M7): แยกกรณีฟังก์ชันไม่นิยามที่จุด (`sqrt(x)` ที่ `-1`, `ln(x)` ที่ `-2`) ออกจากจุดโดดเดี่ยวในโดเมน (`sqrt(-x**2)` ที่ `0`)
+* **รอบ 2 (U1-U5, T1-T4) และเก็บรายละเอียดกราฟ/UI:**
+  * `utils/math_render.py`, `utils/plotter.py`, และ `pages/area_between.py` (U1): แสดงสมการในกรอบเลื่อนแนวนอนพร้อมข้อความแนะนำบนจอแคบ (ลด padding ซ้าย-ขวาตัดแถบเลื่อนส่วนเกิน), ย้ายชื่อกราฟลงมาใต้ modebar และย้าย legend ไว้ด้านล่างทั้งกราฟพื้นที่และปริพันธ์ไม่ตรงแบบ, ตัดหัวข้อวิธีทำซ้ำซ้อนในบทพื้นที่, แก้กราฟบทที่ 6 ให้รองรับรากคี่ของจำนวนลบ (`_lambdify_real`) และไม่ตัดแกน $y$ ฝั่งลบที่ `-1`, พร้อมปรับชื่อกราฟเป็น "ปริพันธ์ไม่ตรงแบบ"
+  * `pages/quiz.py` และ `utils/quiz_engine.py` (U2): รองรับการตอบผิด ขอคำใบ้ ลองใหม่โดยไม่เปิดเฉลยอัตโนมัติ ป้องกันการบวกคะแนนซ้ำ และแยกแถบแจ้งเตือนเมื่อกด "ขอดูเฉลยและวิธีทำ" โดยยังไม่ได้ตอบเป็น `st.info`
+  * `pages/substitution.py` (U3): เริ่มช่อง $u$ เป็นค่าว่าง ปิดปุ่มตรวจจนกว่าจะกรอก และล้างค่าเมื่อเปลี่ยนโจทย์ตัวอย่าง
+  * `pages/improper_integrals.py` และ `pages/area_between.py` (U4, U5): แยกข้อผิดพลาดขอบกลับด้าน/ไวยากรณ์ผิดออกจากสถานะระบบยังคำนวณไม่ได้และลู่ออก, ไม่สั่งกรอกขอบซ้ำเมื่อกรอกครบแล้ว, และตัดข้อความ `(จากรายงาน)` ออกจาก UI
+  * ปรับคำศัพท์ "แนวคิด" และ "ปริพันธ์" ให้สม่ำเสมอ ทำชื่อชุดข้อสอบให้ตรงบท ลบคำใบ้ที่ชี้ไปหน้าที่ซ่อน ตัดคำว่า `Singularity` ออกจากข้อความผู้เรียน รองรับฟังก์ชัน `arcsin`/`arccos`/`arctan` และ `sanitize_math_input` ครบทุกโมดูล แก้เครื่องหมาย `-∞` ในหน้าลิมิต (รวมถึงลิมิตข้างเดียวที่ลู่ออก) กับสถานะ M7/non-elementary และสูตรตรวจอนุพันธ์ `ln|...|` ในหน้าเครื่องคิดเลข, รองรับรากเลขคี่ฝั่งลบในทุกฟังก์ชันกราฟและระบบคำนวณลิมิต, แก้การหาอนุพันธ์/ปริพันธ์ของ `abs(x)` บนจำนวนจริงในเครื่องคิดเลข SymPy, จำแนกฟังก์ชันพิเศษ (`erf`, `erfi`, `Si`, `li`, `fresnels`, `fresnelc`, `Shi`, `Chi`) เป็น `non_elementary` ในหน้าอินทิเกรตทีละส่วน, รองรับการแทนตัวแปรพร้อมจัดรูปพีชคณิตเสริม (`x*sqrt(x+1)`) และแนะนำ By Parts สำหรับ $a^x$ (`2^x*cos(x)`) ในหน้าแทนตัวแปร, ย้าย logic ข้อสอบเข้า `utils/quiz_engine.py` พร้อมป้ายระบุบทในโหมดรวม, เพิ่ม keypad สำหรับ `g(x)` ในบทพื้นที่, ถอดกรอบขาวหลังสมการ KaTeX, ลบหน้าเก่า `pages/topics.py`, ห่อ KaTeX บนปุ่มจุดตัดบทพื้นที่, ปิดปุ่ม `∞` บน keypad ช่องฟังก์ชัน, กัน `st.balloons()` เด้งซ้ำ (ทั้งรายข้อเมื่อตอบถูกและตอนทำครบชุด), ลบข้อสอบซ้ำและปรับข้อความแนะนำตามบทในคลังข้อสอบ, แก้ raw LaTeX ในขั้นตอน M7/แกว่งกวัด/ไม่ต่อเนื่องและแสดงขอบเขตสะสมจริงของฟังก์ชันแกว่งกวัด, ย้าย helper สรุปเคสของหน้าลิมิตและเส้นสัมผัสเข้า `utils/`, แก้คำผิด OCR ในตำราอ้างอิง, แทนที่พารามิเตอร์ `use_container_width=True` ที่เลิกใช้ใน Streamlit เป็น `width="stretch"` ครบทั้ง 17 ไฟล์, ลบคอมเมนต์ `TODO` เก่าและเพิ่มชุดทดสอบ `tests/test_content_loader.py` ขยายชุดทดสอบเป็น 544/544 เคส
+
+---
+
+## [2026-11-30] — PR #3 Math Rigor & State Discrimination
+
+* ปรับปรุง `utils/area_solver.py` (Close roots, Small amplitude, Overlapping identities)
+* ปรับปรุง `utils/improper_solver.py` และ `pages/improper_integrals.py` (4-state discrimination, preset buttons ตามรายงาน)
+* แก้ไข `utils/math_render.py` รองรับ KaTeX สำหรับสมการที่มี `\text{บน}` และ `\text{ล่าง}`
+* ปรับแก้คำศัพท์ "จุดเอกฐาน" ใน `data/quizzes/improper_integrals.json` และการตรวจสอบใน `tests/test_riemann_solver.py` เป็น "จุดไม่ต่อเนื่อง" ตามข้อกำหนดอาจารย์
+* ปรับปรุงฟังก์ชัน `render_steps` ใน `utils/math_render.py` ให้แสดงขั้นตอนวิธีทำและสรุปผลลัพธ์โดยตรงอย่างประณีตและต่อเนื่อง
+* ปรับปรุงการจัดการ Session State ในหน้าบทเรียน (`pages/*.py` และ `pages/solver.py`) ให้ประกาศค่าเริ่มต้นก่อนเรียกใช้วิดเจ็ต และยกเลิกการส่งค่า default ซ้ำซ้อนเข้าวิดเจ็ตที่มี key ป้องกันคำเตือน Streamlit API
+* แก้ไข `pages/riemann.py` ป้องกัน TypeError ใน `st.metric` เมื่ออินทิกรัลแท้จริงมีค่าเป็นศูนย์ (`error_pct` เป็น `None`)
+* ปรับปรุง `utils/plotter.py` ให้ครอบคลุม `np.errstate(all="ignore")` ขณะประเมินจุดเข้าใกล้ลิมิต $x \pm \delta$ ป้องกัน RuntimeWarning เมื่อฟังก์ชันอยู่นอกโดเมนจริง เช่น $\ln(x)$ ที่ $x \le 0$
+* จัดทำเอกสารรายงานผลประเมินความถูกต้อง 50 ข้อมาตรฐานใน `docs/ACCURACY-BENCHMARK-50.md` (Accuracy 100%)
+* ปรับปรุง `utils/volume_solver.py` ตรวจเงื่อนไขรัศมี $R(x) \ge r(x) \ge 0$ สำหรับวิธีวงแหวนและยกเลิกการห่อค่าสัมบูรณ์ (`MATH-13`)
+* ปรับปรุง `utils/improper_solver.py` แสดงขั้นตอนปฏิยานุพันธ์และการแทนลิมิตที่ขอบทั้งสองอย่างถูกต้องสำหรับกรณีไม่ต่อเนื่องทั้งสองปลาย (`MATH-12`)
+* ปรับปรุง `utils/plotter.py`, `app.py`, และหน้าบทเรียนทั้ง 6 หน้า: เปลี่ยนเส้นขอบช่วงเป็นเส้นทึบ (`DOC-02`), รวม fallback กราฟเข้า `render_plotly_or_static` (`PERF-03`), ใช้ `HIDDEN_LESSON_KEYS` ร่วมกัน (`ARCH-03`), ลบ unused imports (`ARCH-04`), และปรับปรุงชุดทดสอบ (`TEST-04`, `TEST-05`, `ARCH-05`)
+* ผสานชุดแพตช์อ้างอิงจาก `pr3-student-handoff.zip` (`utils/limit_analysis.py`, `utils/limit_solver.py`, `utils/sympy_solver.py`, `utils/tangent_solver.py`, `utils/substitution_solver.py`, `utils/by_parts_solver.py`, `utils/improper_solver.py`, และหน้า UI ที่เกี่ยวข้อง) ผ่านชุดตรวจ `focused_pages.py` (15/15), `run_pages.py` (10/10), battery 400/400, และ `pytest` ครบ 439 เคส
+* ปรับความสอดคล้องของระบบแบบทดสอบ (`utils/quiz_engine.py`, `pages/home.py`, `pages/history.py`, `pages/quiz.py`, `pages/creators.py`, `pages/help.py`) ให้ตรงกับ 6 บทเรียน (60 ข้อ) แสดงผลคะแนนล่าสุดจากทุกหมวดในหน้าแรก และปรับคำศัพท์ใน `data/quizzes/*.json` (เปลี่ยน "มโนทัศน์"/"ดิฟ"/"ไส้ใน") พร้อมเพิ่มชุดทดสอบ รวมผ่านครบ 451 เคส
+
+---
+
 ## [2026-10-08] — Production-Ready Upgrade & Pedagogical Expansion
 
 รอบการปรับปรุงใหญ่เพื่อยกระดับเว็บแอปพลิเคชันให้พร้อมสำหรับระดับ Production ครอบคลุมทั้งความถูกต้องเชิงคณิตศาสตร์ สถาปัตยกรรมซอฟต์แวร์ และการสร้างมโนทัศน์ (Pedagogical Scaffolding)

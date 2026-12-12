@@ -1,7 +1,6 @@
-"""utils/keypad.py — แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (Math Keypad)
+"""utils/keypad.py: Math keypad shortcut component for Streamlit math inputs.
 
-คอมโพเนนต์ปุ่มลัดสำหรับพิมพ์สูตรคณิตศาสตร์ใน Streamlit
-ใช้ร่วมกันระหว่าง pages/solver.py, pages/limit_approach.py และโมดูลอื่นๆ
+Shared across pages/solver.py, pages/limit_approach.py, and other modules.
 """
 
 import streamlit as st
@@ -11,10 +10,10 @@ def render_math_keypad(
     target_key: str,
     key_prefix: str = "kp",
     expanded: bool = False,
-    include_infinity: bool = True,
+    include_infinity: bool = False,
     title: str = "แผงปุ่มลัดสัญลักษณ์คณิตศาสตร์ (Math Keypad)",
 ) -> None:
-    """แสดงแผงปุ่มลัดสำหรับพิมพ์นิพจน์คณิตศาสตร์ลงใน st.session_state[target_key]"""
+    """Render math shortcut keypad to append tokens into st.session_state[target_key]."""
 
     def _append(tok: str) -> None:
         curr = st.session_state.get(target_key, "")
@@ -50,7 +49,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r1_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )
@@ -76,7 +75,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r2_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )
@@ -94,7 +93,7 @@ def render_math_keypad(
                 st.button(
                     lbl,
                     key=f"{key_prefix}_r3_{idx}",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_append,
                     args=(tok,),
                 )

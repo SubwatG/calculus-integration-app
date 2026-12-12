@@ -66,7 +66,7 @@ with col2:
         url="https://docs.google.com/forms/d/e/1FAIpQLSeKgS8Wl1phirB6tJuJMNM4SP8y_4k6v5xSQy_NkkM57Nxvzg/viewform",
         type="primary",
         icon=":material/open_in_new:",
-        use_container_width=True,
+        width="stretch",
     )
     st.write("")
     st.markdown("#### โครงสร้างแบบประเมิน:")

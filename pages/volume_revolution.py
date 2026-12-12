@@ -6,8 +6,7 @@
 import streamlit as st
 
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
-from utils.plotter import plot_volume
-from utils.riemann_solver import X
+from utils.plotter import plot_volume, plot_volume_plotly, render_plotly_or_static
 from utils.theme import render_hero
 from utils.theory import THEORY_CONTENT
 from utils.volume_solver import compute_volume
@@ -28,7 +27,7 @@ if "volume_inner" not in st.session_state:
 theory = THEORY_CONTENT["volume"]
 
 # ---------------------------------------------------------------------------
-# Concept Anchor & What to Observe (มโนทัศน์หลักและจุดสังเกต)
+# Concept Anchor & What to Observe
 # ---------------------------------------------------------------------------
 with st.container(border=True):
     col_badge, col_concept = st.columns([1, 4])
@@ -44,22 +43,21 @@ with st.container(border=True):
                 font-weight: 700;
                 color: #18181B;
                 display: inline-block;
-            ">มโนทัศน์หลัก</span>""",
+            ">หลักการสำคัญ</span>""",
             unsafe_allow_html=True,
         )
     with col_concept:
         st.markdown("**ปริมาตรของรูปทรงตันจากการหมุน (Disk & Washer Methods)**")
 
-    st.markdown(
-        "ปริมาตรรูปทรงตันเกิดจากการสะสมพื้นที่หน้าตัดวงกลม $\\pi R^2$ (วิธีจาน) หรือวงแหวน $\\pi(R^2 - r^2)$ (วิธีวงแหวน) หมุนรอบแกน:"
-    )
-
     st.latex(r"V_{\text{Disk}} = \pi \int_a^b [R(x)]^2\,dx \qquad V_{\text{Washer}} = \pi \int_a^b \left([R(x)]^2 - [r(x)]^2\right)\,dx")
 
-    st.info(
-        """**จุดที่ควรสังเกตขณะทดลองด้านล่าง:**
-- **จานตัน vs วงแหวนกลวง:** หากพื้นที่แนบสนิทกับแกนหมุนจะไม่มีรูตรงกลาง (ใช้ Disk) หากมีช่องว่างระหว่างกราฟกับแกนหมุนจะเกิดรูกลวง (ใช้ Washer)
-- **กับดักเลขยกกำลังสอง:** สูตร Washer คือ $\\pi (R^2 - r^2)$ ไม่ใช่ $\\pi (R - r)^2$ (ต้องนำแต่ละรัศมียกกำลังสองแยกกันก่อนลบ)"""
+    st.markdown(
+        """
+| วิธีการคำนวณ | ลักษณะรูปทรงตัน | สูตรปริมาตรจากการหมุน |
+| :---: | :--- | :--- |
+| วิธีจาน (Disk) | พื้นที่แนบสนิทกับแกนหมุน (ไม่มีรูตรงกลาง) | $V = \\pi \\int_a^b [R(x)]^2\\,dx$ |
+| วิธีวงแหวน (Washer) | มีช่องว่างระหว่างกราฟกับแกนหมุน (มีรูกลวง) | $V = \\pi \\int_a^b \\left([R(x)]^2 - [r(x)]^2\\right)\\,dx$ |
+        """
     )
 
 with st.expander("รายละเอียดทฤษฎี ข้อควรระวัง และการประยุกต์ใช้เพิ่มเติม", expanded=False):
@@ -85,6 +83,10 @@ st.markdown("### ลองคำนวณ")
 
 st.markdown("**ตัวอย่างโจทย์ยอดนิยม:**")
 
+if "volume_expr" not in st.session_state:
+    st.session_state["volume_expr"] = "x"
+
+
 def _set_vol_preset(r_val: str, a_val: float, b_val: float, method: str, inner_val: str | None = None) -> None:
     st.session_state["volume_expr"] = r_val
     st.session_state["volume_a"] = a_val
@@ -95,17 +97,16 @@ def _set_vol_preset(r_val: str, a_val: float, b_val: float, method: str, inner_v
 
 p_cols = st.columns(4)
 with p_cols[0]:
-    st.button("ทรงกรวย $R(x) = x$ บน $[0, 2]$", key="pre_vol_1", use_container_width=True, on_click=_set_vol_preset, args=("x", 0.0, 2.0, "disk"))
+    st.button("ทรงกรวย $R(x) = x$ บน $[0, 2]$", key="pre_vol_1", width="stretch", on_click=_set_vol_preset, args=("x", 0.0, 2.0, "disk"))
 with p_cols[1]:
-    st.button("พาราโบลอยด์ $R(x) = \\sqrt{x}$ บน $[0, 4]$", key="pre_vol_2", use_container_width=True, on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 4.0, "disk"))
+    st.button("พาราโบลอยด์ $R(x) = \\sqrt{x}$ บน $[0, 4]$", key="pre_vol_2", width="stretch", on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 4.0, "disk"))
 with p_cols[2]:
-    st.button("ทรงระฆังคว่ำ $R(x) = 4 - x^2$ บน $[0, 2]$", key="pre_vol_3", use_container_width=True, on_click=_set_vol_preset, args=("4 - x**2", 0.0, 2.0, "disk"))
+    st.button("ทรงระฆังคว่ำ $R(x) = 4 - x^2$ บน $[0, 2]$", key="pre_vol_3", width="stretch", on_click=_set_vol_preset, args=("4 - x**2", 0.0, 2.0, "disk"))
 with p_cols[3]:
-    st.button("วงแหวน $R=\\sqrt{x}, r=x^2$ บน $[0, 1]$", key="pre_vol_4", use_container_width=True, on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 1.0, "washer", "x**2"))
+    st.button("วงแหวน $R=\\sqrt{x}, r=x^2$ บน $[0, 1]$", key="pre_vol_4", width="stretch", on_click=_set_vol_preset, args=("sqrt(x)", 0.0, 1.0, "washer", "x**2"))
 
 expr_input = st.text_input(
     "ฟังก์ชันรัศมี R(x) (หรือรัศมีนอกสำหรับ Washer)",
-    value=st.session_state.get("volume_expr", "x"),
     placeholder="เช่น x, sqrt(x), x**2",
     key="volume_expr",
 )
@@ -152,11 +153,10 @@ else:
         st.divider()
 
         st.markdown("### ภาพตัดขวางทรงตันและการหมุนรอบแกน")
-        try:
-            fig, ax = plot_volume(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr"))
-            st.pyplot(fig)
-        except Exception as e:
-            st.warning(f"ไม่สามารถวาดกราฟได้: {e}")
+        render_plotly_or_static(
+            lambda: plot_volume_plotly(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr")),
+            lambda: plot_volume(res["expr"], a_val, b_val, method_label, inner_expr=res.get("inner_expr")),
+        )
 
         render_steps(res["steps"])
     else:

@@ -1,13 +1,17 @@
 import streamlit as st
 import sympy as sp
 from utils.keypad import render_math_keypad
-from utils.math_render import preview_math_expr, render_latex, render_steps, render_syntax_guide
+from utils.math_render import format_inverse_trig, preview_math_expr, render_latex, render_steps, render_syntax_guide
+from utils.special_functions import describe_special_functions, special_functions_in
 from utils.sympy_solver import compute_limit, detect_variable, differentiate, integrate
 from utils.theme import render_hero
 
-render_hero("เครื่องคิดเลขแคลคูลัส (Calculus Solver)", "คำนวณอินทิเกรต อนุพันธ์ และลิมิต พร้อมแจกแจงวิธีทำทีละขั้นตอนด้วย SymPy CAS")
+render_hero("เครื่องคิดเลขแคลคูลัส", "หาปริพันธ์ อนุพันธ์ และลิมิต พร้อมแสดงวิธีทำ")
 
 op_options = ["อินทิเกรต", "อนุพันธ์", "ลิมิต"]
+def _operation_label(value):
+    return "ปริพันธ์" if value == op_options[0] else value
+
 if "solver_op" not in st.session_state:
     st.session_state["solver_op"] = "อินทิเกรต"
 
@@ -16,6 +20,9 @@ if "solver_expr" not in st.session_state:
 
 if "limit_point" not in st.session_state:
     st.session_state["limit_point"] = 0.0
+
+if "solver_custom_var" not in st.session_state:
+    st.session_state["solver_custom_var"] = "x"
 
 def _clear_input() -> None:
     st.session_state["solver_expr"] = ""
@@ -33,17 +40,20 @@ def _set_preset(val: str, pt: float | None = None) -> None:
 
 cur_expr_raw = st.session_state.get("solver_expr", "").strip()
 detected_var = detect_variable(cur_expr_raw) if cur_expr_raw else "x"
+if st.session_state.get("_prev_solver_expr") != cur_expr_raw:
+    st.session_state["_prev_solver_expr"] = cur_expr_raw
+    st.session_state["solver_custom_var"] = detected_var
 
 col_op, col_tools = st.columns([3, 2])
 with col_op:
     if hasattr(st, "segmented_control"):
         operation = st.segmented_control(
             "ประเภทการคำนวณ",
-            op_options,
+            op_options, format_func=_operation_label,
             key="solver_op",
         )
     else:
-        operation = st.selectbox("ประเภทการคำนวณ", op_options, key="solver_op")
+        operation = st.selectbox("ประเภทการคำนวณ", op_options, format_func=_operation_label, key="solver_op")
 
 # Point input for limit
 point_val = 0.0
@@ -65,25 +75,24 @@ with col_in:
 with col_var:
     var_override = st.text_input(
         "เทียบตัวแปร",
-        value=detected_var,
         key="solver_custom_var",
         help="ตัวแปรอิสระที่ต้องการคำนวณ (ระบบจะตรวจจับให้อัตโนมัติ หรือท่านสามารถพิมพ์เปลี่ยนเองได้ เช่น x, t, y, u)",
     )
 with col_clear:
     st.write("")
     st.write("")
-    st.button("ล้าง", icon=":material/delete:", key="btn_clear_input", use_container_width=True, help="ล้างช่องใส่โจทย์", on_click=_clear_input)
+    st.button("ล้าง", icon=":material/delete:", key="btn_clear_input", width="stretch", help="ล้างช่องใส่โจทย์", on_click=_clear_input)
 
 active_var = (var_override or "").strip() or detected_var
 
 if active_var != "x":
-    st.info(f"**ระบบตรวจจับตัวแปรอัตโนมัติ (Auto-detect):** คำนวณเทียบกับตัวแปร `{active_var}` (ปริพันธ์ $d{active_var}$ / อนุพันธ์ $\\frac{{d}}{{d{active_var}}}$)")
+    st.info(f"**ระบบตรวจจับตัวแปรอัตโนมัติ:** คำนวณเทียบกับตัวแปร `{active_var}` (ปริพันธ์ $d{active_var}$ / อนุพันธ์ $\\frac{{d}}{{d{active_var}}}$)")
 
 preview_math_expr(st.session_state.get("solver_expr", ""))
 render_syntax_guide()
 
 # Math Keypad Reusable Component
-render_math_keypad(target_key="solver_expr", key_prefix="solver_kp", expanded=True, include_infinity=True)
+render_math_keypad(target_key="solver_expr", key_prefix="solver_kp", expanded=True, include_infinity=False)
 
 # Quick Preset Examples based on operation
 st.caption("ตัวอย่างโจทย์ยอดนิยม (คลิกเพื่อทดสอบทันที):")
@@ -99,7 +108,7 @@ if st.session_state["solver_op"] == "อินทิเกรต":
     ]
     for idx, (lbl, val) in enumerate(presets):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_int_{idx}", use_container_width=True, on_click=_set_preset, args=(val, None))
+            st.button(lbl, key=f"preset_int_{idx}", width="stretch", on_click=_set_preset, args=(val, None))
 elif st.session_state["solver_op"] == "อนุพันธ์":
     ex_cols = st.columns(6)
     presets = [
@@ -112,7 +121,7 @@ elif st.session_state["solver_op"] == "อนุพันธ์":
     ]
     for idx, (lbl, val) in enumerate(presets):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_diff_{idx}", use_container_width=True, on_click=_set_preset, args=(val, None))
+            st.button(lbl, key=f"preset_diff_{idx}", width="stretch", on_click=_set_preset, args=(val, None))
 else:
     ex_cols = st.columns(4)
     presets_lim = [
@@ -123,10 +132,10 @@ else:
     ]
     for idx, (lbl, val, pt) in enumerate(presets_lim):
         with ex_cols[idx]:
-            st.button(lbl, key=f"preset_lim_{idx}", use_container_width=True, on_click=_set_preset, args=(val, pt))
+            st.button(lbl, key=f"preset_lim_{idx}", width="stretch", on_click=_set_preset, args=(val, pt))
 
 st.write("")
-calc_clicked = st.button("คำนวณผลลัพธ์", icon=":material/calculate:", type="primary", key="btn_do_calc", use_container_width=True)
+calc_clicked = st.button("คำนวณผลลัพธ์", icon=":material/calculate:", type="primary", key="btn_do_calc", width="stretch")
 
 cur_expr = st.session_state.get("solver_expr", "").strip()
 current_op = st.session_state["solver_op"]
@@ -154,69 +163,94 @@ if res:
             st.success(f"**คำนวณสำเร็จเทียบกับตัวแปรอัตโนมัติ:** `{res_var}`")
         st.markdown("### สมการผลลัพธ์")
         render_latex(res["latex"])
+        if current_op == "อินทิเกรต":
+            special_names = special_functions_in(res.get("result"))
+            if special_names:
+                st.info(describe_special_functions(special_names))
 
         # Comprehensive Result Explanation & Interpretation
-        with st.container(border=True):
-            st.markdown("#### คำอธิบายผลลัพธ์และการนำไปใช้ (Result Meaning & Insights)")
+        with st.expander("คำอธิบายผลลัพธ์และการนำไปใช้", expanded=False):
 
             if current_op == "อินทิเกรต":
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
-                    check_diff_tex = sp.latex(sp.diff(res["result"], sp.Symbol(res_var))) if res.get("result") is not None else ""
-                    st.markdown(
-                        f"**1. ปฏิยานุพันธ์ (Antiderivative):**\n"
-                        f"- ผลลัพธ์ $F({res_var}) + C$ คือฟังก์ชันต้นแบบที่มีความชันเท่ากับฟังก์ชันตัวถูกอินทิเกรตเดิม\n"
+                    res_tex = res.get("result_latex") or (
+                        format_inverse_trig(sp.latex(res["result"])) if res.get("result") is not None else ""
+                    )
+                    check_diff_tex = res.get("integrand_latex", "")
+                    check_block = (
                         f"- **การตรวจสอบความถูกต้อง:** ตรวจสอบได้ทันทีโดยการหาอนุพันธ์กลับคืน:\n"
-                        f"  $$\\frac{{d}}{{d{res_var}}}\\left[ {sp.latex(res['result'])} + C \\right] = {check_diff_tex}$$\n"
-                        f"  จะเห็นว่าได้ตัวถูกอินทิเกรตกลับมาตรงกันพอดี"
+                        f"  $$\\frac{{d}}{{d{res_var}}}\\left[ {res_tex} + C \\right] = {check_diff_tex}$$\n"
+                        f"  ได้ฟังก์ชันที่โจทย์กำหนดกลับมา"
+                        if check_diff_tex
+                        else ""
+                    )
+                    st.markdown(
+                        f"**1. ปฏิยานุพันธ์:**\n"
+                        f"- ผลลัพธ์ $F({res_var}) + C$ เป็นปฏิยานุพันธ์ของฟังก์ชันที่โจทย์กำหนด\n"
+                        f"{check_block}"
                     )
                 with col_exp2:
                     st.markdown(
-                        f"**2. ค่าคงที่ $+ C$ (Constant of Integration):**\n"
-                        f"- เนื่องจากอนุพันธ์ของค่าคงที่ใดๆ มีค่าเป็น $0$ เสมอ ($\\frac{{d}}{{d{res_var}}}[C] = 0$) คำตอบจึงเป็น **วงศ์ของเส้นโค้ง (Family of Curves)**\n"
-                        f"- ทุกเส้นโค้งมีรูปร่างเหมือนกันและมีความชันเท่ากัน ณ จุด ${res_var}$ เดียวกัน แต่เลื่อนขนานขึ้น-ลงในแนวดิ่งตามระดับค่า $C$\n"
+                        f"**2. ค่าคงตัวของการหาปริพันธ์ $+ C$:**\n"
+                        f"- เนื่องจากอนุพันธ์ของค่าคงที่ใดๆ มีค่าเป็น $0$ เสมอ ($\\frac{{d}}{{d{res_var}}}[C] = 0$) คำตอบจึงเป็น **กลุ่มของกราฟเส้นโค้ง (Family of Curves)**\n"
+                        f"- ทุกเส้นกราฟมีรูปร่างและความชันเท่ากัน ณ ตำแหน่ง ${res_var}$ เดียวกัน แต่เลื่อนขนานขึ้น-ลงตามแกนตั้งตามระดับค่า $C$ ที่แตกต่างกัน\n"
                         f"- **การนำไปประยุกต์ใช้:** ใช้หาฟังก์ชันระยะทางจากความเร็ว ($s(t) = \\int v(t)\\,dt$), การคำนวณพื้นที่ใต้กราฟเมื่อกำหนดช่วง $[a, b]$, และการแก้สมการเชิงอนุพันธ์"
                     )
             elif current_op == "อนุพันธ์":
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
+                    res_tex = format_inverse_trig(sp.latex(res['result'])) if res.get("result") is not None else ""
                     st.markdown(
-                        f"**1. อัตราการเปลี่ยนแปลงขณะใดขณะหนึ่ง (Instantaneous Rate of Change):**\n"
-                        f"- ผลลัพธ์ $f'({res_var}) = {sp.latex(res['result'])}$ คือสูตรคำนวณอัตราการเปลี่ยนแปลงของฟังก์ชันเทียบกับตัวแปร ${res_var}$ ณ จุดใดๆ\n"
+                        f"**1. อัตราการเปลี่ยนแปลงขณะใดขณะหนึ่ง:**\n"
+                        f"- ผลลัพธ์ $f'({res_var}) = {res_tex}$ คือสูตรคำนวณอัตราการเปลี่ยนแปลงของฟังก์ชันเทียบกับตัวแปร ${res_var}$ ณ จุดใดๆ\n"
                         f"- นิยามอย่างแม่นยำจากลิมิตของอัตราการเปลี่ยนแปลงเฉลี่ย:\n"
                         f"  $$f'({res_var}) = \\lim_{{h \\to 0}} \\frac{{f({res_var}+h) - f({res_var})}}{{h}}$$"
                     )
                 with col_exp2:
                     st.markdown(
-                        f"**2. ความหมายทางเรขาคณิต (Slope of Tangent Line):**\n"
+                        f"**2. ความหมายทางเรขาคณิต (ความชันของเส้นสัมผัส):**\n"
                         f"- $f'({res_var})$ คือ **สูตรคำนวณความชันของเส้นตรงสัมผัสกราฟ** ณ พิกัด $({res_var}, f({res_var}))$\n"
                         f"- **การวิเคราะห์พฤติกรรมกราฟ:**\n"
-                        f"  - เมื่อ $f' > 0$: กราฟกำลังชันขึ้น ฟังก์ชันมีแนวโน้มเพิ่มขึ้น (Increasing)\n"
-                        f"  - เมื่อ $f' < 0$: กราฟกำลังลาดลง ฟังก์ชันมีแนวโน้มลดลง (Decreasing)\n"
-                        f"  - เมื่อ $f' = 0$: เส้นสัมผัสเป็นแนวนอนขนานแกนราบ เป็นจุดนิ่งหรือจุดวิกฤต (Critical Point) ที่อาจเป็นจุดสูงสุดหรือต่ำสุดสัมพัทธ์\n"
-                        f"- **การนำไปประยุกต์ใช้:** การหาค่าสูงสุด-ต่ำสุดสัมพัทธ์ (Optimization), การประมาณค่าเชิงเส้นเฉพาะที่ ($L(x)$), และการวิเคราะห์ความเร็วและความเร่งในฟิสิกส์"
+                        f"  - เมื่อ $f' > 0$: กราฟกำลังชันขึ้น ฟังก์ชันมีแนวโน้มเพิ่มขึ้น\n"
+                        f"  - เมื่อ $f' < 0$: กราฟกำลังลาดลง ฟังก์ชันมีแนวโน้มลดลง\n"
+                        f"  - เมื่อ $f' = 0$: เส้นสัมผัสเป็นแนวนอนขนานแกนราบ เป็นจุดนิ่งหรือจุดวิกฤต ที่อาจเป็นจุดสูงสุดหรือต่ำสุดสัมพัทธ์\n"
+                        f"- **การนำไปประยุกต์ใช้:** การหาค่าสูงสุด-ต่ำสุดสัมพัทธ์, การประมาณค่าเชิงเส้นเฉพาะที่ ($L(x)$), และการวิเคราะห์ความเร็วและความเร่งในฟิสิกส์"
                     )
-            else:  # ลิมิต
+            else:  # Limits
                 pt_disp = str(int(point_val)) if abs(point_val - round(point_val)) < 1e-6 else str(point_val)
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
                     st.markdown(
-                        f"**1. พฤติกรรมเมื่อเข้าใกล้จุดเป้าหมาย (Limit Behavior):**\n"
+                        f"**1. พฤติกรรมเมื่อเข้าใกล้จุดเป้าหมาย:**\n"
                         f"- ลิมิต $\\lim_{{{res_var} \\to {pt_disp}}} f({res_var})$ พิจารณาค่าที่ฟังก์ชันวิ่งเข้าหาเมื่อตัวแปร ${res_var}$ เฉียดเข้าใกล้จุด ${pt_disp}$ (โดยไม่จำเป็นต้องสนใจค่าจริง $f({pt_disp})$ ณ จุดนั้น)\n"
-                        f"- แม้ฟังก์ชันจะไม่นิยามที่จุด ${pt_disp}$ (เช่น เกิดตัวส่วนเป็นศูนย์หรือรูโหว่) แต่ลิมิตอาจยังมีค่าได้"
+                        f"- แม้ฟังก์ชันจะไม่นิยามที่จุด ${pt_disp}$ (เช่น เกิดตัวส่วนเป็นศูนย์) แต่ลิมิตอาจยังมีค่าได้"
                     )
                 with col_exp2:
                     status = res.get("status")
+                    res_val_tex = format_inverse_trig(sp.latex(res['result'])) if res.get("result") is not None else ""
                     if status == "finite":
-                        status_desc = f"ลู่เข้าสู่จำนวนจริงจำกัด ${sp.latex(res['result'])}$ (กราฟจากฝั่งซ้ายและขวาวิ่งมาบรรจบที่ระดับความสูงเดียวกัน)"
+                        status_desc = f"ลิมิตมีค่าเท่ากับ ${res_val_tex}$"
                     elif status == "infinite":
-                        status_desc = f"ลู่ไปสู่ทิศทางอนันต์ (${sp.latex(res['result'])}$) ฟังก์ชันพุ่งขึ้นหรือลงอย่างไร้ขอบเขต เกิดเส้นกำกับแนวดิ่ง ${res_var} = {pt_disp}$"
+                        status_desc = "ค่าฟังก์ชันเพิ่มขึ้นหรือลดลงโดยไม่มีขอบเขต จึงไม่มีค่าจำกัด"
+                    elif status == "dne" and res.get("has_real_approach") is False:
+                        if res.get("defined_at_point"):
+                            status_desc = "ฟังก์ชันนิยามบนระบบจำนวนจริงเฉพาะที่จุดเป้าหมายเท่านั้น ไม่มีจุดอื่นในโดเมนจริงให้เข้าใกล้"
+                        else:
+                            status_desc = "ฟังก์ชันไม่นิยามบนระบบจำนวนจริงทั้งที่จุดเป้าหมายและในย่านใกล้เคียง จึงไม่มีจุดในโดเมนจริงให้เข้าใกล้"
+                    elif status == "dne" and res.get("is_oscillating"):
+                        status_desc = "ลิมิตสองด้านหาค่าไม่ได้ เพราะค่าฟังก์ชันอย่างน้อยหนึ่งด้านแกว่งและไม่ลู่เข้าสู่ค่าเดียว"
                     elif status == "dne":
-                        status_desc = "ไม่มีลิมิตสองด้าน (Does Not Exist - DNE) เนื่องจากลิมิตทางซ้ายไม่เท่ากับลิมิตทางขวา เส้นกราฟขาดตอนออกจากกัน"
+                        left_tex = format_inverse_trig(sp.latex(res["left_limit"]))
+                        right_tex = format_inverse_trig(sp.latex(res["right_limit"]))
+                        status_desc = f"ลิมิตสองด้านหาค่าไม่ได้ เพราะลิมิตทางซ้าย ${left_tex}$ ไม่เท่ากับลิมิตทางขวา ${right_tex}$"
+                    elif status in ("left_only", "right_only"):
+                        side = "ซ้าย" if status == "left_only" else "ขวา"
+                        status_desc = f"โดเมนจริงมีจุดให้เข้าใกล้จากทาง{side}เท่านั้น จึงแสดงลิมิตด้านเดียว"
                     else:
                         status_desc = "ระบบไม่สามารถตัดสินหรือระบุค่าลิมิตได้อย่างแน่ชัด"
                     st.markdown(
-                        f"**2. เงื่อนไขการมีอยู่ของลิมิตสองด้าน (Two-Sided Existence):**\n"
+                        f"**2. เงื่อนไขการมีลิมิตสองด้าน:**\n"
                         f"- ลิมิตสองด้านจะมีค่าได้ ก็ต่อเมื่อ ลิมิตทางซ้ายเท่ากับลิมิตทางขวา:\n"
                         f"  $$\\lim_{{{res_var} \\to {pt_disp}^-}} f({res_var}) = \\lim_{{{res_var} \\to {pt_disp}^+}} f({res_var}) = L$$\n"
                         f"- **ข้อสรุปสำหรับโจทย์นี้:** {status_desc}"
@@ -227,4 +261,9 @@ if res:
         # Render step-by-step solution cleanly
         render_steps(res["steps"])
     else:
-        st.error(res["error"])
+        if res.get("status") == "non_elementary":
+            st.warning(res["error"])
+            if res.get("steps"):
+                render_steps(res["steps"])
+        else:
+            st.error(res["error"])

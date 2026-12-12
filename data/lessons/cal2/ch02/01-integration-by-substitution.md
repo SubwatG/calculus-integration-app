@@ -679,7 +679,7 @@ $$
 \end{align*}
 $$
 
-2.3.1.3 กรณีที่ $n$ หรือ $n$ จำนวนหนึ่งเป็นศูนย์และอีกจำนวนหนึ่งมีค่ามาก เราจะใช้การอินทิเกรตที่ละส่วนเพื่อสร้างสูตรลดทอนสำหรับ $\int \sin ^ { n } \theta d\theta$ และ $\int \cos ^ { n } \theta d\theta$ ดังนี้ให้ $u = \sin ^ { n - 1 } \theta$ และ $dv = \sin \theta d\theta$ เราจะได้ $du = (n-1) \sin ^ { n - 2 } \theta \cos \theta d\theta$ และ $v = - \cos \theta$ ดังนั้น
+2.3.1.3 กรณีที่ $m$ หรือ $n$ จำนวนหนึ่งเป็นศูนย์และอีกจำนวนหนึ่งมีค่ามาก เราจะใช้การอินทิเกรตทีละส่วนเพื่อสร้างสูตรลดทอนสำหรับ $\int \sin ^ { n } \theta d\theta$ และ $\int \cos ^ { n } \theta d\theta$ ดังนี้ให้ $u = \sin ^ { n - 1 } \theta$ และ $dv = \sin \theta d\theta$ เราจะได้ $du = (n-1) \sin ^ { n - 2 } \theta \cos \theta d\theta$ และ $v = - \cos \theta$ ดังนั้น
 $$
 \begin{align*}
 \int \sin ^ { n } \theta d\theta  &= - \cos \theta \sin ^ { n - 1 } \theta + (n-1) \int \cos ^ { 2 } \theta \sin ^ { n - 2 } \theta d\theta \\[0.5em]
@@ -700,30 +700,27 @@ $$ \int \cos ^ { n } \theta d\theta = \frac { \sin \theta \cos ^ { n - 1 } \thet
 1. $\int \cos^5 \theta d\theta$
 2. $\int \sin^8 \theta d\theta$
 
-วิธีทำ 1. $\int \cos^5 \theta d\theta = \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5}\int \cos^3 \theta d\theta$
-$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} \int \cos\theta d\theta \right]$
-$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} (\cos\theta) \right] + C$
+วิธีทำ 1. $\int \cos^5 \theta \, d\theta = \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5}\int \cos^3 \theta \, d\theta$
+$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} \int \cos\theta \, d\theta \right]$
+$= \frac{\sin\theta\cos^4\theta}{5} + \frac{4}{5} \left[ \frac{\sin\theta\cos^2\theta}{3} + \frac{2}{3} (\sin\theta) \right] + C$
 $= \frac{\sin\theta\cos^4\theta}{5} + \frac{4\sin\theta\cos^2\theta}{15} + \frac{8\sin\theta}{15} + C$
 
-2. $\int \sin^8 \theta d\theta = \frac{-\cos\theta\sin^7\theta}{8} + \frac{7}{8} \int \sin^6 \theta d\theta$
-$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \int \sin^4 \theta d\theta \right)$
-$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} \int \sin^2 \theta d\theta \right) \right)$
-$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} (\cos\theta) \right) \right) + C$
+2. $\int \sin^8 \theta \, d\theta = \frac{-\cos\theta\sin^7\theta}{8} + \frac{7}{8} \int \sin^6 \theta \, d\theta$
+$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \int \sin^4 \theta \, d\theta \right)$
+$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} \int \sin^2 \theta \, d\theta \right) \right)$
+$= -\frac{\cos\theta\sin^7\theta}{8} + \frac{7}{8} \left( -\frac{\cos\theta\sin^5\theta}{6} + \frac{5}{6} \left( -\frac{\cos\theta\sin^3\theta}{4} + \frac{3}{4} \left( -\frac{\cos\theta\sin\theta}{2} + \frac{\theta}{2} \right) \right) \right) + C$
+$= -\frac{\cos\theta\sin^7\theta}{8} - \frac{7\cos\theta\sin^5\theta}{48} - \frac{35\cos\theta\sin^3\theta}{192} - \frac{35\cos\theta\sin\theta}{128} + \frac{35}{128}\theta + C$
 
-2.3.2 การหา $\int \tan^n \theta \sec^n \theta d\theta$
-จากเอกลักษณ์ตรีโกณมิติและความสัมพันธ์ของสูตรอนุพันธ์ของฟังก์ชัน tan และ sec ดังนี้
-$\tan^2 \theta = \sec^2 \theta - 1$, $d(\tan \theta) = \sec^2 \theta d\theta$ และ $d(\sec \theta) = \sec\theta\tan\theta d\theta$
-เราจะหา $\int \tan^n \theta \sec^n \theta d\theta$ ได้ 2 กรณีคือ
+2.3.2 การหา $\int \tan^m \theta \sec^n \theta \, d\theta$
+จากเอกลักษณ์ตรีโกณมิติและความสัมพันธ์ของสูตรอนุพันธ์ของฟังก์ชัน $\tan$ และ $\sec$ ดังนี้
+$\tan^2 \theta = \sec^2 \theta - 1$, $d(\tan \theta) = \sec^2 \theta \, d\theta$ และ $d(\sec \theta) = \sec\theta\tan\theta \, d\theta$
+เราจะหา $\int \tan^m \theta \sec^n \theta \, d\theta$ ได้ 2 กรณีหลักคือ
 
-**กรณีที่ 1:** ให้ $u = \tan \theta$, $du = d(\tan \theta) = \sec^2 \theta d\theta$
-และ $dv = \sec^n \theta$, $v = \sec^{n+1} \theta / (n+1)$
-ดังนั้น $\int \tan^n \theta \sec^n \theta d\theta = \tan^n \theta \cdot \sec^{n+1} \theta / (n+1) - \int \sec^{n+1} \theta d\theta$
-$= \tan^n \theta \cdot \sec^{n+1} \theta / (n+1) - \sec^{n+2} \theta / n$
+**กรณีที่ 1 ($n$ เป็นจำนวนเต็มคู่บวก):** แยกตัวประกอบ $\sec^2 \theta \, d\theta$ ออกไว้เพื่อใช้กับ $u = \tan \theta$, $du = \sec^2 \theta \, d\theta$ และเปลี่ยนพจน์ $\sec^{n-2}\theta$ ที่เหลือให้อยู่ในรูป $\tan \theta$ โดยใช้ $\sec^2 \theta = 1 + \tan^2 \theta$:
+$$ \int \tan^m \theta \sec^n \theta \, d\theta = \int \tan^m \theta (1 + \tan^2 \theta)^{\frac{n-2}{2}} \sec^2 \theta \, d\theta $$
 
-**กรณีที่ 2:** ให้ $u = \sec \theta$, $du = d(\sec \theta) = \sec\theta\tan\theta d\theta$
-และ $dv = \tan^n \theta$, $v = \tan^{n+1} \theta / (n+1)$
-ดังนั้น $\int \tan^n \theta \sec^n \theta d\theta = \sec^{n+1} \theta \cdot \tan^{n+1} \theta / (n+1) - \int \tan^{n+1} \theta d\theta$
-$= \sec^{n+1} \theta \cdot \tan^{n+1} \theta / (n+1) - \tan^{n+2} \theta / n$
+**กรณีที่ 2 ($m$ เป็นจำนวนเต็มคี่บวก และ $n \ge 1$):** แยกตัวประกอบ $\sec \theta \tan \theta \, d\theta$ ออกไว้เพื่อใช้กับ $u = \sec \theta$, $du = \sec \theta \tan \theta \, d\theta$ และเปลี่ยนพจน์ $\tan^{m-1}\theta$ ที่เหลือให้อยู่ในรูป $\sec \theta$ โดยใช้ $\tan^2 \theta = \sec^2 \theta - 1$:
+$$ \int \tan^m \theta \sec^n \theta \, d\theta = \int (\sec^2 \theta - 1)^{\frac{m-1}{2}} \sec^{n-1} \theta \cdot \sec \theta \tan \theta \, d\theta $$
 
 
 ตัวอย่าง 2.3.4 จงอินทิเกรตฟังก์ชันที่อยู่ในรูปผลคูณของ tan กับ sec ในข้อต่อไปนี้

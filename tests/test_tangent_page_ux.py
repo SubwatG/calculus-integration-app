@@ -3,8 +3,9 @@
 Scope: the tangent page experiment-first/disclosure pilot plus the tangent-specific
 truthfulness defects reproduced on the live baseline (page sha256 4b4e0c09...):
 
-  T1  long theory sat above the interactive experiment (controls, result, graph pushed
-      down); the concept anchor and full theory must move into named collapsed expanders.
+  T1  the concept anchor and full theory live in named collapsed expanders. The theory
+      block now sits above the experiment (curriculum review 2026-11-19), so only its
+      collapsed headers precede the controls.
   T2  emoji leaked into user-visible labels/strings (badge, "จุดที่ควรสังเกต", theory
       expander, cautions, variable note).
   T3  wording implied the difference quotient is evaluated at ``h = 0``
@@ -37,11 +38,9 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u26FF\u2700-\u27BF\u2B00-\u2BF
 EM_DASH = "\u2014"
 RIGHT_ARROW = "\u2192"
 
-# Expander names the refactor must expose (content preserved, not deleted)
+# Expander names the page must expose (content preserved, not deleted)
 NAMED_EXPANDERS = {
-    "มโนทัศน์หลัก: ความชันเส้นสัมผัสมาจากลิมิตของเส้นตัดอย่างไร?",
-    "รายละเอียดทฤษฎี ข้อควรระวัง และการประยุกต์ใช้เพิ่มเติม",
-    "วิธีทำทีละขั้นตอนฉบับเต็ม (Full Worked Solution)",
+    "อ่านรายละเอียดทฤษฎี จุดที่ควรสังเกต และกรณีพิเศษ",
 }
 
 
@@ -68,8 +67,8 @@ def _visible_texts(at: AppTest) -> list:
 
 
 def _feedback(at: AppTest) -> str:
-    """The single short per-case feedback string, identified by its 'สรุปสั้น' marker."""
-    found = [v for v in _visible_texts(at) if "สรุปสั้น" in v]
+    """The single short per-case feedback string, identified by its 'สรุป' marker."""
+    found = [v for v in _visible_texts(at) if "สรุป:" in v or "สรุปสั้น" in v]
     assert len(found) == 1, found
     return found[0]
 
@@ -91,53 +90,51 @@ def _raw_latex_leaks(at: AppTest) -> list:
 # T1 / T5 — experiment first, instructional content behind named expanders
 # ---------------------------------------------------------------------------
 class TestPageLayout:
-    def test_experiment_section_precedes_theory_section(self):
+    def test_theory_section_precedes_experiment_section(self):
         at = _render("x^2", 1.0)
         md = [m.value for m in at.markdown]
+        idx_theory = next(i for i, v in enumerate(md) if "### แนวคิดหลักและทฤษฎี" in v)
         idx_experiment = next(i for i, v in enumerate(md) if "ลองสำรวจเส้นสัมผัส" in v)
-        idx_theory = next(i for i, v in enumerate(md) if "มโนทัศน์หลักและทฤษฎี" in v)
-        assert idx_experiment < idx_theory
+        assert idx_theory < idx_experiment
 
-    def test_result_metric_appears_before_theory(self):
+    def test_theory_appears_before_the_result_metric(self):
         at = _render("x^2", 1.0)
         md = [m.value for m in at.markdown]
+        idx_theory = next(i for i, v in enumerate(md) if "### แนวคิดหลักและทฤษฎี" in v)
         idx_result = next(i for i, v in enumerate(md) if v.startswith("### ผลลัพธ์สมการเส้นสัมผัส"))
-        idx_theory = next(i for i, v in enumerate(md) if "มโนทัศน์หลักและทฤษฎี" in v)
-        assert idx_result < idx_theory
+        assert idx_theory < idx_result
 
     def test_graph_is_rendered_next_to_the_controls(self):
         at = _render("x^2", 1.0)
         assert any(s.key == "tangent_a" for s in at.slider)
-        assert len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "tangent graph (st.pyplot) was not rendered"
-        # source order: tangent-point control, then the plot call, then the theory divider
+        assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "tangent graph was not rendered"
+        # source order: theory block, then the tangent-point control, then the plot call
         i_ctrl = PAGE_SRC.index("จุดสัมผัส a เลื่อนแล้วกราฟ")
-        i_plot = PAGE_SRC.index("st.pyplot(fig)")
-        i_theory = PAGE_SRC.index("### มโนทัศน์หลักและทฤษฎี")
-        assert i_ctrl < i_plot < i_theory
+        i_plot = PAGE_SRC.index("render_plotly_or_static(")
+        i_theory = PAGE_SRC.index("### แนวคิดหลักและทฤษฎี")
+        assert i_theory < i_ctrl < i_plot
 
     def test_named_expanders_present(self):
         at = _render("x^2", 1.0)
         labels = {e.label for e in at.expander}
-        assert NAMED_EXPANDERS.issubset(labels)
+        assert NAMED_EXPANDERS.issubset(labels), f"Missing expanders: {NAMED_EXPANDERS - labels}"
+        assert "วิธีทำทีละขั้นตอน" in " ".join(_visible_texts(at))
 
-    def test_concept_anchor_is_a_named_expander_not_open_container(self):
+    def test_concept_anchor_is_open_container(self):
         at = _render("x^2", 1.0)
-        labels = {e.label for e in at.expander}
-        assert "มโนทัศน์หลัก: ความชันเส้นสัมผัสมาจากลิมิตของเส้นตัดอย่างไร?" in labels
-        # The badge + concept block must sit inside that expander, i.e. after the
-        # experiment header in source order (no fully open top-of-page container).
+        # The badge + concept block sits inside an open container per 19/11/2026 guidelines
         i_experiment = PAGE_SRC.index("### ลองสำรวจเส้นสัมผัส")
-        i_badge = PAGE_SRC.index("มโนทัศน์หลัก</span>")
-        assert i_badge > i_experiment
-        assert "with st.container(border=True):\n    col_badge" not in PAGE_SRC
-        # Content preserved inside the expander.
+        i_badge = PAGE_SRC.index("แนวคิดหลัก</span>")
+        assert i_badge < i_experiment
+        assert "with st.container(border=True):" in PAGE_SRC
+        # Content preserved inside the container.
         assert "จุดที่ควรสังเกต" in " ".join(_visible_texts(at))
 
     def test_full_worked_solution_is_collapsed_in_named_expander(self):
         at = _render("x^2", 1.0)
-        assert "วิธีทำทีละขั้นตอนฉบับเต็ม (Full Worked Solution)" in {e.label for e in at.expander}
-        assert 'st.expander("วิธีทำทีละขั้นตอนฉบับเต็ม (Full Worked Solution)", expanded=False):' in PAGE_SRC
-        i_expander = PAGE_SRC.index("วิธีทำทีละขั้นตอนฉบับเต็ม (Full Worked Solution)")
+        assert "วิธีทำทีละขั้นตอน" in " ".join(_visible_texts(at))
+        assert "render_steps(res" in PAGE_SRC
+        i_expander = PAGE_SRC.index("วิธีทำทีละขั้นตอน")
         i_render_steps = PAGE_SRC.index("render_steps(res")
         assert i_expander < i_render_steps
         assert PAGE_SRC.count("render_steps(res") == 1  # single call site
@@ -197,9 +194,11 @@ class TestTruthfulWording:
         assert "จุดนิ่ง" in fb
         assert "ไม่จำเป็นต้องเป็นจุดวกกลับ" in fb
         assert "แนวนอน" in fb
-        # every mention of "จุดวกกลับ" in the page is the corrective statement
-        assert PAGE_SRC.count("จุดวกกลับ") == PAGE_SRC.count("ไม่จำเป็นต้องเป็นจุดวกกลับ") == 2
-        assert "(จุดวกกลับ/จุดวิกฤต)" not in PAGE_SRC
+        # every mention of inflection/turning point in the page/solver feedback is the corrective statement
+        solver_src = (Path(__file__).resolve().parent.parent / "utils" / "tangent_solver.py").read_text(encoding="utf-8")
+        combined_src = PAGE_SRC + "\n" + solver_src
+        assert combined_src.count("จุดวกกลับ") == combined_src.count("ไม่จำเป็นต้องเป็นจุดวกกลับ") == 2
+        assert "(จุดวกกลับ/จุดวิกฤต)" not in combined_src
 
 
 # ---------------------------------------------------------------------------
@@ -210,18 +209,18 @@ class TestRequiredCases:
     def test_polynomial_increasing_case(self):
         at = _render("x^2", 1.0)
         assert [(m.label, m.value) for m in at.metric] == [("ความชันเส้นสัมผัส m = f'(a)", "2.0000")]
-        assert "เพิ่มขึ้น" in _feedback(at)
+        assert "เป็นค่าบวก" in _feedback(at)
         assert _raw_latex_leaks(at) == []
 
     def test_valid_transcendental_case(self):
         at = _render("sin(x)", 0.0)
         assert [(m.label, m.value) for m in at.metric] == [("ความชันเส้นสัมผัส m = f'(a)", "1.0000")]
-        assert "เพิ่มขึ้น" in _feedback(at)
+        assert "เป็นค่าบวก" in _feedback(at)
 
     def test_decreasing_case_reports_negative_slope(self):
         at = _render("x^3 - 3*x", 0.0)
         assert [m.value for m in at.metric] == ["-3.0000"]
-        assert "ลดลง" in _feedback(at)
+        assert "เป็นค่าลบ" in _feedback(at)
 
     def test_stationary_case_reports_zero_slope_and_stationary_point(self):
         at = _render("x^3", 0.0)
@@ -234,10 +233,29 @@ class TestRequiredCases:
         at = _render("abs(x)", 0.0)
         assert [m.value for m in at.metric] == ["ไม่มีค่า (หาอนุพันธ์ไม่ได้)"]
         fb = _feedback(at)
-        assert "หาอนุพันธ์ไม่ได้" in fb
-        assert "ไม่มีเส้นสัมผัส" in fb
-        assert len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "curve with the corner point should still be plotted"
+        assert "หาอนุพันธ์ที่จุดดังกล่าวไม่ได้" in fb
+        assert "ไม่มีเส้นสัมผัสเส้นเดียวที่ใช้ได้ทั้งสองด้าน" in " ".join(_visible_texts(at))
+        assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "curve with the corner point should still be plotted"
         assert _raw_latex_leaks(at) == []
+
+    def test_cusp_case_is_shown_as_a_vertical_line(self):
+        """Cusp: both one-sided slopes are infinite, so the page shows the vertical line."""
+        at = _render("sqrt(abs(x))", 0.0)
+        assert [m.value for m in at.metric] == ["เส้นสัมผัสแนวดิ่ง"]
+        texts = " ".join(_visible_texts(at))
+        assert "แนวดิ่ง" in _feedback(at)
+        assert "จุดยอดแหลม" in texts
+        assert "-\\infty" in texts and "\\infty" in texts
+        assert _raw_latex_leaks(at) == []
+        assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "curve with the cusp should still be plotted"
+
+    def test_domain_endpoint_case_stays_one_sided_on_the_page(self):
+        at = _render("sqrt(x)", 0.0)
+        assert [m.value for m in at.metric] == ["เส้นสัมผัสแนวดิ่ง"]
+        texts = " ".join(_visible_texts(at))
+        assert "เฉพาะด้านขวา" in texts
+        assert "จุดยอดแหลม" not in texts
+        assert "แนวดิ่ง" in _feedback(at)
 
     def test_undefined_domain_point_is_reported(self):
         at = _render("(x**2 - 4)/(x - 2)", 2.0)
@@ -267,6 +285,19 @@ class TestControlsAndSupportedHBehaviour:
     def test_moving_tangent_point_updates_the_slope(self):
         assert [m.value for m in _render("x^2", 2.0).metric] == ["4.0000"]
         assert [m.value for m in _render("x^2", 1.0).metric] == ["2.0000"]
+
+    @pytest.mark.parametrize("sign, description", [("+", "เป็นค่าบวก"), ("-", "เป็นค่าลบ")])
+    def test_small_nonzero_slope_keeps_its_sign(self, sign, description):
+        at = _render(f"x**3{sign}x/10**14", 0.0)
+        assert float(at.metric[0].value) == float(f"{sign}1e-14")
+        feedback = _feedback(at)
+        assert description in feedback and "0.0000" not in feedback
+
+    def test_vertical_tangent_is_consistent_with_theory(self):
+        at = _render("sqrt(x)", 0.0)
+        assert "เส้นสัมผัสเป็นแนวดิ่ง" in _feedback(at)
+        theory = " ".join(_visible_texts(at))
+        assert "เส้นสัมผัสแนวดิ่ง ($m = \\infty$) จะไม่มีเส้นสัมผัส" not in theory
 
     def test_non_differentiable_branch_reports_h_signs_from_existing_api(self):
         """The abs() branch already computes one-sided derivatives as h -> 0^- / 0^+."""
