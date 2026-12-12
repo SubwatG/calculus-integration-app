@@ -323,7 +323,7 @@ st.markdown(
             <div style="flex: 1; min-width: 250px;">
                 <span class="creator-badge" style="background-color: #FEF08A; margin-bottom: 6px;">อาจารย์ที่ปรึกษาโครงงาน (Project Advisor)</span>
                 <h4 class="creator-name" style="font-size: 1.35rem; margin: 4px 0 6px 0;">
-                    อาจารย์กิตติพงษ์ ทรัพย์วัฒนาชัย
+                    อาจารย์กิตติพงศ์ ทรัพย์วัฒนาชัย
                 </h4>
                 <p style="font-family: 'Mali', sans-serif; font-size: 0.95rem; color: #4B5563; margin: 0; line-height: 1.6;">
                     อาจารย์ที่ปรึกษาโครงงาน • ภาควิชาวิทยาการคำนวณและเทคโนโลยีดิจิทัล<br>
