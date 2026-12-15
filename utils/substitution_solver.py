@@ -270,6 +270,23 @@ def _format_dx_from_du(du_expr: sp.Expr, var_sym: sp.Symbol) -> str:
         return f"\\frac{{du}}{{{_to_latex(du_expr)}}}"
 
 
+def _du_factor_info(expr: sp.Expr, du: sp.Expr, var_sym: sp.Symbol) -> tuple[str, sp.Expr | None]:
+    """Classify how du appears in expr: literal factor, constant multiple, or neither."""
+    try:
+        if du == 0:
+            return "none", None
+        numer, denom = sp.fraction(sp.cancel(expr / du))
+        if denom.has(var_sym):
+            return "none", None
+        if denom == 1:
+            return "literal", sp.Integer(1)
+        if denom.is_number and du.has(var_sym):
+            return "constant", denom
+        return "none", None
+    except Exception:
+        return "none", None
+
+
 def _detect_algebraic_u_candidate(
     expr: sp.Expr,
     var: sp.Symbol = X,
@@ -642,7 +659,9 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                 else "เลือกวิธี: การเปลี่ยนตัวแปร (Integration by Substitution) โดยเลือกฟังก์ชันก้อนในที่มีอนุพันธ์คูณร่วมอยู่"
             )
             dx_lat = _format_dx_from_du(du_cand, var_sym)
-            is_exact_factor = not sp.denom(sp.simplify(expr / du_cand)).has(var_sym)
+            factor_kind, factor_const = ("none", None) if algebraic_x_sol is not None else _du_factor_info(expr, du_cand, var_sym)
+            is_exact_factor = factor_kind == "literal"
+            is_const_factor = factor_kind == "constant"
             if du_cand == 1 or du_cand == sp.Integer(1):
                 du_step = f"กำหนดตัวแปร: กำหนดตัวแปร $u = {_to_latex(u_cand)}$ จะได้ $du = d{v_lat}$"
             elif is_exact_factor:
@@ -663,12 +682,24 @@ def solve_substitution(expr_str: str, var: str | sp.Symbol | None = None) -> dic
                 if isinstance(integrand_u, sp.Add)
                 else _to_latex(integrand_u)
             )
-            subst_lead = (
-                f"เปลี่ยนรูปปริพันธ์: จับกลุ่มพจน์ ${_to_latex(du_cand)} \\, d{v_lat} = du$ ที่มีอยู่แล้วในโจทย์ "
-                f"แล้วแทนค่า $u$ โดยไม่ต้องเขียน ${v_lat}$ เป็นฟังก์ชันของ $u$ และไม่ต้องหารด้วย ${_to_latex(du_cand)}$"
-                if is_exact_factor
-                else f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat} = {dx_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$"
-            )
+            if algebraic_x_sol is not None:
+                subst_lead = (
+                    f"เปลี่ยนรูปปริพันธ์: แทนค่า ${v_lat} = {_to_latex(algebraic_x_sol)}$ "
+                    f"และ $u = {_to_latex(u_cand)}$ ในโจทย์ (รวมถึง $d{v_lat} = {dx_lat}$) "
+                    f"แล้วคูณกระจายเพื่อให้เหลือเฉพาะตัวแปร $u$"
+                )
+            elif is_exact_factor:
+                subst_lead = (
+                    f"เปลี่ยนรูปปริพันธ์: จับกลุ่มพจน์ ${_to_latex(du_cand)} \\, d{v_lat} = du$ ที่มีอยู่แล้วในโจทย์ "
+                    f"แล้วแทนค่า $u$ โดยไม่ต้องเขียน ${v_lat}$ เป็นฟังก์ชันของ $u$ และไม่ต้องหารด้วย ${_to_latex(du_cand)}$"
+                )
+            elif is_const_factor:
+                subst_lead = (
+                    f"เปลี่ยนรูปปริพันธ์: ดึงค่าคงที่ $\\frac{{1}}{{{_to_latex(factor_const)}}}$ ออกมา แล้วจับกลุ่มตัวประกอบของ "
+                    f"$du = {_to_latex(du_cand)} \\, d{v_lat}$ เพื่อแทนค่า $u$ ทำให้เหลือเฉพาะตัวแปร $u$"
+                )
+            else:
+                subst_lead = f"เปลี่ยนรูปปริพันธ์: แทนค่า $u$ และ $d{v_lat} = {dx_lat}$ ในโจทย์ ทำให้เหลือเฉพาะตัวแปร $u$"
             steps.append(
                 f"{subst_lead}:\n$\\int {_to_latex(expr)} \\, d{v_lat} = \\int {integrand_u_tex} \\, du$"
             )
@@ -1039,7 +1070,9 @@ def verify_user_u_substitution(
                     antideriv_x = sp.simplify(antideriv_x)
                     antideriv_x = _wrap_new_logs(antideriv_x, expr)
                 dx_lat = _format_dx_from_du(du, var_sym)
-                is_exact_factor = not sp.denom(expr / du).has(var_sym)
+                factor_kind, factor_const = _du_factor_info(expr, du, var_sym)
+                is_exact_factor = factor_kind == "literal"
+                is_const_factor = factor_kind == "constant"
                 if power_relation is not None:
                     power, transformed = power_relation
                     diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$"
@@ -1053,6 +1086,12 @@ def verify_user_u_substitution(
                     sub_step = (
                         f"แทนค่าลงในปริพันธ์โดยจับกลุ่มตัวประกอบร่วม: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$\n"
                         f"(จับกลุ่มพจน์ ${_to_latex(du)} \\, d{v_lat} = du$ โดยตรง)"
+                    )
+                elif is_const_factor:
+                    diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat}$"
+                    sub_step = (
+                        f"แทนค่าลงในปริพันธ์โดยดึงค่าคงที่ $\\frac{{1}}{{{_to_latex(factor_const)}}}$ ออกมา: $\\int {_to_latex(expr)} \\, d{v_lat} = \\int {_to_latex(ratio_u)} \\, du$\n"
+                        f"(จาก $du = {_to_latex(du)} \\, d{v_lat}$ จับกลุ่มตัวประกอบของ $du$ แล้วแทนค่า $u$)"
                     )
                 else:
                     diff_step = f"กำหนดตัวแปรและคำนวณอนุพันธ์: $u = {_to_latex(u_expr)} \\implies du = {_to_latex(du)} \\, d{v_lat} \\implies d{v_lat} = {dx_lat}$"

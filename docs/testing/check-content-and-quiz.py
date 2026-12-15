@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from utils.content_loader import list_lessons, load_lesson, NON_LESSONS, ARCHIVE_DIR
 from utils.math_render import format_math_spacing
-from utils.quiz_engine import grade_quiz
+from utils.quiz_engine import ACTIVE_QUIZ_TOPIC_KEYS, grade_quiz
 
 lesson_root = ROOT/'data/lessons'
 expected = {p.relative_to(lesson_root).as_posix() for p in lesson_root.rglob('*.md')
@@ -21,7 +21,8 @@ for index, item in enumerate(lessons, 1):
                        passed=bool(item['title'].strip()) and bool(item['text'].strip())
                        and load_lesson(item['filename'])==format_math_spacing(item['text'])))
 quiz_inventory = []
-for index, path in enumerate(sorted((ROOT/'data/quizzes').glob('*.json')), 1):
+for index, topic in enumerate(ACTIVE_QUIZ_TOPIC_KEYS, 1):
+    path = ROOT/'data/quizzes/concept'/f'{topic}.json'
     questions = json.loads(path.read_text(encoding='utf-8'))
     quiz_inventory.append(dict(file=path.relative_to(ROOT).as_posix(), questions=len(questions)))
     valid = isinstance(questions, list) and bool(questions) and all(

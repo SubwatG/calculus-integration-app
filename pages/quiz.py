@@ -3,11 +3,14 @@ from utils.math_render import format_math_spacing
 from utils.quiz_engine import (
     ACTIVE_QUIZ_QUESTION_COUNT,
     apply_quiz_submission,
+    get_question_feedback,
+    get_question_hints,
     get_quiz_questions,
     get_review_recommendation,
     group_quiz_results,
     prepare_shuffled_questions,
     resolve_question_topic_label,
+    summarize_quiz_concepts,
 )
 from utils.theme import inject_css, render_hero
 
@@ -15,10 +18,10 @@ QUIZ_OPTIONS = {
     f"[ทั้งหมด] ทำโจทย์ทุกบท ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)": "all",
     "[บทที่ 1] ลิมิตและความต่อเนื่อง (10 ข้อ)": "limits",
     "[บทที่ 2] เส้นสัมผัสและอนุพันธ์ (10 ข้อ)": "tangent",
-    "[บทที่ 3-4] การแทนตัวแปรและปริพันธ์ทีละส่วน (10 ข้อ)": "techniques",
+    "[บทที่ 3] การหาปริพันธ์โดยการแทนตัวแปร (10 ข้อ)": "substitution",
+    "[บทที่ 4] การหาปริพันธ์ทีละส่วน (10 ข้อ)": "by_parts",
     "[บทที่ 5] พื้นที่ระหว่างเส้นโค้ง (10 ข้อ)": "area_between",
     "[บทที่ 6] ปริพันธ์ไม่ตรงแบบ (10 ข้อ)": "improper_integrals",
-    "[ปริพันธ์พื้นฐาน] กฎพื้นฐานและทฤษฎีบท (10 ข้อ)": "basic_rules",
 }
 
 inject_css()
@@ -121,6 +124,10 @@ if "quiz_revealed" not in st.session_state:
     st.session_state.quiz_revealed = False
 if "quiz_show_hint" not in st.session_state:
     st.session_state.quiz_show_hint = False
+if "quiz_hint_count" not in st.session_state:
+    st.session_state.quiz_hint_count = 0
+if "quiz_records" not in st.session_state:
+    st.session_state.quiz_records = {}
 if "quiz_done" not in st.session_state:
     st.session_state.quiz_done = False
 if "quiz_current_choice" not in st.session_state:
@@ -151,6 +158,8 @@ def reset_quiz() -> None:
     st.session_state.quiz_user_answers = {}
     st.session_state.quiz_revealed = False
     st.session_state.quiz_show_hint = False
+    st.session_state.quiz_hint_count = 0
+    st.session_state.quiz_records = {}
     st.session_state.quiz_done = False
     st.session_state.quiz_current_choice = None
     st.session_state.quiz_attempt_count = 0
@@ -175,6 +184,11 @@ def _finalize_quiz_session(topic: str, total_questions: int) -> None:
     st.session_state.quiz_scores[topic] = {
         "score": st.session_state.quiz_score,
         "total": total_questions,
+        "concepts": summarize_quiz_concepts(
+            st.session_state.quiz_questions,
+            st.session_state.quiz_user_answers,
+            st.session_state.quiz_records,
+        ),
     }
     st.session_state.quiz_answers[topic] = st.session_state.quiz_user_answers
     st.session_state.quiz_submitted = True
@@ -257,13 +271,36 @@ if st.session_state.quiz_done:
         st.warning(get_review_recommendation(QUIZ_TOPIC))
 
     st.divider()
+    st.markdown("### สรุปตามแนวคิด")
+    st.caption(
+        "แยกผลเป็นตอบถูกครั้งแรก ตอบถูกหลังลองใหม่ ใช้คำใบ้ และขอดูเฉลย "
+        "การใช้คำใบ้ไม่หักคะแนน"
+    )
+    saved_answers = st.session_state.quiz_user_answers
+    concept_rows = summarize_quiz_concepts(
+        questions,
+        saved_answers,
+        st.session_state.get("quiz_records", {}),
+    )
+    for row in concept_rows:
+        st.markdown(
+            f"**{row['concept']}** ({row['topic_label']}): "
+            f"ถูกต้อง {row['correct']} / {row['total']} ข้อ "
+            f"(ครั้งแรก {row['first_try']}, ลองใหม่ {row['retry']}, "
+            f"ใช้คำใบ้ {row['used_hints']}, ขอดูเฉลย {row['revealed']})"
+        )
+        if row["needs_review"]:
+            st.warning(row["recommendation"])
+        else:
+            st.caption(row["recommendation"])
+
+    st.divider()
     st.markdown("### สรุปคำตอบและคำอธิบายรายข้อ")
     st.caption(
         "แยกตามสามหมวดหลัก และแยกข้อที่ตอบผิดออกจากข้อที่ยังไม่ได้ตอบ "
         "คำตอบที่ยังไม่ได้ตอบจะไม่ถูกนับเป็นข้อผิด"
     )
 
-    saved_answers = st.session_state.quiz_user_answers
     status_labels = {
         "correct": "[ถูกต้อง]",
         "incorrect": "[ยังไม่ถูก]",
@@ -351,16 +388,34 @@ else:
 
         correct_idx = q["choices"].index(q["answer"]) if q["answer"] in q["choices"] else 0
         correct_prefix = choice_prefixes[correct_idx]
+        hints = get_question_hints(q)
+        hint_count = min(int(st.session_state.quiz_hint_count), len(hints))
 
         if not revealed:
-            if st.session_state.get("quiz_last_wrong_choice") is not None:
-                st.error("ยังไม่ถูกต้อง ลองเลือกคำตอบใหม่อีกครั้ง หรือกด 'ขอคำใบ้' หรือ 'ขอดูเฉลยและวิธีทำ'")
+            last_wrong = st.session_state.get("quiz_last_wrong_choice")
+            if last_wrong is not None:
+                wrong_msg = (
+                    "ยังไม่ถูกต้อง ลองเลือกคำตอบใหม่อีกครั้ง "
+                    "หรือกด 'ขอคำใบ้' หรือ 'ขอดูเฉลยและวิธีทำ'"
+                )
+                feedback = get_question_feedback(q)
+                if last_wrong in q["choices"]:
+                    wrong_idx = q["choices"].index(last_wrong)
+                    if wrong_idx < len(feedback) and feedback[wrong_idx].strip():
+                        wrong_msg = (
+                            f"ยังไม่ถูกต้อง {format_math_spacing(feedback[wrong_idx])} "
+                            "ลองเลือกคำตอบใหม่อีกครั้ง"
+                        )
+                st.error(wrong_msg)
 
-            if show_hint:
+            if show_hint and hint_count > 0:
+                hint_blocks = "\n\n".join(
+                    f"**คำใบ้ที่ {i + 1}:** {format_math_spacing(hints[i])}"
+                    for i in range(hint_count)
+                )
                 st.warning(
-                    f"**[คำแนะนำ / แนวคิดสำหรับทดลอง]:**\n\n"
-                    f"{format_math_spacing(q.get('hint', 'ลองพิจารณาสูตรและนิยามอีกครั้ง'))}\n\n"
-                    f"*สามารถสลับไปทดลองในเครื่องคิดเลข SymPy หรือตัวจำลองกราฟในแอปเพื่อหาคำตอบได้*"
+                    f"{hint_blocks}\n\n"
+                    "*สามารถสลับไปทดลองในเครื่องคิดเลข SymPy หรือตัวจำลองกราฟในแอปเพื่อหาคำตอบได้*"
                 )
 
             round_id = st.session_state.get("quiz_round", 0)
@@ -383,6 +438,7 @@ else:
                     width="stretch",
                     key=f"btn_submit_{q_idx}",
                 ):
+                    previous_attempts = st.session_state.quiz_attempt_count
                     chosen = q["choices"][selected_idx]
                     st.session_state.quiz_current_choice = chosen
                     outcome = apply_quiz_submission(
@@ -392,7 +448,7 @@ else:
                         score=st.session_state.quiz_score,
                         scored_indices=st.session_state.get("quiz_scored_indices", set()),
                         user_answers=st.session_state.quiz_user_answers,
-                        attempt_count=st.session_state.quiz_attempt_count,
+                        attempt_count=previous_attempts,
                         already_revealed=st.session_state.quiz_revealed,
                     )
                     st.session_state.quiz_score = outcome["score"]
@@ -401,18 +457,40 @@ else:
                     st.session_state.quiz_revealed = outcome["revealed"]
                     st.session_state.quiz_attempt_count = outcome["attempt_count"]
                     st.session_state.quiz_last_wrong_choice = outcome["last_wrong_choice"]
+
+                    record = dict(st.session_state.quiz_records.get(q_idx, {}))
+                    record["attempts"] = outcome["attempt_count"]
+                    record["hints_used"] = max(
+                        int(record.get("hints_used", 0)),
+                        int(st.session_state.quiz_hint_count),
+                    )
+                    record["revealed"] = False
+                    if outcome["is_correct"]:
+                        record["outcome"] = "first" if previous_attempts == 0 else "retry"
+                    else:
+                        record["outcome"] = "incorrect"
+                    st.session_state.quiz_records[q_idx] = record
+
                     if outcome["is_correct"]:
                         st.session_state.quiz_show_hint = False
                     st.rerun()
 
             with col_act2:
+                all_hints_shown = (not hints) or hint_count >= len(hints)
                 if st.button(
                     "ขอคำใบ้",
-                    disabled=show_hint,
+                    disabled=all_hints_shown,
                     width="stretch",
                     key=f"btn_show_hint_{q_idx}",
                 ):
+                    st.session_state.quiz_hint_count = hint_count + 1
                     st.session_state.quiz_show_hint = True
+                    record = dict(st.session_state.quiz_records.get(q_idx, {}))
+                    record["hints_used"] = max(
+                        int(record.get("hints_used", 0)),
+                        int(st.session_state.quiz_hint_count),
+                    )
+                    st.session_state.quiz_records[q_idx] = record
                     st.rerun()
 
             with col_act3:
@@ -425,6 +503,14 @@ else:
                     st.session_state.quiz_revealed = True
                     st.session_state.quiz_show_hint = False
                     st.session_state.quiz_last_wrong_choice = None
+                    record = dict(st.session_state.quiz_records.get(q_idx, {}))
+                    record["hints_used"] = max(
+                        int(record.get("hints_used", 0)),
+                        int(st.session_state.quiz_hint_count),
+                    )
+                    record["revealed"] = True
+                    record["outcome"] = "revealed"
+                    st.session_state.quiz_records[q_idx] = record
                     st.rerun()
 
         else:
@@ -479,6 +565,7 @@ else:
                     st.session_state.quiz_q_index += 1
                     st.session_state.quiz_revealed = False
                     st.session_state.quiz_show_hint = False
+                    st.session_state.quiz_hint_count = 0
                     st.session_state.quiz_current_choice = None
                     st.session_state.quiz_attempt_count = 0
                     st.session_state.quiz_last_wrong_choice = None

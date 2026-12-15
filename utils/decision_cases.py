@@ -4,8 +4,12 @@ Active Scaffolding decision cases data and renderer for calculus learning.
 Extracts repetitive case study blocks from page files into clean, reusable structures.
 """
 
+import json
+from pathlib import Path
 from typing import Any
 import streamlit as st
+
+from utils.practice_cases import CASES
 
 
 # =============================================================================
@@ -268,56 +272,77 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
         "id": 1,
         "total": 6,
         "title": "พหุนามคูณกับเอกซ์โพเนนเชียล",
-        "selector_title": "กรณีที่ 1: พหุนามคูณกับเอกซ์โพเนนเชียล (x e^x)",
+        "selector_title": "กรณีที่ 1: พหุนามคูณกับเอกซ์โพเนนเชียล",
         "latex": r"\int x e^x \, dx",
         "description": "โจทย์ข้อนี้เกิดจากฟังก์ชันพีชคณิต ($A$: $x$) คูณกับเอกซ์โพเนนเชียล ($E$: $e^x$)",
-        "question": "**ตามกฎ LIATE ท่านควรเลือก $u$ และ $dv$ อย่างไร?**",
-        "radio_label": "ตามกฎ LIATE ท่านควรเลือก u และ dv อย่างไร?",
+        "question": "**เลือก $u$ และ $dv$ อย่างไรให้ปริพันธ์ที่เหลือง่ายขึ้น**",
+        "radio_label": "ตามแนวทาง LIATE ท่านควรเลือก u และ dv อย่างไร?",
         "radio_key": "radio_parts_case1",
+        "hints": (
+            'ตัวประกอบใดเป็นพหุนาม',
+            'เมื่อหาอนุพันธ์ของพหุนามที่ไม่คงตัว ดีกรีจะลดลง',
+            'ลองเปรียบเทียบ $v\\,du$ ของทั้งสองวิธีเมื่อ $v=e^x$ และเมื่อ $v=x^2/2$',
+        ),
         "options": [
-            "แนวทางที่ 1: ให้ u = x และ dv = e^x dx",
-            "แนวทางที่ 2: ให้ u = e^x และ dv = x dx",
+            r"แนวทางที่ 1: ให้ $u = x$ และ $dv = e^x\,dx$",
+            r"แนวทางที่ 2: ให้ $u = e^x$ และ $dv = x\,dx$",
         ],
         "feedbacks": {
             "แนวทางที่ 1": {
                 "type": "success",
-                "message": "**ถูกต้องตามหลักการ (A มาก่อน E ในกฎ LIATE):** หาอนุพันธ์ของ $u = x$ ดีกรีลดลงเหลือ $1$ ส่วน $e^x$ หาปริพันธ์ง่ายและคงรูปเดิม",
+                "message": "**ถูกต้องตามหลักการ:** อนุพันธ์ของ $x$ คือ $1$ จึงเหลือเพียงปริพันธ์ของ $e^x$",
                 "latex_ans": r"\int x e^x \, dx = e^x(x - 1) + C",
                 "worked_steps": r"""
-1. **คำนวณส่วนประกอบ:**
-   * กำหนด $u = x \implies du = dx$ (ดีกรีลดลงเหลือค่าคงที่)
-   * กำหนด $dv = e^x dx \implies v = \int e^x dx = e^x$
-2. **แทนค่าลงในสูตร By Parts:**
-   $$\int u \, dv = uv - \int v \, du$$
-   $$\int x e^x \, dx = x e^x - \int e^x \, dx$$
-3. **คำนวณปริพันธ์ส่วนที่เหลือ:**
-   $$= x e^x - e^x + C = e^x(x - 1) + C$$
+**1. เลือกส่วนที่จะหาอนุพันธ์**
+
+เลือก $u=x$ เพราะเมื่อหาอนุพันธ์แล้วจะเหลือค่าคงตัว
+
+$$u=x,\qquad du=dx$$
+
+**2. หาปฏิยานุพันธ์ของส่วนที่เหลือ**
+
+$$dv=e^x\,dx,\qquad v=e^x$$
+
+**3. แทนค่าในสูตรการหาปริพันธ์ทีละส่วน**
+
+$$\int u\,dv=uv-\int v\,du$$
+
+$$\int xe^x\,dx=xe^x-\int e^x\,dx$$
+
+**4. หาปริพันธ์แล้วดึงตัวประกอบร่วม**
+
+$$xe^x-e^x+C=e^x(x-1)+C$$
 """,
             },
         },
         "default_feedback": {
-            "type": "error",
-            "message": r"**รูปสมการจะซับซ้อนขึ้น:** หากเลือก $dv = x dx$ จะได้ $v = \frac{x^2}{2}$ ทำให้ปริพันธ์ใหม่กลายเป็น $x^2 e^x$ ซึ่งดีกรีสูงขึ้นและยากกว่าเดิม",
+            "type": "warning",
+            "message": r"วิธีนี้ใช้ได้ แต่ $v=x^2/2$ ทำให้เหลือ $\int (x^2/2)e^x\,dx$ ลองสลับบทบาทเพื่อลดดีกรี",
         },
     },
     {
         "id": 2,
         "total": 6,
         "title": "ฟังก์ชันเดี่ยว (ln x)",
-        "selector_title": "กรณีที่ 2: ฟังก์ชันเดี่ยวที่หาอนุพันธ์ง่ายแต่อินทิเกรตยาก (ln x)",
+        "selector_title": "กรณีที่ 2: ฟังก์ชันเดี่ยวที่หาอนุพันธ์ง่ายแต่หาปริพันธ์ยาก",
         "latex": r"\int \ln(x) \, dx",
         "description": None,
-        "question": r"**ตามกฎ LIATE ท่านควรแบ่งบทบาท $u$ และ $dv$ อย่างไรสำหรับ $\int \ln(x) \cdot 1 \, dx$?**",
+        "question": r"**ตามแนวทาง LIATE ท่านควรแบ่งบทบาท $u$ และ $dv$ อย่างไรสำหรับ $\int \ln(x) \cdot 1 \, dx$?**",
         "radio_label": "ท่านจะแบ่งบทบาทอย่างไร?",
         "radio_key": "radio_parts_case2",
+        "hints": (
+            'เขียนลอการิทึมเป็นผลคูณกับหนึ่ง',
+            'เลือกส่วนที่หาอนุพันธ์แล้วตัดกับอีกตัวประกอบได้',
+            'ลองคูณ $x$ กับ $1/x$ เมื่อ $x>0$',
+        ),
         "options": [
-            "แนวทางที่ 1: ให้ u = 1 และ dv = ln(x) dx",
-            "แนวทางที่ 2: ให้ u = ln(x) และ dv = 1 dx",
+            r"แนวทางที่ 1: ให้ $u = 1$ และ $dv = \ln x\,dx$",
+            r"แนวทางที่ 2: ให้ $u = \ln x$ และ $dv =\,dx$",
         ],
         "feedbacks": {
             "แนวทางที่ 2": {
                 "type": "success",
-                "message": r"**ถูกต้องตามหลักการ (L มาเป็นอันดับแรกในกฎ LIATE):** $\ln(x)$ หาปริพันธ์ตรงยาก แต่หาอนุพันธ์ได้ $\frac{1}{x}$ พีชคณิต ซึ่งตัดทอนกับ $v = x$ ได้ลงตัว",
+                "message": r"**ถูกต้องตามหลักการ:** เมื่อ $x>0$ อนุพันธ์ของ $\ln x$ คือ $1/x$ เมื่อคูณกับ $v=x$ จึงได้ $1$",
                 "latex_ans": r"\int \ln(x) \, dx = x(\ln x - 1) + C",
                 "worked_steps": r"""
 1. **กำหนดส่วนประกอบ:**
@@ -331,7 +356,7 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
             },
         },
         "default_feedback": {
-            "type": "error",
+            "type": "warning",
             "message": r"**ทางตัน:** หากเลือก $dv = \ln(x) dx$ ท่านจะต้องหา $v = \int \ln(x) dx$ ซึ่งก็คือโจทย์ตั้งต้นนั่นเอง",
         },
     },
@@ -339,15 +364,20 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
         "id": 3,
         "total": 6,
         "title": "พหุนามดีกรีสูงกว่า 1",
-        "selector_title": "กรณีที่ 3: พหุนามดีกรีสูงกว่า 1 ต้องทำซ้ำหลายชั้น (x² e^x)",
+        "selector_title": "กรณีที่ 3: ลดดีกรีของพหุนามทีละขั้น",
         "latex": r"\int x^2 e^x \, dx",
         "description": None,
         "question": "**ขั้นตอนการลดรูปพหุนามควรเป็นอย่างไร?**",
         "radio_label": "ขั้นตอนการลดรูปควรเป็นอย่างไร?",
         "radio_key": "radio_parts_case3",
+        "hints": (
+            'พิจารณาดีกรีของพหุนาม',
+            'หาอนุพันธ์ของพหุนามซ้ำเพื่อลดดีกรี',
+            'เริ่มจากอนุพันธ์ของ $x^2$ แล้วหาอนุพันธ์อีกครั้ง',
+        ),
         "options": [
-            "แนวทาง A: ทำรอบที่ 1 ลดเหลือ x e^x แล้วทำรอบที่ 2 ลดเหลือค่าคงที่",
-            "แนวทาง B: สลับ u และ dv ในรอบที่ 2 เพื่อความรวดเร็ว",
+            "แนวทาง A: ลดจาก $x^2$ เป็น $2x$ แล้วลดเป็น $2$ ในรอบถัดไป",
+            "แนวทาง B: สลับ $u$ และ $dv$ ในรอบที่สอง เพื่อความรวดเร็ว",
         ],
         "feedbacks": {
             "แนวทาง A": {
@@ -365,28 +395,33 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
             },
         },
         "default_feedback": {
-            "type": "error",
+            "type": "warning",
             "message": "**ข้อควรระวัง:** การสลับบทบาท $u$ และ $dv$ ในรอบถัดไปจะทำให้พจน์ตัดทอนกันหมดกลายเป็น $0 = 0$",
         },
     },
     {
         "id": 4,
         "total": 6,
-        "title": "ฟังก์ชันวนลูปไม่รู้จบ (Cyclic Integration)",
-        "selector_title": "กรณีที่ 4: ฟังก์ชันวนลูปไม่รู้จบ (e^x cos x)",
+        "title": "ปริพันธ์ที่ย้อนกลับมาในรูปเดิม (Cyclic Integration)",
+        "selector_title": "กรณีที่ 4: ปริพันธ์ที่ย้อนกลับมาในรูปเดิม",
         "latex": r"I = \int e^x \cos(x) \, dx",
         "description": None,
         "question": "**ท่านจะเริ่มต้นกำหนด $u$ และ $dv$ รอบแรกอย่างไร?**",
         "radio_label": "ท่านจะเริ่มต้นกำหนด u และ dv รอบแรกอย่างไร?",
         "radio_key": "radio_parts_case4",
+        "hints": (
+            'ทั้งสองตัวประกอบยังคงมีตัวแปรหลังหาอนุพันธ์',
+            'เลือกบทบาทให้สอดคล้องกันทั้งสองรอบ',
+            'ถ้ารอบแรกหาอนุพันธ์ของ $e^x$ รอบสองให้ทำเช่นเดิม',
+        ),
         "options": [
-            "แนวทางที่ 1: กำหนด u = cos(x) และ dv = e^x dx (แล้วทำรอบสองให้สอดคล้องกัน)",
-            "แนวทางที่ 2: กำหนด u = e^x และ dv = cos(x) dx (แล้วทำรอบสองให้สอดคล้องกัน)",
-            "แนวทางที่ 3: รอบแรกเลือก u = cos(x) แต่รอบสองสลับกลับมาเลือก u = e^x",
+            r"แนวทางที่ 1: กำหนด $u = \cos x$ และ $dv = e^x\,dx$ (แล้วทำรอบสองให้สอดคล้องกัน)",
+            r"แนวทางที่ 2: กำหนด $u = e^x$ และ $dv = \cos x\,dx$ (แล้วทำรอบสองให้สอดคล้องกัน)",
+            r"แนวทางที่ 3: รอบแรกเลือก $u = \cos x$ แต่รอบสองเลือก $u=e^x$",
         ],
         "feedbacks": {
             "แนวทางที่ 3": {
-                "type": "error",
+                "type": "warning",
                 "message": "**ข้อควรระวัง:** หากรอบแรกกำหนดฟังก์ชันหนึ่งเป็น $u$ แต่รอบที่สองสลับกลับมา ผลลัพธ์จะหักล้างกันกลายเป็น $I = I$ หรือ $0 = 0$",
             },
         },
@@ -411,20 +446,25 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
         "id": 5,
         "total": 6,
         "title": "พีชคณิตคูณกับตรีโกณมิติ",
-        "selector_title": "กรณีที่ 5: พีชคณิตคูณกับฟังก์ชันตรีโกณมิติ (x sin x)",
+        "selector_title": "กรณีที่ 5: พีชคณิตคูณกับฟังก์ชันตรีโกณมิติ",
         "latex": r"\int x \sin(x) \, dx",
         "description": None,
-        "question": "**ตามกฎ LIATE ท่านควรเลือก $u$ และ $dv$ อย่างไร?**",
+        "question": "**เลือก $u$ และ $dv$ อย่างไรให้ปริพันธ์ที่เหลือง่ายขึ้น**",
         "radio_label": "ท่านจะเลือกกำหนด u และ dv อย่างไร?",
         "radio_key": "radio_parts_case5",
+        "hints": (
+            'ตัวประกอบใดหาอนุพันธ์แล้วได้ค่าคงตัว',
+            'เปรียบเทียบดีกรีของพหุนามที่เหลือ',
+            'ลองหาปฏิยานุพันธ์ของไซน์แล้วตรวจเครื่องหมาย',
+        ),
         "options": [
-            "แนวทางที่ 1: ให้ u = x และ dv = sin(x) dx",
-            "แนวทางที่ 2: ให้ u = sin(x) และ dv = x dx",
+            r"แนวทางที่ 1: ให้ $u = x$ และ $dv = \sin x\,dx$",
+            r"แนวทางที่ 2: ให้ $u = \sin x$ และ $dv = x\,dx$",
         ],
         "feedbacks": {
             "แนวทางที่ 1": {
                 "type": "success",
-                "message": r"**ถูกต้องตามกฎ LIATE (A มาก่อน T):** เลือก $u = x$ ทำให้หาอนุพันธ์ได้ $du = dx$ ดีกรีลดลง ส่วน $\sin(x)$ หาปริพันธ์ได้ $-\cos(x)$",
+                "message": r"**ถูกต้องตามแนวทาง LIATE (A มาก่อน T):** เลือก $u = x$ ทำให้หาอนุพันธ์ได้ $du = dx$ ดีกรีลดลง ส่วน $\sin(x)$ หาปริพันธ์ได้ $-\cos(x)$",
                 "latex_ans": r"\int x \sin(x) \, dx = -x\cos(x) + \sin(x) + C",
                 "worked_steps": r"""
 1. **กำหนดตัวแปรและหาอนุพันธ์/ปฏิยานุพันธ์:**
@@ -438,28 +478,33 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
             },
         },
         "default_feedback": {
-            "type": "error",
-            "message": r"**รูปสมการจะซับซ้อนขึ้น:** หากเลือก $dv = x dx$ จะได้ $v = \frac{x^2}{2}$ ทำให้ปริพันธ์ใหม่กลายเป็น $x^2 \cos(x)$ ซึ่งดีกรีสูงขึ้น",
+            "type": "warning",
+            "message": r"วิธีนี้ใช้ได้ แต่เหลือ $\int (x^2/2)\cos x\,dx$ ลองเลือกให้พหุนามมีดีกรีลดลง",
         },
     },
     {
         "id": 6,
         "total": 6,
         "title": "พีชคณิตคูณกับลอการิทึม",
-        "selector_title": "กรณีที่ 6: พีชคณิตคูณกับลอการิทึม (x ln x)",
+        "selector_title": "กรณีที่ 6: พีชคณิตคูณกับลอการิทึม",
         "latex": r"\int x \ln(x) \, dx",
         "description": None,
-        "question": "**ตามกฎ LIATE ท่านควรเลือก $u$ เป็นฟังก์ชันใด?**",
-        "radio_label": "ตามกฎ LIATE ท่านควรเลือก u เป็นฟังก์ชันใด?",
+        "question": "**ตามแนวทาง LIATE ท่านควรเลือก $u$ เป็นฟังก์ชันใด?**",
+        "radio_label": "ตามแนวทาง LIATE ท่านควรเลือก u เป็นฟังก์ชันใด?",
         "radio_key": "radio_parts_case6",
+        "hints": (
+            'พิจารณาลอการิทึมเมื่อ $x>0$',
+            'อนุพันธ์ของลอการิทึมช่วยลดกำลังของอีกตัวประกอบ',
+            'ลองคูณ $x^2/2$ กับ $1/x$',
+        ),
         "options": [
-            "แนวทางที่ 1: ให้ u = ln(x) และ dv = x dx",
-            "แนวทางที่ 2: ให้ u = x และ dv = ln(x) dx",
+            r"แนวทางที่ 1: ให้ $u = \ln x$ และ $dv = x\,dx$",
+            r"แนวทางที่ 2: ให้ $u = x$ และ $dv = \ln x\,dx$",
         ],
         "feedbacks": {
             "แนวทางที่ 1": {
                 "type": "success",
-                "message": r"**ถูกต้องตามกฎ LIATE (L มาก่อน A เสมอ):** แม้ $x$ จะเป็นพหุนาม แต่ $\ln(x)$ หาปริพันธ์ยาก จึงต้องเลือกเป็น $u$ เพื่อหาอนุพันธ์ให้เป็นพีชคณิต $\frac{1}{x}$",
+                "message": r"**ถูกต้องตามหลักการ:** เมื่อ $x>0$ เลือก $u=\ln x$ จะได้ $du=dx/x$ ซึ่งช่วยลดกำลังของ $x$ ในปริพันธ์ที่เหลือ",
                 "latex_ans": r"\int x \ln(x) \, dx = \frac{x^2}{4}(2\ln x - 1) + C",
                 "worked_steps": r"""
 1. **กำหนดตัวแปรและหาอนุพันธ์:**
@@ -473,8 +518,8 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
             },
         },
         "default_feedback": {
-            "type": "error",
-            "message": r"**ทางตัน:** หากเลือก $dv = \ln(x)dx$ จะต้องหาปริพันธ์ของ $\ln(x)$ ซึ่งต้องใช้ By Parts ซ้ำซ้อนและผิดหลัก LIATE",
+            "type": "warning",
+            "message": r"วิธีนี้ใช้ได้ แต่ต้องหาปฏิยานุพันธ์ของ $\ln x$ ก่อน ลองเปลี่ยนบทบาทให้ลอการิทึมอยู่ในส่วนที่หาอนุพันธ์",
         },
     },
 ]
@@ -483,6 +528,107 @@ BY_PARTS_CASES: list[dict[str, Any]] = [
 # =============================================================================
 # 3. Decision Case Renderer
 # =============================================================================
+
+def _help(key, hints, solution):
+    level = key + '_level'
+    if key + '_show' not in st.session_state:
+        st.session_state.pop(level, None)
+    count = st.session_state.get(level, 0)
+    if count < len(hints):
+        st.button('ขอคำใบ้ถัดไป' if count else 'ขอคำใบ้', key=key + '_hint',
+                  on_click=st.session_state.update, args=({level: count + 1},))
+    for title, hint in zip(('สังเกต', 'หลักการ', 'เริ่มทำ'), hints[:count]):
+        st.markdown(f'**{title}:** {hint}')
+    if st.toggle('ดูเฉลยและวิธีทำ', key=key + '_show'):
+        st.markdown(solution)
+
+
+def _clear_help(key):
+    st.session_state.pop(key + '_level', None)
+    st.session_state[key + '_show'] = False
+
+
+def render_practice(topic: str) -> None:
+    key = f'practice_{topic}'
+    if topic == 'substitution':
+        case = CASES[topic]
+    else:
+        path = Path(__file__).resolve().parents[1] / 'data' / 'practice' / f'{topic}.json'
+        extra = json.loads(path.read_text(encoding='utf-8'))
+        first = 'เส้นสัมผัสแนวนอนบอกอะไรได้บ้าง' if topic == 'tangent' else CASES[topic]['title']
+        titles = [first, *(item['title'] for item in extra)]
+        index = st.selectbox('เลือกสถานการณ์', range(len(titles)), key=key + '_case',
+                             format_func=lambda i: f'{i + 1}/{len(titles)} · {titles[i]}')
+        if index == 0 and topic == 'tangent':
+            with st.container(border=True):
+                render_tangent_activity()
+            return
+        case = extra[index - 1] if index else CASES[topic]
+        if index:
+            key += f'_case{index}'
+    with st.container(border=True):
+        if topic == 'substitution':
+            st.markdown(f"### {case['title']}")
+        st.markdown(case['prompt'])
+        for i, (question, correct, feedback) in enumerate(case['steps']):
+            options = list(feedback)
+            answer = st.radio(question, options, index=None, key=f'{key}_{i}',
+                              on_change=_clear_help, args=(key,))
+            if answer is None:
+                break
+            if answer != options[correct]:
+                st.warning(feedback[answer])
+                break
+            st.success(feedback[answer])
+        _help(key, case['hints'], case['solution'])
+
+
+def render_tangent_activity():
+    st.markdown('### เส้นสัมผัสแนวนอนบอกอะไรได้บ้าง')
+    st.markdown(r'เปรียบเทียบ $f(x)=(x-1)^2$ กับ $g(x)=(x-1)^3$ ลองเลือกตำแหน่งบนแกน $x$ แล้วพิจารณากราฟทั้งสอง')
+    key = 'tangent_pair'
+    a = st.radio('เส้นสัมผัสของทั้งสองกราฟขนานกับแกน $x$ ที่ตำแหน่งใด', [0, 1, 2],
+                 index=None, format_func=lambda x: f"$x={x}$", key=key, on_change=_clear_help, args=(key,))
+    if a is not None and a != 1:
+        st.warning(f"ที่ $x={a}$ ความชันของกราฟแรกเท่ากับ ${2*(a-1)}$ ลองหาตำแหน่งที่ความชันเป็นศูนย์")
+    if a == 1:
+        st.success('ที่ $x=1$ อนุพันธ์ทั้งสองเป็นศูนย์ ลองเปรียบเทียบค่าใกล้จุดนี้ทั้งสองด้าน')
+        answer = st.radio('กราฟใดมีจุดต่ำสุดสัมพัทธ์ที่ตำแหน่งนี้', ['ทั้งสองกราฟ', 'เฉพาะ f', 'เฉพาะ g', 'ไม่มีทั้งคู่'],
+                          index=None, format_func=lambda label: label.replace(' f', ' $f$').replace(' g', ' $g$'),
+                          key='tangent_kind', on_change=_clear_help, args=(key,))
+        if answer == 'เฉพาะ f':
+            st.success('ถูกต้อง $f$ มีค่าไม่ต่ำกว่าศูนย์ ส่วน $g$ มีค่าติดลบทางซ้ายและเป็นบวกทางขวาของ $1$')
+        elif answer is not None:
+            st.warning('ลองเปรียบเทียบค่า $g$ ทางซ้ายกับ $g(1)$' if 'ทั้งสอง' in answer or 'g' in answer
+                       else 'ลองตรวจว่ากำลังสองของจำนวนจริงน้อยกว่าศูนย์ได้หรือไม่')
+    _help(key, ('พิจารณาตัวประกอบที่ทั้งสองอนุพันธ์มีร่วมกัน',
+                'เมื่อความชันเป็นศูนย์ ต้องตรวจค่าฟังก์ชันใกล้จุดนั้นต่อ',
+                r"แก้ $2(x-1)=0$ แล้วเปรียบเทียบค่าที่ $1-h$ และ $1+h$ เมื่อ $h>0$"),
+          r"""
+**1. หาตำแหน่งที่เส้นสัมผัสเป็นแนวนอน**
+
+$$f'(x)=2(x-1),\qquad g'(x)=3(x-1)^2$$
+
+อนุพันธ์ทั้งสองเป็นศูนย์ที่ $x=1$ แต่ยังสรุปไม่ได้ว่าเป็นจุดต่ำสุด
+
+**2. เปรียบเทียบค่าของ $f$ สองข้างของจุด**
+
+ให้ $h>0$ แทนระยะจาก $1$ จะได้
+
+$$f(1-h)=f(1+h)=h^2>f(1)=0$$
+
+ทั้งสองด้านมีค่าสูงกว่าที่จุด จึงเป็นจุดต่ำสุดสัมพัทธ์ของ $f$
+
+**3. ตรวจกราฟของ $g$ ด้วยวิธีเดียวกัน**
+
+$$g(1-h)=-h^3<g(1)=0<h^3=g(1+h)$$
+
+ทางซ้ายมีค่าต่ำกว่า ส่วนทางขวามีค่าสูงกว่า
+
+**สรุป** ดังนั้นมีเพียง $f$ ที่มีจุดต่ำสุดสัมพัทธ์ที่ $x=1$
+""")
+
+
 def render_decision_case(case: dict[str, Any]) -> None:
     """Render a single tactile Bauhaus decision challenge card."""
     badge_text = f"กรณีศึกษาที่ {case['id']} / {case.get('total', 6)}"
@@ -512,8 +658,14 @@ def render_decision_case(case: dict[str, Any]) -> None:
             options=case["options"],
             index=None,
             key=case["radio_key"],
+            on_change=_clear_help if "hints" in case else None, args=(case["radio_key"],),
             label_visibility="collapsed",
         )
+
+        if "hints" in case:
+            routes = [*case["feedbacks"].values(), case["default_feedback"]]
+            solution = next(route["worked_steps"] for route in routes if route["type"] == "success")
+            _help(case["radio_key"], case["hints"], "**ตัวอย่างวิธีหนึ่งสำหรับโจทย์นี้**\n\n" + solution)
 
         p_choice = choice or ""
         if not p_choice:
@@ -538,6 +690,8 @@ def render_decision_case(case: dict[str, Any]) -> None:
 
         if fb_type == "success":
             st.success(msg)
+            if "hints" in case:
+                return
             if fb.get("latex_ans"):
                 st.markdown("##### ผลลัพธ์สุดท้าย")
                 st.latex(fb["latex_ans"])

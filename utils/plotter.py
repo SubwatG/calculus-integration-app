@@ -312,13 +312,22 @@ def plot_tangent(
     x_min = a_num - span
     x_max = a_num + span
     xs = np.linspace(x_min, x_max, 400)
+    _, roots_float = _denominator_roots_in_window(expr, var, x_min, x_max)
+    holes = _detect_holes(expr, var, x_min, x_max)
 
     with np.errstate(all="ignore"):
         ys = _as_curve(f(xs), xs)
-        ys = np.where(np.abs(ys) > 1e4, np.nan, ys)
+        ys = np.where(np.abs(ys) >= 1e4, np.nan, ys)
+    xs_curve, ys = _insert_nan_breaks(xs, ys, roots_float)
 
     fig, ax = _create_figure()
-    ax.plot(xs, ys, color=CURVE, lw=2.5, label=f"y = f({var_name})")
+    ax.plot(xs_curve, ys, color=CURVE, lw=2.5, label=f"y = f({var_name})")
+    for hx, hy in holes:
+        ax.plot(
+            [hx], [hy], marker="o", markersize=9,
+            markerfacecolor="white", markeredgecolor=CURVE, markeredgewidth=2,
+            linestyle="none", zorder=6, label="จุดที่ฟังก์ชันไม่นิยาม (Hole)",
+        )
 
     if status == "vertical":
         ax.axvline(
@@ -371,9 +380,375 @@ def plot_tangent(
     ax.set_ylabel("y")
     ax.set_title(title_str)
     ax.grid(True, color=GRID, lw=0.5)
-    ax.legend(loc="best", fontsize=9)
+    ax.legend(loc="best", prop={"family": ["DejaVu Sans", "Noto Sans Thai"], "size": 9})
     fig.tight_layout()
     return fig, ax
+
+
+def _finite_real_number(value) -> float | None:
+    """Return a Python float for a finite real value, else None (rejects DNE/oscillation)."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        num = float(value)
+        return num if np.isfinite(num) else None
+    try:
+        if getattr(value, "is_finite", None) is not True:
+            return None
+        if getattr(value, "is_real", None) is False:
+            return None
+        val = complex(value.evalf())
+    except Exception:
+        return None
+    if abs(val.imag) > 1e-9 or not np.isfinite(val.real):
+        return None
+    return float(val.real)
+
+
+def _one_sided_limit(expr: sp.Expr, var: sp.Symbol, target, direction: str):
+    """Evaluate one-sided limit of the real-branch expression; None on failure."""
+    try:
+        return sp.limit(_to_real_odd_roots(expr), var, target, dir=direction)
+    except Exception:
+        return None
+
+
+def _side_is_missing(value) -> bool:
+    if value is None:
+        return True
+    try:
+        if isinstance(value, sp.Basic) and value.has(sp.nan, sp.zoo):
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def _infer_limit_verdict(expr: sp.Expr, var: sp.Symbol, a_target) -> dict:
+    """Infer the same status taxonomy as limit_solver when no verdict is passed."""
+    left = _one_sided_limit(expr, var, a_target, "-")
+    right = _one_sided_limit(expr, var, a_target, "+")
+    lf = _finite_real_number(left)
+    rf = _finite_real_number(right)
+    if lf is not None and rf is not None:
+        same = abs(lf - rf) <= 1e-9 * max(1.0, abs(lf), abs(rf))
+        if not same:
+            try:
+                same = bool(sp.simplify(left - right) == 0)
+            except Exception:
+                same = False
+        return {
+            "status": "finite" if same else "dne",
+            "result": lf if same else None,
+            "left_limit": left,
+            "right_limit": right,
+        }
+    if lf is not None and _side_is_missing(right):
+        return {"status": "right_only", "result": lf, "left_limit": left, "right_limit": right}
+    if rf is not None and _side_is_missing(left):
+        return {"status": "left_only", "result": rf, "left_limit": left, "right_limit": right}
+    if left in (sp.oo, -sp.oo) and right in (sp.oo, -sp.oo) and left == right:
+        return {"status": "infinite", "result": None, "left_limit": left, "right_limit": right}
+    if left in (sp.oo, -sp.oo) or right in (sp.oo, -sp.oo):
+        return {"status": "dne", "result": None, "left_limit": left, "right_limit": right}
+    if left is not None and right is not None:
+        return {"status": "dne", "result": None, "left_limit": left, "right_limit": right}
+    return {"status": "unsupported", "result": None, "left_limit": left, "right_limit": right}
+
+
+def _normalize_limit_verdict(
+    expr: sp.Expr,
+    var: sp.Symbol,
+    a_target,
+    *,
+    status: str | None,
+    result,
+    left_limit,
+    right_limit,
+) -> dict:
+    if status is None:
+        verdict = _infer_limit_verdict(expr, var, a_target)
+    else:
+        verdict = {
+            "status": str(status),
+            "result": result,
+            "left_limit": left_limit,
+            "right_limit": right_limit,
+        }
+    st = verdict["status"]
+    if _finite_real_number(verdict.get("result")) is None:
+        if st == "finite":
+            lf = _finite_real_number(verdict.get("left_limit"))
+            rf = _finite_real_number(verdict.get("right_limit"))
+            if lf is not None and (rf is None or abs(lf - rf) <= 1e-9 * max(1.0, abs(lf), abs(rf))):
+                verdict["result"] = lf
+            elif rf is not None:
+                verdict["result"] = rf
+            elif lf is not None:
+                verdict["result"] = lf
+        elif st == "right_only":
+            verdict["result"] = _finite_real_number(verdict.get("right_limit"))
+        elif st == "left_only":
+            verdict["result"] = _finite_real_number(verdict.get("left_limit"))
+    return verdict
+
+
+def _limit_target_value(verdict: dict) -> tuple[str | None, float | None]:
+    """Return (kind, value) and only a proved finite target; DNE/infinite yield None."""
+    status = verdict.get("status")
+    if status == "finite":
+        value = _finite_real_number(verdict.get("result"))
+        return ("two-sided", value) if value is not None else (None, None)
+    if status == "right_only":
+        value = _finite_real_number(verdict.get("result"))
+        if value is None:
+            value = _finite_real_number(verdict.get("right_limit"))
+        return ("right", value) if value is not None else (None, None)
+    if status == "left_only":
+        value = _finite_real_number(verdict.get("result"))
+        if value is None:
+            value = _finite_real_number(verdict.get("left_limit"))
+        return ("left", value) if value is not None else (None, None)
+    return (None, None)
+
+
+def _rewrite_trig_quotients(expr: sp.Expr) -> sp.Expr:
+    work = expr
+    try:
+        work = work.replace(sp.tan, lambda z: sp.sin(z) / sp.cos(z))
+        work = work.replace(sp.cot, lambda z: sp.cos(z) / sp.sin(z))
+        work = work.replace(sp.sec, lambda z: 1 / sp.cos(z))
+        work = work.replace(sp.csc, lambda z: 1 / sp.sin(z))
+    except Exception:
+        return expr
+    return work
+
+
+def _denominator_roots_in_window(expr: sp.Expr, var: sp.Symbol, left: float, right: float):
+    """Return (exact_roots, float_roots) for real denominator zeros inside [left, right]."""
+    if not (np.isfinite(left) and np.isfinite(right)) or right <= left:
+        return [], []
+    try:
+        den = sp.denom(sp.together(expr))
+    except Exception:
+        den = sp.Integer(1)
+    candidates = [den]
+    try:
+        has_quotient_trig = any(expr.atoms(fn) for fn in (sp.tan, sp.cot, sp.sec, sp.csc))
+    except Exception:
+        has_quotient_trig = False
+    if has_quotient_trig:
+        try:
+            den2 = sp.denom(sp.together(_rewrite_trig_quotients(expr)))
+        except Exception:
+            den2 = sp.Integer(1)
+        if den2 != den:
+            candidates.append(den2)
+
+    exact_roots: list = []
+    float_roots: list[float] = []
+
+    def _add(root, root_float):
+        if root_float is None or not np.isfinite(root_float):
+            return
+        if root_float < left - 1e-8 or root_float > right + 1e-8:
+            return
+        if any(abs(root_float - seen) <= 1e-7 for seen in float_roots):
+            return
+        exact_roots.append(root)
+        float_roots.append(root_float)
+
+    interval = sp.Interval(left, right)
+    for d in candidates:
+        if d == 0 or d == 1 or not getattr(d, "has", lambda *_a: False)(var):
+            continue
+        sol = None
+        try:
+            sol = sp.solveset(d, var, interval)
+        except Exception:
+            sol = None
+        if isinstance(sol, sp.FiniteSet):
+            for root in sol:
+                if getattr(root, "is_real", None) is False:
+                    continue
+                _add(root, _finite_real_number(root))
+            continue
+        # Non-polynomial / non-finite-set fallback: scan for sign changes.
+        try:
+            df = sp.lambdify(var, d, modules="numpy")
+            grid = np.linspace(left, right, 801)
+            with np.errstate(all="ignore"):
+                vals = np.asarray(df(grid), dtype=float)
+            for i in range(1, len(grid)):
+                v0, v1 = float(vals[i - 1]), float(vals[i])
+                if not (np.isfinite(v0) and np.isfinite(v1)):
+                    continue
+                if abs(v0) <= 1e-10:
+                    _add(sp.Float(grid[i - 1]), float(grid[i - 1]))
+                elif v0 * v1 < 0:
+                    lo, hi, f_lo = float(grid[i - 1]), float(grid[i]), v0
+                    for _ in range(60):
+                        mid = 0.5 * (lo + hi)
+                        with np.errstate(all="ignore"):
+                            f_mid = float(df(mid))
+                        if not np.isfinite(f_mid):
+                            break
+                        if f_lo * f_mid <= 0:
+                            hi = mid
+                        else:
+                            lo, f_lo = mid, f_mid
+                    _add(sp.Float(0.5 * (lo + hi)), 0.5 * (lo + hi))
+        except Exception:
+            continue
+    return exact_roots, float_roots
+
+
+def _point_is_defined(expr: sp.Expr, var: sp.Symbol, x_value) -> bool:
+    """True only when the original expression evaluates to a finite real number at x."""
+    try:
+        val = expr.subs(var, x_value)
+        if val.has(sp.nan, sp.zoo, sp.oo, -sp.oo):
+            return False
+        num = complex(val.evalf())
+        return abs(num.imag) <= 1e-9 and np.isfinite(num.real)
+    except Exception:
+        return False
+
+
+def _detect_holes(
+    expr: sp.Expr,
+    var: sp.Symbol,
+    left: float,
+    right: float,
+    *,
+    a_exact=None,
+    a_num: float | None = None,
+    defined_at_point: bool | None = None,
+) -> list[tuple[float, float]]:
+    """Return removable-hole coordinates (x, L) inside the plotted window."""
+    if not (np.isfinite(left) and np.isfinite(right)) or right <= left:
+        return []
+    roots_exact, roots_float = _denominator_roots_in_window(expr, var, left, right)
+    candidates = list(zip(roots_exact, roots_float))
+    if a_exact is not None and a_num is not None and left <= a_num <= right:
+        if not any(abs(float(a_num) - xf) <= 1e-7 for _, xf in candidates):
+            candidates.append((a_exact, float(a_num)))
+    holes: list[tuple[float, float]] = []
+    for x_exact, x_float in candidates:
+        is_a = a_num is not None and abs(x_float - float(a_num)) <= 1e-7
+        if is_a and defined_at_point is False:
+            defined = False
+        elif is_a and defined_at_point is True:
+            defined = True
+        else:
+            defined = _point_is_defined(expr, var, x_exact)
+        if defined:
+            continue
+        left_val = _one_sided_limit(expr, var, x_exact, "-")
+        right_val = _one_sided_limit(expr, var, x_exact, "+")
+        lf = _finite_real_number(left_val)
+        rf = _finite_real_number(right_val)
+        if lf is not None and rf is not None and abs(lf - rf) <= 1e-7 * max(1.0, abs(lf), abs(rf)):
+            holes.append((x_float, 0.5 * (lf + rf)))
+    return holes
+
+
+def _insert_nan_breaks(xs: np.ndarray, ys: np.ndarray, breaks) -> tuple[np.ndarray, np.ndarray]:
+    xs = np.asarray(xs, dtype=float).copy()
+    ys = np.asarray(ys, dtype=float).copy()
+    cleaned: list[float] = []
+    for value in breaks:
+        if value is None or not np.isfinite(value):
+            continue
+        fval = float(value)
+        if any(abs(fval - seen) <= 1e-9 for seen in cleaned):
+            continue
+        cleaned.append(fval)
+    for b in sorted(cleaned):
+        idx = int(np.searchsorted(xs, b))
+        if idx < len(xs) and abs(xs[idx] - b) <= 1e-9:
+            ys[idx] = np.nan
+        else:
+            xs = np.insert(xs, idx, b)
+            ys = np.insert(ys, idx, np.nan)
+    return xs, ys
+
+
+def _limit_y_bounds(xs, ys, a_num, span, target_val, y_l, y_r):
+    """Compute a bounded y-range from finite curve data so poles cannot dictate the axis."""
+    finite_ys = ys[np.isfinite(ys)]
+    if len(finite_ys) == 0:
+        return None
+    focus_pts = [0.0]
+    if target_val is not None:
+        focus_pts.append(target_val)
+    if y_l is not None and np.isfinite(y_l):
+        focus_pts.append(y_l)
+    if y_r is not None and np.isfinite(y_r):
+        focus_pts.append(y_r)
+
+    mask_away = np.abs(xs - a_num) >= min(0.15, span * 0.08)
+    away_ys = ys[mask_away & np.isfinite(ys)]
+    if len(away_ys) == 0:
+        away_ys = finite_ys
+    p_low = float(np.percentile(away_ys, 2))
+    p_high = float(np.percentile(away_ys, 98))
+    y_min = min(min(focus_pts), p_low)
+    y_max = max(max(focus_pts), p_high)
+    if target_val is not None:
+        max_dev = max(8.0, span * 3.0)
+        y_min = max(y_min, min(focus_pts) - 2.0, target_val - max_dev)
+        y_max = min(y_max, max(focus_pts) + 2.0, target_val + max_dev)
+    else:
+        focus_min, focus_max = min(focus_pts), max(focus_pts)
+        margin = max(4.0, (focus_max - focus_min) * 0.8)
+        y_min = max(y_min, focus_min - margin, -25.0)
+        y_max = min(y_max, focus_max + margin, 25.0)
+    if y_max - y_min < 2.0:
+        mid = (y_max + y_min) / 2.0
+        y_min, y_max = mid - 1.5, mid + 1.5
+    pad = (y_max - y_min) * 0.1
+    return y_min - pad, y_max + pad
+
+
+def _tangent_y_bounds(ys, fa, span):
+    y_valid = ys[np.isfinite(ys)]
+    if len(y_valid) == 0:
+        return None
+    y_low = min(fa - span, float(np.percentile(y_valid, 5)))
+    y_high = max(fa + span, float(np.percentile(y_valid, 95)))
+    pad = max(1.0, (y_high - y_low) * 0.15)
+    return y_low - pad, y_high + pad
+
+
+def _safe_eval(f, x: float) -> float | None:
+    with np.errstate(all="ignore"):
+        try:
+            val = float(f(x))
+        except Exception:
+            return None
+    return val if np.isfinite(val) else None
+
+
+def _hole_marker_label(n_holes: int, coincides_target: bool) -> str:
+    if n_holes <= 0:
+        return ""
+    return "_nolegend_" if coincides_target and n_holes == 1 else "จุดที่ฟังก์ชันไม่นิยาม (รูโหว่)"
+
+
+def _tail_curve(expr, var, positive, window):
+    lo, hi = window or (5, 50)
+    if not 0 < lo < hi:
+        raise ValueError("Expected positive increasing distances")
+    left, right = (lo, hi) if positive else (-hi, -lo)
+    xs = np.linspace(left, right, 1601)
+    with np.errstate(all="ignore"):
+        ys = _as_curve(_lambdify_real(var, expr)(xs), xs)
+        ys = np.where(np.isfinite(ys), ys, np.nan)
+    # Break the stroke at known poles, even between samples.
+    _, root_floats = _denominator_roots_in_window(expr, var, left, right)
+    xs, ys = _insert_nan_breaks(xs, ys, root_floats)
+    return xs, ys
 
 
 def plot_limit_near(
@@ -381,6 +756,12 @@ def plot_limit_near(
     a: float | int | str | sp.Expr = 0.0,
     delta: float = 0.5,
     span: float = 3.0,
+    *, window=None,
+    status: str | None = None,
+    result=None,
+    left_limit=None,
+    right_limit=None,
+    defined_at_point: bool | None = None,
 ) -> tuple:
     """Plot curve and approaching points toward a from both sides (or limits at infinity).
 
@@ -388,66 +769,60 @@ def plot_limit_near(
     a: Target limit point (supports numbers, symbols like pi/2, e, and inf/-inf).
     delta: Neighborhood step distance from left and right.
     span: Range width around point a.
+    status/result/left_limit/right_limit/defined_at_point: solver verdict; when omitted
+    the same status is inferred from one-sided limits.
     """
     var = _get_plot_var(expr)
     var_name = var.name
     s_a = str(a).lower().replace(" ", "")
-    is_pos_inf = (s_a in ("inf", "+inf", "oo", "+oo") or a == sp.oo)
+    is_pos_inf = (s_a in ("inf", "+inf", "oo", "+oo", "infinity") or a == sp.oo)
     is_neg_inf = (s_a in ("-inf", "-oo", "-infinity") or a == -sp.oo)
 
     if is_pos_inf or is_neg_inf:
-        real_expr = _to_real_odd_roots(expr)
-        f = _lambdify_real(var, expr)
         target_inf = sp.oo if is_pos_inf else -sp.oo
-        try:
-            lim_sym = sp.limit(real_expr, var, target_inf)
-            lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
-        except Exception:
-            lim_sym = None
-            lim_val = None
+        if status is None:
+            try:
+                lim_sym = sp.limit(_to_real_odd_roots(expr), var, target_inf)
+            except Exception:
+                lim_sym = None
+            lim_val = _finite_real_number(lim_sym)
+            inf_status = (
+                "finite" if lim_val is not None
+                else ("infinite" if lim_sym in (sp.oo, -sp.oo) else "dne")
+            )
+        else:
+            lim_val = _finite_real_number(result)
+            if lim_val is None:
+                lim_val = _finite_real_number(right_limit)
+            if lim_val is None:
+                lim_val = _finite_real_number(left_limit)
+            inf_status = str(status)
 
-        xs = np.linspace(0.5, 40.0, 400) if is_pos_inf else np.linspace(-40.0, -0.5, 400)
-        with np.errstate(all="ignore"):
-            ys = _as_curve(f(xs), xs)
-            ys = np.where(np.abs(ys) > 1e4, np.nan, ys)
-
+        xs, ys = _tail_curve(expr, var, is_pos_inf, window)
         fig, ax = _create_figure()
         ax.plot(xs, ys, color=CURVE, lw=2.5, label=f"y = f({var_name})")
         ax.axhline(0, color="#999", lw=0.8, linestyle=":")
 
-        title_dir = "+oo" if is_pos_inf else "-oo"
-        if lim_val is not None and np.isfinite(lim_val):
-            ax.axhline(lim_val, color="#E74C3C", lw=1.6, linestyle="--", label=f"Horizontal Asymptote y = {lim_val:.4f}")
+        if lim_val is not None and inf_status == "finite":
+            ax.axhline(lim_val, color="#E74C3C", lw=1.6, linestyle="--", label=f"Horizontal Asymptote y = {lim_val:.6g}")
 
         # Adjust y-scale to keep asymptotes and curve visible, preventing squashing from singularities
-        finite_ys = ys[np.isfinite(ys)]
-        if len(finite_ys) > 0:
-            if lim_val is not None and np.isfinite(lim_val):
-                tail_start = int(len(xs) * 0.3)
-                tail_ys = ys[tail_start:]
-                tail_finite = tail_ys[np.isfinite(tail_ys)]
-                if len(tail_finite) > 0:
-                    q_low = float(np.percentile(tail_finite, 2))
-                    q_high = float(np.percentile(tail_finite, 98))
-                else:
-                    q_low, q_high = lim_val - 2.0, lim_val + 2.0
-                y_min = min(q_low, lim_val, 0.0)
-                y_max = max(q_high, lim_val, 0.0)
-                pad = max(0.5, (y_max - y_min) * 0.15)
-                ax.set_ylim(y_min - pad, y_max + pad)
-            else:
-                p_low = float(np.percentile(finite_ys, 2))
-                p_high = float(np.percentile(finite_ys, 95))
-                if p_low < p_high:
-                    pad = max(1.0, (p_high - p_low) * 0.1)
-                    ax.set_ylim(p_low - pad, min(p_high + pad, 100.0))
-
+        ax.set_xlim(xs[0], xs[-1])
         ax.set_xlabel(var_name)
         ax.set_ylabel("y")
-        l_str = f"{lim_val:.4f}" if lim_val is not None else str(lim_sym)
-        ax.set_title(f"End Behavior as {var_name} -> {title_dir}  |  L = {l_str}")
+        title_tail = f"{var_name} → {'+∞' if is_pos_inf else '−∞'}"
+        if inf_status == "dne":
+            title_tail += "  |  ไม่มีลิมิต (DNE)"
+        elif inf_status == "infinite":
+            title_tail += "  |  ลู่ออกสู่อนันต์"
+        elif inf_status not in ("finite",):
+            title_tail += "  |  ระบบยังสรุปค่าไม่ได้"
+        ax.set_title(title_tail, fontfamily=["DejaVu Sans", "Noto Sans Thai"])
+        start, end = (0.65, 0.95) if is_pos_inf else (0.35, 0.05)
+        ax.annotate('', (end, 1.04), (start, 1.04), xycoords='axes fraction',
+                    arrowprops=dict(arrowstyle='-|>', color=CURVE, lw=2))
         ax.grid(True, color=GRID, lw=0.5)
-        ax.legend(loc="best", fontsize=9)
+        ax.legend(loc="best", prop={"family": ["DejaVu Sans", "Noto Sans Thai"], "size": 9})
         fig.tight_layout()
         return fig, ax
 
@@ -467,27 +842,44 @@ def plot_limit_near(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดเข้าใกล้ '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    real_expr = _to_real_odd_roots(expr)
-    f = _lambdify_real(var, expr)
-    try:
-        lim_sym = sp.limit(real_expr, var, a_target)
-        lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
-        lim_finite = lim_val is not None and np.isfinite(lim_val)
-    except Exception:
-        lim_sym = None
-        lim_val = None
-        lim_finite = False
+    verdict = _normalize_limit_verdict(
+        expr, var, a_target, status=status, result=result,
+        left_limit=left_limit, right_limit=right_limit,
+    )
+    status_val = verdict["status"]
+    target_kind, target_val = _limit_target_value(verdict)
+    defined_here = (
+        _point_is_defined(expr, var, a_target)
+        if defined_at_point is None else bool(defined_at_point)
+    )
 
+    f = _lambdify_real(var, expr)
     x_min = a_num - span
     x_max = a_num + span
+    _, roots_float = _denominator_roots_in_window(expr, var, x_min, x_max)
+    holes = _detect_holes(
+        expr, var, x_min, x_max, a_exact=a_target, a_num=a_num, defined_at_point=defined_here,
+    )
+    break_at_a = (
+        status_val != "finite"
+        or target_kind in ("right", "left")
+        or not defined_here
+        or any(abs(hx - a_num) <= 1e-7 for hx, _ in holes)
+    )
     # Slightly avoid point a to prevent numerical division by zero
     xs_left = np.linspace(x_min, a_num - 1e-4, 200)
     xs_right = np.linspace(a_num + 1e-4, x_max, 200)
     xs = np.concatenate([xs_left, xs_right])
-
     with np.errstate(all="ignore"):
         ys = _as_curve(f(xs), xs)
-        ys = np.where(np.abs(ys) > 1e4, np.nan, ys)
+        ys = np.where(np.abs(ys) >= 1e4, np.nan, ys)
+    breaks = list(roots_float) + ([a_num] if break_at_a else [])
+    xs, ys = _insert_nan_breaks(xs, ys, breaks)
+
+    x_l = a_num - delta
+    x_r = a_num + delta
+    y_l = _safe_eval(f, x_l)
+    y_r = _safe_eval(f, x_r)
 
     fig, ax = _create_figure()
     ax.plot(xs, ys, color=CURVE, lw=2.5, label=f"y = f({var_name})")
@@ -496,101 +888,84 @@ def plot_limit_near(
     ax.axvline(a_num, color="#9ca3af", lw=1.2, linestyle="--", label=f"{var_name} = {a_disp}")
     ax.axhline(0, color="#999", lw=0.8, linestyle=":")
 
-    # Target limit point at var = a
-    if lim_finite and lim_val is not None:
+    # Target limit point at var = a (only a proved finite limit)
+    if target_val is not None:
+        if target_kind == "two-sided":
+            target_label = f"Target L = {target_val:.4f}"
+        elif target_kind == "right":
+            target_label = f"Right-hand limit L = {target_val:.4f}"
+        else:
+            target_label = f"Left-hand limit L = {target_val:.4f}"
         ax.plot(
             [a_num],
-            [lim_val],
+            [target_val],
             marker="o",
             markersize=8,
             markerfacecolor="white",
             markeredgecolor="#C0392B",
             markeredgewidth=2,
             zorder=5,
-            label=f"Target L = {lim_val:.4f}",
+            label=target_label,
         )
-        ax.axhline(lim_val, color="#E5E7EB", lw=1, linestyle=":")
+        ax.axhline(target_val, color="#E5E7EB", lw=1, linestyle=":")
 
-    # Approaching points: left x_L = a - delta, right x_R = a + delta (distance d)
-    x_l = a_num - delta
-    x_r = a_num + delta
+    # Open-circle markers at removable holes (never connect across them)
+    for hx, hy in holes:
+        coincides = (
+            target_val is not None
+            and abs(hx - a_num) <= 1e-7
+            and abs(hy - target_val) <= 1e-6
+        )
+        ax.plot(
+            [hx], [hy], marker="o", markersize=9,
+            markerfacecolor="white", markeredgecolor=CURVE, markeredgewidth=2,
+            linestyle="none", zorder=6,
+            label="_nolegend_" if coincides else "จุดที่ฟังก์ชันไม่นิยาม (Hole)",
+        )
 
-    try:
-        y_l = float(expr.subs(var, x_l))
-    except (TypeError, ValueError):
-        y_l = None
-
-    try:
-        y_r = float(expr.subs(var, x_r))
-    except (TypeError, ValueError):
-        y_r = None
-
-    if y_l is not None and np.isfinite(y_l):
+    if y_l is not None:
         ax.scatter([x_l], [y_l], color="#2980B9", s=60, zorder=6, label=f"Left: {var_name}={x_l:.2f}")
-        if lim_finite and lim_val is not None:
+        if target_val is not None:
             ax.annotate(
                 "",
-                xy=(a_num - 0.05 * delta, lim_val),
+                xy=(a_num - 0.05 * delta, target_val),
                 xytext=(x_l, y_l),
                 arrowprops=dict(arrowstyle="->", color="#2980B9", lw=1.5),
             )
 
-    if y_r is not None and np.isfinite(y_r):
+    if y_r is not None:
         ax.scatter([x_r], [y_r], color="#E67E22", s=60, zorder=6, label=f"Right: {var_name}={x_r:.2f}")
-        if lim_finite and lim_val is not None:
+        if target_val is not None:
             ax.annotate(
                 "",
-                xy=(a_num + 0.05 * delta, lim_val),
+                xy=(a_num + 0.05 * delta, target_val),
                 xytext=(x_r, y_r),
                 arrowprops=dict(arrowstyle="->", color="#E67E22", lw=1.5),
             )
 
     # Control y-axis limits to prevent infinite spikes from squashing the curve and test points
-    finite_ys = ys[np.isfinite(ys)]
-    if len(finite_ys) > 0:
-        focus_pts = [0.0]
-        if lim_finite and lim_val is not None:
-            focus_pts.append(lim_val)
-        if y_l is not None and np.isfinite(y_l):
-            focus_pts.append(y_l)
-        if y_r is not None and np.isfinite(y_r):
-            focus_pts.append(y_r)
-
-        mask_away = np.abs(xs - a_num) >= min(0.15, span * 0.08)
-        away_ys = ys[mask_away & np.isfinite(ys)]
-        if len(away_ys) == 0:
-            away_ys = finite_ys
-
-        p_low = float(np.percentile(away_ys, 2))
-        p_high = float(np.percentile(away_ys, 98))
-
-        y_min = min(min(focus_pts), p_low)
-        y_max = max(max(focus_pts), p_high)
-
-        if lim_finite and lim_val is not None:
-            max_dev = max(8.0, span * 3.0)
-            y_min = max(y_min, min(focus_pts) - 2.0, lim_val - max_dev)
-            y_max = min(y_max, max(focus_pts) + 2.0, lim_val + max_dev)
-        else:
-            focus_min = min(focus_pts)
-            focus_max = max(focus_pts)
-            margin = max(4.0, (focus_max - focus_min) * 0.8)
-            y_min = max(y_min, focus_min - margin, -25.0)
-            y_max = min(y_max, focus_max + margin, 25.0)
-
-        if y_max - y_min < 2.0:
-            mid = (y_max + y_min) / 2.0
-            y_min, y_max = mid - 1.5, mid + 1.5
-
-        pad = (y_max - y_min) * 0.1
-        ax.set_ylim(y_min - pad, y_max + pad)
+    bounds = _limit_y_bounds(xs, ys, a_num, span, target_val, y_l, y_r)
+    if bounds is not None:
+        ax.set_ylim(bounds[0], bounds[1])
 
     ax.set_xlabel(var_name)
     ax.set_ylabel("y")
-    l_str = f"{lim_val:.4f}" if (lim_finite and lim_val is not None) else str(lim_sym)
-    ax.set_title(f"Limit as {var_name} -> {a_disp}  |  L = {l_str} (delta = {delta:.2f})")
+    if target_val is not None:
+        if target_kind == "two-sided":
+            l_str = f"L = {target_val:.4f}"
+        elif target_kind == "right":
+            l_str = f"L (ด้านขวา) = {target_val:.4f}"
+        else:
+            l_str = f"L (ด้านซ้าย) = {target_val:.4f}"
+    elif status_val == "dne":
+        l_str = "ไม่มีลิมิต (DNE)"
+    elif status_val == "infinite":
+        l_str = "ลู่ออกสู่อนันต์ (ไม่มีค่าจำกัด)"
+    else:
+        l_str = "ระบบยังสรุปค่าไม่ได้"
+    ax.set_title(f"Limit as {var_name} -> {a_disp}  |  {l_str} (delta = {delta:.2f})", fontfamily=["DejaVu Sans", "Noto Sans Thai"])
     ax.grid(True, color=GRID, lw=0.5)
-    ax.legend(loc="best", fontsize=9)
+    ax.legend(loc="best", prop={"family": ["DejaVu Sans", "Noto Sans Thai"], "size": 9})
     fig.tight_layout()
     return fig, ax
 
@@ -1165,22 +1540,35 @@ def plot_tangent_plotly(
     x_min = a_num - span
     x_max = a_num + span
     xs = np.linspace(x_min, x_max, 400)
+    _, roots_float = _denominator_roots_in_window(expr, var, x_min, x_max)
+    holes = _detect_holes(expr, var, x_min, x_max)
 
     with np.errstate(all="ignore"):
         ys = _as_curve(f(xs), xs)
-        ys = np.where(np.abs(ys) > 1e4, np.nan, ys)
+        ys = np.where(np.abs(ys) >= 1e4, np.nan, ys)
+    xs_curve, ys = _insert_nan_breaks(xs, ys, roots_float)
 
     fig = go.Figure()
 
     # Curve f(var)
     fig.add_trace(go.Scatter(
-        x=xs,
+        x=xs_curve,
         y=ys,
         mode="lines",
         line=dict(color=CURVE, width=2.8),
         name=f"y = f({var_name})",
         hovertemplate=f"f(%{{x:.4f}}) = %{{y:.4f}}<extra></extra>",
     ))
+
+    for hx, hy in holes:
+        fig.add_trace(go.Scatter(
+            x=[hx],
+            y=[hy],
+            mode="markers",
+            marker=dict(symbol="circle-open", size=11, color=CURVE, line=dict(color=CURVE, width=2.5)),
+            name="จุดที่ฟังก์ชันไม่นิยาม (รูโหว่)",
+            hovertemplate=f"จุดที่ไม่อยู่ในโดเมน: ({var_name}=%{{x:.4f}}, y=%{{y:.4f}})<extra></extra>",
+        ))
 
     # Tangent line
     if status == "vertical":
@@ -1217,6 +1605,10 @@ def plot_tangent_plotly(
             hovertemplate=f"จุดสัมผัส: ({var_name}={a_num:.2f}, y={fa:.2f})<extra></extra>",
         ))
 
+    bounds = _tangent_y_bounds(ys, fa, span)
+    if bounds is not None:
+        fig.update_yaxes(range=[bounds[0], bounds[1]])
+
     return _apply_default_layout(
         fig,
         title=f"{title_str} (Interactive)",
@@ -1230,6 +1622,12 @@ def plot_limit_plotly(
     a: float | int | str | sp.Expr,
     delta: float = 0.5,
     span: float = 2.0,
+    *, window=None,
+    status: str | None = None,
+    result=None,
+    left_limit=None,
+    right_limit=None,
+    defined_at_point: bool | None = None,
 ):
     """Create an interactive Plotly graph for limits with approaching points and target value L."""
     _require_plotly()
@@ -1244,25 +1642,26 @@ def plot_limit_plotly(
     fig = go.Figure()
 
     if is_inf:
-        real_expr = _to_real_odd_roots(expr)
-        f = _lambdify_real(var, expr)
         target_a = sp.oo if is_pos_inf else -sp.oo
-        try:
-            lim_sym = sp.limit(real_expr, var, target_a)
-            lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
-        except Exception:
-            lim_sym = None
-            lim_val = None
-
-        if is_pos_inf:
-            xs = np.linspace(0.1, 50.0, 500)
+        if status is None:
+            try:
+                lim_sym = sp.limit(_to_real_odd_roots(expr), var, target_a)
+            except Exception:
+                lim_sym = None
+            lim_val = _finite_real_number(lim_sym)
+            inf_status = (
+                "finite" if lim_val is not None
+                else ("infinite" if lim_sym in (sp.oo, -sp.oo) else "dne")
+            )
         else:
-            xs = np.linspace(-50.0, -0.1, 500)
+            lim_val = _finite_real_number(result)
+            if lim_val is None:
+                lim_val = _finite_real_number(right_limit)
+            if lim_val is None:
+                lim_val = _finite_real_number(left_limit)
+            inf_status = str(status)
 
-        with np.errstate(all="ignore"):
-            ys = _as_curve(f(xs), xs)
-            ys = np.where(np.abs(ys) > 1e4, np.nan, ys)
-
+        xs, ys = _tail_curve(expr, var, is_pos_inf, window)
         fig.add_trace(go.Scatter(
             x=xs,
             y=ys,
@@ -1273,20 +1672,29 @@ def plot_limit_plotly(
         ))
 
         title_dir = "+∞" if is_pos_inf else "-∞"
-        if lim_val is not None and np.isfinite(lim_val):
+        if lim_val is not None and inf_status == "finite":
             fig.add_hline(
                 y=lim_val,
                 line=dict(color="#E74C3C", width=2, dash="dash"),
-                annotation_text=f"เส้นกำกับแนวนอน y = {lim_val:.4f}",
+                annotation_text=f"เส้นกำกับแนวนอน y = {lim_val:.6g}",
             )
 
-        l_str = f"{lim_val:.4f}" if lim_val is not None else str(lim_sym)
-        return _apply_default_layout(
-            fig,
-            title=f"พฤติกรรมกราฟเมื่อ {var_name} เข้าสู่อนันต์ ({var_name} -> {title_dir}) | L = {l_str} (Interactive)",
-            xaxis_title=var_name,
-            yaxis_title="y",
-        )
+        title_tail = f"{var_name} → {title_dir}"
+        if inf_status == "dne":
+            title_tail += "  |  ไม่มีลิมิต (DNE)"
+        elif inf_status == "infinite":
+            title_tail += "  |  ลู่ออกสู่อนันต์"
+        elif inf_status not in ("finite",):
+            title_tail += "  |  ระบบยังสรุปค่าไม่ได้"
+        _apply_default_layout(fig, title=title_tail,
+                              xaxis_title=var_name, yaxis_title="y")
+        fig.update_layout(showlegend=False, title_x=0.5, margin_t=70)
+        fig.update_xaxes(range=[xs[0], xs[-1]])
+        start, end = (0.67, 0.97) if is_pos_inf else (0.33, 0.03)
+        fig.add_annotation(x=end, y=1.05, xref="paper", yref="paper",
+                           ax=(start-end)*180, ay=0, text="", showarrow=True,
+                           arrowhead=3, arrowwidth=2.5, arrowcolor=CURVE)
+        return fig
 
     # Finite point
     try:
@@ -1304,26 +1712,38 @@ def plot_limit_plotly(
     except Exception as e:
         raise ValueError(f"ไม่สามารถแปลงจุดเข้าใกล้ '{a}' เป็นค่าจำนวนจริงได้: {e}") from e
 
-    real_expr = _to_real_odd_roots(expr)
-    f = _lambdify_real(var, expr)
-    try:
-        lim_sym = sp.limit(real_expr, var, a_target)
-        lim_val = float(lim_sym.evalf()) if getattr(lim_sym, "is_finite", False) else None
-        lim_finite = lim_val is not None and np.isfinite(lim_val)
-    except Exception:
-        lim_sym = None
-        lim_val = None
-        lim_finite = False
+    verdict = _normalize_limit_verdict(
+        expr, var, a_target, status=status, result=result,
+        left_limit=left_limit, right_limit=right_limit,
+    )
+    status_val = verdict["status"]
+    target_kind, target_val = _limit_target_value(verdict)
+    defined_here = (
+        _point_is_defined(expr, var, a_target)
+        if defined_at_point is None else bool(defined_at_point)
+    )
 
+    f = _lambdify_real(var, expr)
     x_min = a_num - span
     x_max = a_num + span
+    _, roots_float = _denominator_roots_in_window(expr, var, x_min, x_max)
+    holes = _detect_holes(
+        expr, var, x_min, x_max, a_exact=a_target, a_num=a_num, defined_at_point=defined_here,
+    )
+    break_at_a = (
+        status_val != "finite"
+        or target_kind in ("right", "left")
+        or not defined_here
+        or any(abs(hx - a_num) <= 1e-7 for hx, _ in holes)
+    )
     xs_left = np.linspace(x_min, a_num - 1e-4, 200)
     xs_right = np.linspace(a_num + 1e-4, x_max, 200)
     xs = np.concatenate([xs_left, xs_right])
-
     with np.errstate(all="ignore"):
         ys = _as_curve(f(xs), xs)
-        ys = np.where(np.abs(ys) > 1e4, np.nan, ys)
+        ys = np.where(np.abs(ys) >= 1e4, np.nan, ys)
+    breaks = list(roots_float) + ([a_num] if break_at_a else [])
+    xs, ys = _insert_nan_breaks(xs, ys, breaks)
 
     fig.add_trace(go.Scatter(
         x=xs,
@@ -1341,55 +1761,91 @@ def plot_limit_plotly(
         annotation_text=f"{var_name} = {a_disp}",
     )
 
-    # Target point L
-    if lim_finite and lim_val is not None:
+    # Target point L (only a proved finite limit)
+    if target_val is not None:
+        if target_kind == "two-sided":
+            target_name = f"เป้าหมาย L = {target_val:.4f}"
+        elif target_kind == "right":
+            target_name = f"ลิมิตด้านขวา L = {target_val:.4f}"
+        else:
+            target_name = f"ลิมิตด้านซ้าย L = {target_val:.4f}"
         fig.add_trace(go.Scatter(
             x=[a_num],
-            y=[lim_val],
+            y=[target_val],
             mode="markers",
             marker=dict(color="white", size=9, line=dict(color="#C0392B", width=2.5)),
-            name=f"เป้าหมาย L = {lim_val:.4f}",
-            hovertemplate=f"เป้าหมาย L: ({var_name}={a_disp}, y={lim_val:.4f})<extra></extra>",
+            name=target_name,
+            hovertemplate=f"{target_name}: ({var_name}={a_disp}, y={target_val:.4f})<extra></extra>",
+        ))
+
+    # Open-circle markers at removable holes (never connect across them)
+    if holes:
+        hole_x = [hx for hx, _ in holes]
+        hole_y = [hy for _, hy in holes]
+        coincides_all = (
+            target_val is not None
+            and len(holes) == 1
+            and abs(holes[0][0] - a_num) <= 1e-7
+            and abs(holes[0][1] - target_val) <= 1e-6
+        )
+        fig.add_trace(go.Scatter(
+            x=hole_x,
+            y=hole_y,
+            mode="markers",
+            marker=dict(symbol="circle-open", size=11, color=CURVE, line=dict(color=CURVE, width=2.5)),
+            name="จุดที่ฟังก์ชันไม่นิยาม (รูโหว่)",
+            showlegend=not coincides_all,
+            hovertemplate=f"จุดที่ไม่อยู่ในโดเมน: ({var_name}=%{{x:.4f}}, y=%{{y:.4f}})<extra></extra>",
         ))
 
     # Approaching points: left x_l and right x_r
     x_l = a_num - delta
     x_r = a_num + delta
-    with np.errstate(all="ignore"):
-        try:
-            y_l = float(f(x_l))
-            if np.isfinite(y_l):
-                fig.add_trace(go.Scatter(
-                    x=[x_l],
-                    y=[y_l],
-                    mode="markers",
-                    marker=dict(color="#2563EB", size=8),
-                    name=f"ซ้าย x = a - d ({x_l:.3f})",
-                    hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
-                ))
-        except Exception:
-            pass
+    y_l = _safe_eval(f, x_l)
+    y_r = _safe_eval(f, x_r)
+    if y_l is not None:
+        fig.add_trace(go.Scatter(
+            x=[x_l],
+            y=[y_l],
+            mode="markers",
+            marker=dict(color="#2563EB", size=8),
+            name=f"ซ้าย x = a - d ({x_l:.3f})",
+            hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
+        ))
+    if y_r is not None:
+        fig.add_trace(go.Scatter(
+            x=[x_r],
+            y=[y_r],
+            mode="markers",
+            marker=dict(color="#059669", size=8),
+            name=f"ขวา x = a + d ({x_r:.3f})",
+            hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
+        ))
 
-        try:
-            y_r = float(f(x_r))
-            if np.isfinite(y_r):
-                fig.add_trace(go.Scatter(
-                    x=[x_r],
-                    y=[y_r],
-                    mode="markers",
-                    marker=dict(color="#059669", size=8),
-                    name=f"ขวา x = a + d ({x_r:.3f})",
-                    hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
-                ))
-        except Exception:
-            pass
+    if target_val is not None:
+        if target_kind == "two-sided":
+            l_str = f"L = {target_val:.4f}"
+        elif target_kind == "right":
+            l_str = f"L (ด้านขวา) = {target_val:.4f}"
+        else:
+            l_str = f"L (ด้านซ้าย) = {target_val:.4f}"
+    elif status_val == "dne":
+        l_str = "ไม่มีลิมิต (DNE)"
+    elif status_val == "infinite":
+        l_str = "ลู่ออกสู่อนันต์ (ไม่มีค่าจำกัด)"
+    else:
+        l_str = "ระบบยังสรุปค่าไม่ได้"
 
-    return _apply_default_layout(
+    _apply_default_layout(
         fig,
-        title=f"การเข้าใกล้ลิมิตเมื่อ {var_name} -> {a_disp} (Interactive)",
+        title=f"การเข้าใกล้ลิมิตเมื่อ {var_name} -> {a_disp} | {l_str} (Interactive)",
         xaxis_title=var_name,
         yaxis_title="y",
     )
+    bounds = _limit_y_bounds(xs, ys, a_num, span, target_val, y_l, y_r)
+    if bounds is not None:
+        fig.update_yaxes(range=[bounds[0], bounds[1]])
+    return fig
 
 
 def plot_volume_plotly(
