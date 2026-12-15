@@ -9,8 +9,7 @@ def test_improper_page_divergent_banner():
     at = AppTest.from_file(PAGE, default_timeout=30)
     at.run()
     # Click Divergent preset: 1/x on [1, inf)
-    # Buttons: 0: convergent, 1: divergent, 2: outside domain, 3: unsupported
-    at.button[1].click().run()
+    at.button(key="pre_imp_2").click().run()
     assert not at.exception
     errors_text = " ".join(e.value for e in at.error)
     assert "ปริพันธ์ลู่ออก" in errors_text
@@ -22,7 +21,7 @@ def test_improper_page_outside_domain_banner():
     at = AppTest.from_file(PAGE, default_timeout=30)
     at.run()
     # Click Outside Domain preset: 1/sqrt(x*(1-x)) on [2, 3]
-    at.button[2].click().run()
+    at.button(key="pre_imp_3").click().run()
     assert not at.exception
     warnings_text = " ".join(w.value for w in at.warning)
     assert "ฟังก์ชันไม่เป็นจำนวนจริงในช่วงที่กำหนด" in warnings_text

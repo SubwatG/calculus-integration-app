@@ -65,6 +65,10 @@ def _is_trigonometric(f: sp.Expr) -> bool:
     return any(f.has(cls) for cls in (sp.sin, sp.cos, sp.tan, sp.sec, sp.csc, sp.cot))
 
 
+def _is_hyperbolic(f: sp.Expr) -> bool:
+    return any(f.has(cls) for cls in (sp.sinh, sp.cosh, sp.tanh, sp.sech, sp.csch, sp.coth))
+
+
 def _clean_trig(e: sp.Expr) -> sp.Expr:
     if e is None:
         return None
@@ -273,6 +277,7 @@ def detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, 
     poly_factors = [f for f in factors if f.is_polynomial(var)]
     exp_factors = [f for f in factors if _is_exponential(f, var)]
     trig_factors = [f for f in factors if _is_trigonometric(f)]
+    hyp_factors = [f for f in factors if _is_hyperbolic(f)]
 
     # LIATE Rule:
     # L / I before A
@@ -285,8 +290,8 @@ def detect_parts_candidate(expr: sp.Expr, var: sp.Symbol = X) -> tuple[sp.Expr, 
         dv_cand = sp.Mul(*[f for f in factors if f not in inv_trig_factors])
         return u_cand, dv_cand, "ตามกฎ LIATE: เลือกฟังก์ชันตรีโกณมิติผกผัน (I) เป็น u และส่วนที่เหลือเป็น dv", False
 
-    # A before T / E
-    if poly_factors and (exp_factors or trig_factors):
+    # A before T / H / E
+    if poly_factors and (exp_factors or trig_factors or hyp_factors):
         u_cand = sp.Mul(*poly_factors)
         other_factors = [f for f in factors if f not in poly_factors]
         dv_cand = sp.Mul(*other_factors)
@@ -413,7 +418,7 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                 "latex": f"\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C",
                 "steps": [
                     f"กำหนดโจทย์ปริพันธ์: $\\int {_to_latex(expr)} \\, d{v_lat}$",
-                    "ข้อสังเกต: โจทย์ข้อนี้ไม่ได้อยู่ในรูปผลคูณของสองฟังก์ชันที่ต้องใช้วิธี By Parts โดยตรง สามารถหาปริพันธ์ด้วยสูตรพื้นฐานได้",
+                    "ข้อสังเกต: ระบบไม่พบรูปแบบมาตรฐานของวิธี By Parts ที่ตรงกับโจทย์ข้อนี้ จึงคำนวณปฏิยานุพันธ์ด้วยการหาปริพันธ์โดยตรง",
                     f"สรุปผลลัพธ์: $\\int {_to_latex(expr)} \\, d{v_lat} = {_to_latex(antideriv)} + C$",
                     domain_note,
                 ],
@@ -438,6 +443,25 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
             u1_lat = _to_latex(u_p)
             v1_lat = _to_latex(v_p)
             du1_lat = _to_latex(du_p)
+
+            # du1 = k * u1 * dx with k constant, so the remainder of round 1 is
+            # int v1 du1 dx = k * int u1 v1 dx = k * [u1 v2 - int v2 du1 dx].
+            # Dropping k is only correct when k = 1 (e.g. u1 = exp(x)).
+            scale = sp.simplify(du_p / u_p)
+            if scale.has(var_sym) or scale.is_zero:
+                return _unevaluated_by_parts(var_sym)
+            scale_lat = _to_latex(scale)
+            if scale == 1:
+                before_bracket = ""
+                scale_note = ""
+            else:
+                if bool(scale.is_negative):
+                    scale_lat = f"\\left({scale_lat}\\right)"
+                before_bracket = f"{scale_lat}"
+                scale_note = (
+                    f"เนื่องจาก $du_1 = {scale_lat} u_1 \\, d{v_lat}$ โดย {scale_lat} เป็นค่าคงตัว "
+                    f"จึงได้ $\\int ({v1_lat})({du1_lat}) \\, d{v_lat} = {scale_lat} \\int ({u1_lat})({v1_lat}) \\, d{v_lat}$\n"
+                )
 
             u2 = u_p
             du2 = du_p
@@ -466,10 +490,11 @@ def solve_by_parts(expr_str: str, var: str | sp.Symbol | None = None) -> dict:
                 (
                     f"การหาปริพันธ์ทีละส่วนรอบที่ 2 (Second Integration by Parts):\n"
                     f"ทำ By Parts ซ้ำกับก้อนปริพันธ์ $\\int ({v1_lat})({du1_lat}) \\, d{v_lat}$ โดยคงบทบาทตัวแปรเดิม:\n"
+                    f"{scale_note}"
                     f"- ให้ $u = {u2_lat} \\implies du = {du2_lat} \\, d{v_lat}$\n"
                     f"- ให้ $dv = {_to_latex(dv2)} \\, d{v_lat} \\implies v = {v2_lat}$\n"
                     f"เมื่อแทนค่าและจัดรูป จะพบว่าปริพันธ์วนกลับมาเป็นพจน์ $I$ ตั้งต้น:\n"
-                    f"$$I = ({u1_lat})({v1_lat}) - \\left[ ({u2_lat})({v2_lat}) - \\int ({v2_lat})({du2_lat}) \\, d{v_lat} \\right]$$"
+                    f"$$I = ({u1_lat})({v1_lat}) - {before_bracket}\\left[ ({u2_lat})({v2_lat}) - \\int ({v2_lat})({du2_lat}) \\, d{v_lat} \\right]$$"
                 ),
                 (
                     f"แก้สมการเชิงพีชคณิตหาค่า I (Solve for I):\n"

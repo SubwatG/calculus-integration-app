@@ -152,15 +152,15 @@ class TestSolverStepMathDelimiters:
 class TestPageLayout:
     def test_theory_section_precedes_experiment_section(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
-        md = [m.value for m in at.markdown]
-        idx_theory = next(i for i, v in enumerate(md) if "### ทฤษฎีบทและหลักการสำคัญ" in v)
-        idx_experiment = next(i for i, v in enumerate(md) if "ลองสำรวจการลู่เข้าของลิมิต" in v)
+        md = [m.value for m in at.main if m.type in ("header", "markdown")]
+        idx_theory = next(i for i, v in enumerate(md) if "01 · เข้าใจแนวคิด" in v)
+        idx_experiment = next(i for i, v in enumerate(md) if "02 · ลองคิดและทดลอง" in v)
         assert idx_theory < idx_experiment
 
     def test_theory_appears_before_the_result_metric(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
-        md = [m.value for m in at.markdown]
-        idx_theory = next(i for i, v in enumerate(md) if "### ทฤษฎีบทและหลักการสำคัญ" in v)
+        md = [m.value for m in at.main if m.type in ("header", "markdown")]
+        idx_theory = next(i for i, v in enumerate(md) if "01 · เข้าใจแนวคิด" in v)
         idx_result = next(i for i, v in enumerate(md) if v.startswith("### ผลลัพธ์ลิมิต"))
         assert idx_theory < idx_result
 
@@ -168,7 +168,7 @@ class TestPageLayout:
         at = _render("(x**2 - 4)/(x - 2)", "2")
         assert len(at.get("plotly_chart")) >= 1 or len(at.get("image")) >= 1 or len(at.get("imgs")) >= 1, "graph was not rendered"
         i_plot = PAGE_SRC.index("render_plotly_or_static(")
-        i_theory = PAGE_SRC.index("### ทฤษฎีบทและหลักการสำคัญ")
+        i_theory = PAGE_SRC.index("01 · เข้าใจแนวคิด")
         assert i_theory < i_plot
 
     def test_named_expanders_present(self):
@@ -178,15 +178,14 @@ class TestPageLayout:
         labels = {e.label for e in at.expander}
         assert NAMED_EXPANDERS.issubset(labels), f"Missing expanders: {NAMED_EXPANDERS - labels}"
         texts = " ".join(_visible_texts(at))
-        assert "วิธีทำทีละขั้นตอน" in texts
+        assert "ดูวิธีทำทีละขั้นตอน" in labels
         visible_topics = set(THEORY_CONTENT.keys()) - HIDDEN_LESSON_KEYS
         assert {"limit", "tangent", "substitution", "by_parts", "area_between", "improper"}.issubset(visible_topics)
 
-    def test_main_hierarchy_is_an_open_container(self):
+    def test_core_formula_visible_before_optional_details(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
-        # Instructional content is presented in an open bordered container per 19/11/2026 guidelines
-        assert "with st.container(border=True):" in PAGE_SRC
-        assert "ลำดับการพิจารณาหาลิมิต 3 ขั้น" in " ".join(_visible_texts(at))
+        assert any(e.label == "ลำดับการพิจารณาหาลิมิต 3 ขั้น" for e in at.expander)
+        assert any(r"\lim" in e.value for e in list(at.main)[:list(at.main).index(at.expander[0])] if e.type == "latex")
 
     def test_parsed_equation_preview_retained(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
@@ -218,7 +217,7 @@ class TestRequiredCases:
         assert [m.value for m in at.metric] == ["4.0000"]
         fb = _feedback(at)
         assert "4.0000" in fb
-        assert "วิธีทำทีละขั้นตอน" in " ".join(_visible_texts(at))
+        assert any(e.label == "ดูวิธีทำทีละขั้นตอน" for e in at.expander)
         assert _raw_latex_leaks(at) == []
 
     def test_one_over_x_needs_two_sided_analysis(self):

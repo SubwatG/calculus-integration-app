@@ -3,9 +3,10 @@
 โครงสร้างตาม blueprint: pages/riemann.py
 
 ลำดับการนำเสนอ (ปรับใหม่):
-  1) ทดลองสำรวจก่อน - ใส่ฟังก์ชัน จุดสัมผัส a แล้วเห็นความชัน สมการเส้นสัมผัส กราฟ
-     และวิธีทำทันที
-  2) จึงตามด้วยแนวคิดหลักและทฤษฎีแบบย่อ (รายละเอียดทั้งหมดอยู่ใน expander ที่ตั้งชื่อชัดเจน)
+  1) แนวคิดหลักและทฤษฎีแบบย่อ (สูตรหลักแสดง openly รายละเอียดใน expander)
+  2) กิจกรรมลองคิดและทดลอง (เส้นสัมผัสแนวนอน)
+  3) คำนวณและตรวจคำตอบ: ใส่ฟังก์ชัน จุดสัมผัส a แล้วเห็นความชัน สมการเส้นสัมผัส กราฟ
+     และวิธีทำทีละขั้นตอน
 
 หมายเหตุขอบเขต: หน้านี้ยังไม่มีตัวควบคุม h และยังไม่มีการวาดเส้นตัด (secant) การแสดง
 เส้นตัดที่เลื่อนเข้าหาเส้นสัมผัสตามค่า h เป็นงานพัฒนาต่อในอนาคต ไม่ได้อยู่ในรอบนี้
@@ -13,7 +14,9 @@
 
 import streamlit as st
 
+from utils.decision_cases import render_practice
 from utils.keypad import render_math_keypad
+from utils.lesson_flow import render_lesson_nav
 from utils.math_render import (
     preview_math_expr,
     render_latex,
@@ -41,10 +44,56 @@ def _set_tangent_preset(expr_val: str, a_val: float) -> None:
     st.session_state["tangent_a"] = a_val
 
 
+# Responsive Table Styling Protection for Mobile
+st.markdown(
+    """
+    <style>
+    div[data-testid="stMarkdownContainer"]:has(table) {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding-bottom: 6px !important;
+    }
+    div[data-testid="stMarkdownContainer"] table {
+        width: 100% !important;
+        min-width: 520px !important;
+        border-collapse: separate !important;
+        border-spacing: 0 !important;
+        border: 2px solid #18181B !important;
+        border-radius: 12px !important;
+        box-shadow: 3px 3px 0px #18181B !important;
+        background-color: #FFFFFF !important;
+        margin: 10px 0 16px 0 !important;
+    }
+    div[data-testid="stMarkdownContainer"] table th {
+        background-color: #FEF08A !important;
+        color: #18181B !important;
+        font-weight: 700 !important;
+        border-bottom: 2px solid #18181B !important;
+        padding: 10px 14px !important;
+        text-align: left !important;
+    }
+    div[data-testid="stMarkdownContainer"] table td {
+        padding: 10px 14px !important;
+        border-bottom: 1px solid #E4E4E7 !important;
+        color: #18181B !important;
+        vertical-align: middle !important;
+    }
+    div[data-testid="stMarkdownContainer"] table tr:last-child td {
+        border-bottom: none !important;
+    }
+    div[data-testid="stMarkdownContainer"] table tr:hover {
+        background-color: #FEF9C3 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # ---------------------------------------------------------------------------
-# 1) Key concepts and theory (openly displayed)
+# 1) Key concepts and theory (core formula visible, long table on demand)
 # ---------------------------------------------------------------------------
-st.divider()
+render_lesson_nav()
+st.header("01 · เข้าใจแนวคิด", anchor="concept")
 st.markdown("### แนวคิดหลักและทฤษฎี")
 
 with st.container(border=True):
@@ -69,6 +118,7 @@ with st.container(border=True):
 
     st.latex(r"m = f'(a) = \lim_{h \to 0} \frac{f(a+h) - f(a)}{h} \implies y - f(a) = f'(a)(x - a)")
 
+with st.expander("ตารางสรุปลักษณะเส้นสัมผัสตามเครื่องหมายของความชัน", expanded=False):
     st.markdown(
         """
 | ความชัน $f'(a)$ | ลักษณะเส้นสัมผัส | พฤติกรรมกราฟ ณ จุดสัมผัส |
@@ -91,9 +141,19 @@ with st.expander("อ่านรายละเอียดทฤษฎี จ�
         """
     )
 
+st.divider()
+
 # ---------------------------------------------------------------------------
-# 2) Interactive exploration
+# 2) Practice activity before the calculator
 # ---------------------------------------------------------------------------
+st.header("02 · ลองคิดและทดลอง", anchor="practice")
+render_practice("tangent")
+
+# ---------------------------------------------------------------------------
+# 3) Free calculation and checked answer
+# ---------------------------------------------------------------------------
+st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
+st.caption("เลือกตัวอย่างหรือกรอกโจทย์ของคุณเองได้ โดยไม่ต้องตอบกิจกรรมด้านบน")
 st.markdown("### ลองสำรวจเส้นสัมผัส")
 st.caption("ตัวอย่างโจทย์:")
 col_pre1, col_pre2, col_pre3, col_pre4 = st.columns(4)
@@ -187,9 +247,9 @@ else:
             ),
         )
 
-        # Full worked solution displayed without collapsing
-        st.markdown("### วิธีทำทีละขั้นตอน")
-        render_steps(res["steps"], title=None)
+        # Worked solution: open on demand
+        with st.expander("ดูวิธีทำทีละขั้นตอน", expanded=False):
+            render_steps(res["steps"])
     else:
         st.error(res["error"])
         feedback_kind, feedback_text = format_tangent_case_feedback(res)
@@ -197,4 +257,3 @@ else:
             st.warning(feedback_text)
         else:
             st.info(feedback_text)
-

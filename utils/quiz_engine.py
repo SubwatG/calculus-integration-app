@@ -8,14 +8,15 @@ import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 QUIZ_DIR = PROJECT_ROOT / "data" / "quizzes"
+CONCEPT_QUIZ_DIR = QUIZ_DIR / "concept"
 
 ACTIVE_QUIZ_TOPIC_KEYS: tuple[str, ...] = (
     "limits",
     "tangent",
-    "techniques",
+    "substitution",
+    "by_parts",
     "area_between",
     "improper_integrals",
-    "basic_rules",
 )
 
 ACTIVE_QUIZ_TOPIC_COUNT = len(ACTIVE_QUIZ_TOPIC_KEYS)
@@ -25,6 +26,8 @@ QUIZ_TOPIC_LABELS: dict[str, str] = {
     "all": f"แบบทดสอบรวมทุกบท ({ACTIVE_QUIZ_QUESTION_COUNT} ข้อ)",
     "limits": "บทที่ 1: ลิมิตและความต่อเนื่อง",
     "tangent": "บทที่ 2: เส้นสัมผัสและอนุพันธ์",
+    "substitution": "บทที่ 3: การหาปริพันธ์โดยการแทนตัวแปร",
+    "by_parts": "บทที่ 4: การหาปริพันธ์ทีละส่วน",
     "techniques": "บทที่ 3-4: การแทนตัวแปรและปริพันธ์ทีละส่วน",
     "area_between": "บทที่ 5: พื้นที่ระหว่างเส้นโค้ง",
     "improper_integrals": "บทที่ 6: ปริพันธ์ไม่ตรงแบบ",
@@ -50,6 +53,8 @@ TOPIC_GROUP_ORDER: tuple[str, ...] = ("limits", "derivatives", "integrals")
 QUIZ_TOPIC_GROUP: dict[str, str] = {
     "limits": "limits",
     "tangent": "derivatives",
+    "substitution": "integrals",
+    "by_parts": "integrals",
     "techniques": "integrals",
     "area_between": "integrals",
     "improper_integrals": "integrals",
@@ -61,6 +66,8 @@ QUIZ_TOPIC_GROUP: dict[str, str] = {
 QUIZ_REVIEW_PAGES: dict[str, str] = {
     "limits": "หน้า '1. ลิมิต'",
     "tangent": "หน้า '2. เส้นสัมผัสและอนุพันธ์'",
+    "substitution": "หน้า '3. การหาปริพันธ์โดยการแทนตัวแปร'",
+    "by_parts": "หน้า '4. การหาปริพันธ์ทีละส่วน'",
     "techniques": "หน้า '3. การหาปริพันธ์โดยการแทนตัวแปร' และ '4. การหาปริพันธ์ทีละส่วน'",
     "area_between": "หน้า '5. พื้นที่ระหว่างเส้นโค้ง'",
     "improper_integrals": "หน้า '6. ปริพันธ์ไม่ตรงแบบ'",
@@ -152,17 +159,147 @@ def get_quiz_questions(topic: str) -> list[dict[str, Any]]:
     return load_quiz(topic)
 
 
+def get_question_hints(question: dict[str, Any]) -> list[str]:
+    """Return the progressive hints for a question (new schema or legacy)."""
+    hints = question.get("hints")
+    if isinstance(hints, list):
+        cleaned = [str(item).strip() for item in hints if str(item).strip()]
+        if cleaned:
+            return cleaned
+    legacy_hint = str(question.get("hint", "")).strip()
+    return [legacy_hint] if legacy_hint else []
+
+
+def get_question_feedback(question: dict[str, Any]) -> list[str]:
+    """Return choice-aligned feedback, or an empty list when unavailable.
+
+    The returned list is in the same order as ``question['choices']``. The
+    shuffler keeps this alignment intact, so callers may index it with the
+    displayed choice index.
+    """
+    feedback = question.get("feedback")
+    choices = question.get("choices", [])
+    if isinstance(feedback, list) and len(feedback) == len(choices):
+        return [str(item) for item in feedback]
+    return []
+
+
+def get_question_concept(question: dict[str, Any]) -> str:
+    """Return the short concept label used by the result summary."""
+    concept = str(question.get("concept", "")).strip()
+    if concept:
+        return concept
+    return get_quiz_topic_label(str(question.get("topic", "")).strip())
+
+
+def summarize_quiz_concepts(
+    questions: list[dict[str, Any]],
+    answers: dict[int, str | None],
+    records: dict[int, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Bucket outcomes per concept for the end-of-quiz summary.
+
+    Each concept distinguishes a first-try success, a success after retrying,
+    hint use, and a voluntary reveal. Hint use never changes the score; it is
+    reported so the learner can see where support was needed.
+    """
+    records = records or {}
+    buckets: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for idx, question in enumerate(questions):
+        topic = str(question.get("topic", "")).strip()
+        concept = get_question_concept(question)
+        key = (topic, concept)
+        bucket = buckets.setdefault(
+            key,
+            {
+                "topic": topic,
+                "topic_label": get_quiz_topic_label(topic),
+                "concept": concept,
+                "total": 0,
+                "correct": 0,
+                "incorrect": 0,
+                "unanswered": 0,
+                "first_try": 0,
+                "retry": 0,
+                "used_hints": 0,
+                "hints_total": 0,
+                "revealed": 0,
+                "_first_index": idx,
+            },
+        )
+
+        user_answer = answers.get(idx)
+        is_correct = bool(user_answer) and user_answer == question["answer"]
+        record = records.get(idx, {})
+        hints_used = int(record.get("hints_used", 0) or 0)
+        was_revealed = bool(record.get("revealed", False))
+
+        bucket["total"] += 1
+        if is_correct:
+            bucket["correct"] += 1
+            if record.get("outcome") == "retry":
+                bucket["retry"] += 1
+            else:
+                bucket["first_try"] += 1
+        elif user_answer:
+            bucket["incorrect"] += 1
+        else:
+            bucket["unanswered"] += 1
+
+        if hints_used > 0:
+            bucket["used_hints"] += 1
+            bucket["hints_total"] += hints_used
+        if was_revealed:
+            bucket["revealed"] += 1
+
+    rows: list[dict[str, Any]] = []
+    for bucket in sorted(buckets.values(), key=lambda item: item["_first_index"]):
+        needs_review = any(
+            bucket[field] > 0
+            for field in ("incorrect", "unanswered", "retry", "used_hints", "revealed")
+        )
+        bucket["needs_review"] = needs_review
+        if needs_review:
+            page = QUIZ_REVIEW_PAGES.get(bucket["topic"], "หน้าบทเรียน")
+            bucket["recommendation"] = (
+                f"แนะนำให้ทบทวนแนวคิด \"{bucket['concept']}\" ใน{page} แล้วลองทำโจทย์ข้อนี้ใหม่"
+            )
+        else:
+            bucket["recommendation"] = "ทำได้ดีแล้ว ผ่านเกณฑ์ในแนวคิดนี้"
+        bucket.pop("_first_index", None)
+        rows.append(bucket)
+
+    return rows
+
+
 def prepare_shuffled_questions(
     raw_questions: list[dict[str, Any]],
     shuffle_q_order: bool = True,
 ) -> list[dict[str, Any]]:
-    """Return copies of questions with shuffled choices (and optionally shuffled order)."""
+    """Return copies with shuffled choices and choice-aligned feedback.
+
+    Feedback is stored per choice in the source data, so choices and feedback
+    must be shuffled as pairs. Shuffling only ``choices`` would attach the
+    diagnostic cue of one choice to another choice's text.
+    """
     prepared: list[dict[str, Any]] = []
     for q in raw_questions:
         q_copy = dict(q)
         choices = list(q["choices"])
-        random.shuffle(choices)
-        q_copy["choices"] = choices
+        feedback = get_question_feedback(q)
+
+        if feedback:
+            pairs = list(zip(choices, feedback))
+            random.shuffle(pairs)
+            q_copy["choices"] = [pair[0] for pair in pairs]
+            q_copy["feedback"] = [pair[1] for pair in pairs]
+        else:
+            random.shuffle(choices)
+            q_copy["choices"] = choices
+            if isinstance(q.get("feedback"), list):
+                q_copy["feedback"] = list(q["feedback"])
+
         prepared.append(q_copy)
     if shuffle_q_order:
         random.shuffle(prepared)
@@ -218,7 +355,8 @@ def summarize_quiz_scores(quiz_scores: dict[str, Any] | None) -> dict[str, Any]:
 
 @st.cache_data
 def load_quiz(topic: str) -> list[dict[str, Any]]:
-    path = QUIZ_DIR / f"{topic}.json"
+    directory = CONCEPT_QUIZ_DIR if topic in ACTIVE_QUIZ_TOPIC_KEYS else QUIZ_DIR
+    path = directory / f"{topic}.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 

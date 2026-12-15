@@ -7,7 +7,8 @@
 import streamlit as st
 import sympy as sp
 
-from utils.decision_cases import SUBSTITUTION_CASES, render_decision_case
+from utils.lesson_flow import render_lesson_nav
+from utils.decision_cases import SUBSTITUTION_CASES, render_decision_case, render_practice
 from utils.keypad import render_math_keypad
 from utils.math_render import format_inverse_trig, preview_math_expr, render_latex, render_steps, render_syntax_guide
 from utils.special_functions import describe_special_functions, special_functions_in
@@ -112,7 +113,8 @@ st.markdown(
 # =============================================================================
 # 1. Summary of patterns for choosing u
 # =============================================================================
-st.markdown("### ทฤษฎีและหลักการสำคัญ")
+render_lesson_nav()
+st.header("01 · เข้าใจแนวคิด", anchor="concept")
 with st.container(border=True):
     col_badge, col_title = st.columns([1, 4])
     with col_badge:
@@ -158,16 +160,19 @@ st.divider()
 # =============================================================================
 # 2. Decision practice cases for choosing u (Active Scaffolding)
 # =============================================================================
-st.markdown("### กรณีศึกษาฝึกตัดสินใจเลือกตัวแปร $u$ (Decision Challenge)")
+st.header("02 · ลองคิดและทดลอง", anchor="practice")
 
 case_options = [c["selector_title"] for c in SUBSTITUTION_CASES]
 case_sub = st.selectbox(
     "เลือกกรณีศึกษาที่ต้องการเรียนรู้:",
-    options=case_options,
+    options=case_options + ["ฝึกเปลี่ยนตัวแปรให้ครบทุกพจน์"],
     index=0,
+    key="practice_substitution_case",
 )
-selected_case = next(c for c in SUBSTITUTION_CASES if c["selector_title"] == case_sub)
-render_decision_case(selected_case)
+if case_sub in case_options:
+    render_decision_case(SUBSTITUTION_CASES[case_options.index(case_sub)])
+else:
+    render_practice("substitution")
 
 
 st.divider()
@@ -175,7 +180,7 @@ st.divider()
 # =============================================================================
 # 3. Interactive calculator to experiment with choosing u
 # =============================================================================
-st.markdown("### คำนวณและทดลองเลือกตัวแปร u")
+st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
 
 if "substitution_expr" not in st.session_state:
     st.session_state["substitution_expr"] = "2x*sqrt(x^2+1)"

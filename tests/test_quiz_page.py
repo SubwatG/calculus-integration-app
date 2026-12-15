@@ -205,3 +205,85 @@ def test_quiz_low_score_shows_topic_specific_review_recommendation():
     assert "พื้นที่ระหว่างเส้นโค้ง" not in warnings
 
 
+def _concept_question():
+    return {
+        "id": "limits-01",
+        "topic": "limits",
+        "concept": "แนวคิดของลิมิต",
+        "kind": "concept",
+        "question": "ข้อใดอธิบายความหมายของลิมิตได้ถูกต้อง?",
+        "choices": ["ตัวเลือก ก", "ตัวเลือก ข", "ตัวเลือก ค", "ตัวเลือก ง"],
+        "answer": "ตัวเลือก ข",
+        "hints": ["สังเกตพฤติกรรมรอบจุด", "พิจารณาค่าที่เข้าใกล้", "ตัดตัวเลือกที่กล่าวถึงค่าที่จุด"],
+        "feedback": [
+            "ตัวเลือกนี้สับสนกับค่าของฟังก์ชันที่จุดนั้น",
+            "ถูกต้อง เพราะลิมิตสนใจพฤติกรรมรอบข้าง",
+            "ตัวเลือกนี้กล่าวถึงกราฟตัดจุดซึ่งไม่จำเป็น",
+            "ตัวเลือกนี้ไม่เกี่ยวกับนิยามของลิมิต",
+        ],
+        "explanation": "**1. เริ่มจากนิยาม**\n\nพิจารณาค่าของ $f(x)$ เมื่อ $x$ เข้าใกล้ $a$\n\n**2. สรุปผล**\n\nลิมิตไม่จำเป็นต้องเท่ากับ $f(a)$\n\nตรวจสอบตัวเอง: ลองแทนค่า $x$ สองค่าที่ใกล้ $a$ แล้วเทียบค่าที่ได้",
+    }
+
+
+def _start_with_question(at, question):
+    at.session_state["quiz_questions"] = [question]
+    at.session_state["quiz_active_topic"] = "all"
+    return at
+
+
+def test_quiz_progressive_hints_shuffled_feedback_retry_and_summary():
+    at = _start_with_question(
+        AppTest.from_file(QUIZ_PAGE, default_timeout=30),
+        _concept_question(),
+    )
+    at.run()
+    assert not at.exception
+
+    # Three progressive hints, one at a time.
+    for count in range(1, 4):
+        at.button(key="btn_show_hint_0").click().run()
+        assert not at.exception
+        assert at.session_state.quiz_hint_count == count
+        assert at.session_state.quiz_show_hint is True
+        warning_text = " ".join(w.value for w in at.warning)
+        assert f"คำใบ้ที่ {count}" in warning_text
+        if count < 3:
+            assert f"คำใบ้ที่ {count + 1}" not in warning_text
+    assert at.button(key="btn_show_hint_0").disabled is True
+
+    # Wrong choice shows the aligned diagnostic feedback, not an answer reveal.
+    at.radio(key="radio_choice_0_0_0").set_value(0).run()
+    at.button(key="btn_submit_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is False
+    assert at.session_state.quiz_score == 0
+    errors = " ".join(e.value for e in at.error)
+    assert "ตัวเลือกนี้สับสนกับค่าของฟังก์ชันที่จุดนั้น" in errors
+    assert at.session_state.quiz_records[0]["hints_used"] == 3
+
+    # Correct retry scores 1 point (hints are not penalized).
+    at.radio(key="radio_choice_0_0_1").set_value(1).run()
+    at.button(key="btn_submit_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_revealed is True
+    assert at.session_state.quiz_score == 1
+    assert at.session_state.quiz_records[0]["outcome"] == "retry"
+
+    reveal_info = " ".join(i.value for i in at.info)
+    assert "**1. เริ่มจากนิยาม**" in reveal_info
+
+    # Finish the quiz and check per-concept summary and review suggestion.
+    at.button(key="btn_next_q_0").click().run()
+    assert not at.exception
+    assert at.session_state.quiz_done is True
+    markdown_text = "\n".join(m.value for m in at.markdown)
+    assert "สรุปตามแนวคิด" in markdown_text
+    assert "แนวคิดของลิมิต" in markdown_text
+    assert "ครั้งแรก 0" in markdown_text
+    assert "ลองใหม่ 1" in markdown_text
+    assert "ใช้คำใบ้ 1" in markdown_text
+    warnings = " ".join(w.value for w in at.warning)
+    assert "ทบทวน" in warnings
+
+    review_info = " ".join(i.value for i in at.info)
+    assert "**1. เริ่มจากนิยาม**" in review_info

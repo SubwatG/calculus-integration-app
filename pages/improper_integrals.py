@@ -5,14 +5,15 @@
 
 import streamlit as st
 
+from utils.decision_cases import render_practice
 from utils.improper_solver import compute_improper
 from utils.keypad import render_math_keypad
+from utils.lesson_flow import render_lesson_nav
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
 from utils.plotter import plot_improper, plot_improper_plotly, render_plotly_or_static
 from utils.special_functions import special_functions_in
-from utils.theme import inject_css, render_hero
+from utils.theme import render_hero
 
-inject_css()
 render_hero("ปริพันธ์ไม่ตรงแบบ", "สำรวจการลู่เข้าหรือลู่ออกของปริพันธ์บนช่วงอนันต์และจุดที่ฟังก์ชันไม่มีขอบเขต")
 
 # Responsive Table Styling Protection for Mobile
@@ -61,30 +62,13 @@ st.markdown(
 )
 
 # ---------------------------------------------------------------------------
-# Concept Anchor & What to Observe
+# 1) Key concept (core formula visible; long table on demand)
 # ---------------------------------------------------------------------------
-with st.container(border=True):
-    col_badge, col_concept = st.columns([1, 4])
-    with col_badge:
-        st.markdown(
-            """<span style="
-                background-color: #FEF08A;
-                border: 1.5px solid #18181B;
-                border-radius: 8px;
-                padding: 4px 10px;
-                font-family: 'Fredoka', 'Mali', sans-serif;
-                font-size: 13px;
-                font-weight: 700;
-                color: #18181B;
-                display: inline-block;
-            ">หลักการสำคัญ</span>""",
-            unsafe_allow_html=True,
-        )
-    with col_concept:
-        st.markdown("#### ปริพันธ์ไม่ตรงแบบและการลู่เข้า")
+render_lesson_nav()
+st.header("01 · เข้าใจแนวคิด", anchor="concept")
+st.latex(r"\int_a^\infty f(x)\,dx = \lim_{t \to \infty} \int_a^t f(x)\,dx \quad \left(\text{ถ้าลิมิตมีค่าจริง } \implies \text{ลู่เข้า}\right)")
 
-    st.latex(r"\int_a^\infty f(x)\,dx = \lim_{t \to \infty} \int_a^t f(x)\,dx \quad \left(\text{ถ้าลิมิตมีค่าจริง } \implies \text{ลู่เข้า}\right)")
-
+with st.expander("ตารางสรุปหลักเกณฑ์การลู่เข้า", expanded=False):
     st.markdown(
         """
 | ประเภทการพิจารณา | เงื่อนไขทางคณิตศาสตร์ | พฤติกรรมการลู่เข้า / ลู่ออก |
@@ -95,7 +79,18 @@ with st.container(border=True):
     )
 
 st.divider()
-st.markdown("### ลองคำนวณ")
+
+# ---------------------------------------------------------------------------
+# 2) Practice activity before the calculator
+# ---------------------------------------------------------------------------
+st.header("02 · ลองคิดและทดลอง", anchor="practice")
+render_practice("improper_integrals")
+
+# ---------------------------------------------------------------------------
+# 3) Free calculation and checked answer
+# ---------------------------------------------------------------------------
+st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
+st.caption("เลือกตัวอย่างหรือกรอกโจทย์ของคุณเองได้ โดยไม่ต้องตอบกิจกรรมด้านบน")
 
 if "improper_expr" not in st.session_state:
     st.session_state["improper_expr"] = "1/x**2"
@@ -180,7 +175,8 @@ else:
         else:
             st.info("ไม่สามารถแสดงพื้นที่ใต้กราฟได้ เนื่องจากฟังก์ชันไม่เป็นจำนวนจริงบนช่วงที่กำหนด")
 
-        render_steps(res["steps"])
+        with st.expander("ดูวิธีทำทีละขั้นตอน", expanded=False):
+            render_steps(res["steps"], title=None)
     else:
         err_msg = res.get("error") or "รูปแบบข้อมูลนำเข้าไม่ถูกต้อง กรุณาตรวจสอบสมการและขอบเขตอีกครั้ง"
         if res.get("error_type") == "invalid_bounds":

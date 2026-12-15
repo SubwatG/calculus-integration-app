@@ -5,6 +5,8 @@
 
 import streamlit as st
 
+from utils.decision_cases import render_practice
+from utils.lesson_flow import render_lesson_nav
 from utils.area_solver import compute_area_between, find_curve_intersections
 from utils.keypad import render_math_keypad
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
@@ -26,6 +28,8 @@ if "area_b" not in st.session_state:
 # ---------------------------------------------------------------------------
 # Concept Anchor & What to Observe
 # ---------------------------------------------------------------------------
+render_lesson_nav()
+st.header("01 · เข้าใจแนวคิด", anchor="concept")
 with st.container(border=True):
     col_badge, col_concept = st.columns([1, 4])
     with col_badge:
@@ -59,7 +63,10 @@ with st.container(border=True):
     )
 
 st.divider()
-st.markdown("### ลองคำนวณ")
+st.header("02 · ลองคิดและทดลอง", anchor="practice")
+render_practice("area_between")
+
+st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
 
 st.markdown("**ตัวอย่างโจทย์:**")
 

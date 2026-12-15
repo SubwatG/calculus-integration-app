@@ -656,6 +656,10 @@ def compute_limit_near(expr_str: str, a: float | int | str | sp.Expr = 0.0) -> d
         a_dir_right = f"\\left({a_str}\\right)^+" if r"\frac" in a_str else f"{a_str}^+"
         s_left_ex, s_right_ex = _format_samples(a_sp)
         expr_tex = _to_latex(expr)
+        if analysis.get("restriction"):
+            original = parse_expr(sanitize_math_input(clean_str), transformations=TRANSFORMATIONS,
+                                  local_dict=LOCAL_MATH_DICT, evaluate=False)
+            expr_tex = _to_latex(original)
 
         steps = [
             f"กำหนดโจทย์ลิมิตที่ต้องการหา: ศึกษาพฤติกรรมของค่าฟังก์ชัน $f({v_lat})$ เมื่อค่าตัวแปร ${v_lat}$ ขยับเข้าใกล้จุด ${v_lat} = {a_str}$ (โดยที่ ${v_lat} \\neq {a_str}$)\n\\lim_{{{v_lat} \\to {a_str}}} \\left({expr_tex}\\right)",

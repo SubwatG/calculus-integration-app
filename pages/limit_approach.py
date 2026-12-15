@@ -4,12 +4,15 @@
 
 ลำดับการนำเสนอ:
   1) ทฤษฎีบทและหลักการสำคัญแบบย่อ (รายละเอียดเพิ่มเติมอยู่ใน expander ที่ตั้งชื่อชัดเจน)
-  2) ทดลองสำรวจการลู่เข้าของลิมิต: ใส่ฟังก์ชันและจุด a แล้วเห็นผลลัพธ์ กราฟ และวิธีทำทันที
+  2) ทดลองเปลี่ยนค่าที่จุด
+  3) คำนวณโจทย์อิสระและเปิดดูวิธีทำ
 """
 
 import streamlit as st
 import sympy as sp
 
+from utils.lesson_flow import render_lesson_nav
+from utils.decision_cases import render_practice
 from utils.keypad import render_math_keypad
 from utils.limit_solver import compute_limit_near, format_limit_case_feedback
 from utils.math_render import (
@@ -87,29 +90,12 @@ st.markdown(
 # ---------------------------------------------------------------------------
 # 1) Key theorems and principles (displayed openly)
 # ---------------------------------------------------------------------------
-st.divider()
-st.markdown("### ทฤษฎีบทและหลักการสำคัญ")
+render_lesson_nav()
+st.header("01 · เข้าใจแนวคิด", anchor="concept")
+st.markdown("เมื่อ $x$ เข้าใกล้ $a$ จากทั้งสองด้าน ค่าของ $f(x)$ เข้าใกล้จำนวนเดียวกันหรือไม่")
+st.latex(r"\lim_{x \to a} f(x) = L \iff \lim_{x \to a^-} f(x) = \lim_{x \to a^+} f(x) = L")
 
-with st.container(border=True):
-    col_badge, col_title = st.columns([1, 4])
-    with col_badge:
-        st.markdown(
-            """<span style="
-                background-color: #FEF08A;
-                border: 1.5px solid #18181B;
-                border-radius: 8px;
-                padding: 4px 10px;
-                font-family: 'Fredoka', 'Mali', sans-serif;
-                font-size: 13px;
-                font-weight: 700;
-                color: #18181B;
-                display: inline-block;
-            ">ลำดับ 3 ขั้น</span>""",
-            unsafe_allow_html=True,
-        )
-    with col_title:
-        st.markdown("#### ลำดับการพิจารณาหาลิมิต 3 ขั้น")
-
+with st.expander("ลำดับการพิจารณาหาลิมิต 3 ขั้น"):
     st.markdown(
         """
 | ขั้นตอน | รูปแบบฟังก์ชัน | แนวทางการพิจารณาและคำนวณ |
@@ -119,8 +105,6 @@ with st.container(border=True):
 | 3. แยกพิจารณาสองด้าน | ค่าสัมบูรณ์ / ตัวส่วนลู่เข้าศูนย์ | คำนวณลิมิตซ้าย ($x \\to a^-$) และลิมิตขวา ($x \\to a^+$) เพื่อดูเครื่องหมาย |
         """
     )
-    st.latex(r"\lim_{x \to a} f(x) = L \iff \lim_{x \to a^-} f(x) = \lim_{x \to a^+} f(x) = L")
-
 with st.expander("อ่านรายละเอียดทฤษฎี ข้อสังเกต และหัวใจสำคัญของการมีลิมิตสองด้าน", expanded=False):
     st.markdown(
         """
@@ -134,14 +118,16 @@ with st.expander("อ่านรายละเอียดทฤษฎี ข�
         """
 - **นิยามการมีลิมิต:** $\\lim_{x \\to a} f(x) = L$ มีค่าได้ ก็ต่อเมื่อ ลิมิตซ้ายเท่ากับลิมิตขวา
 - **พฤติกรรมรอบจุด ไม่ใช่ที่จุด:** ลิมิตพิจารณาค่าที่ฟังก์ชัน **วิ่งเข้าหา** เมื่อ $x$ เข้าใกล้ $a$ ไม่ได้ขึ้นกับว่าที่จุด $x = a$ ฟังก์ชันมีค่าหรือไม่ (ตรงจุดนั้นฟังก์ชันอาจไม่นิยาม แต่ลิมิตอาจหาค่าได้)
-- **ลิมิตที่อนันต์ ($x \\to \\pm\\infty$):** ศึกษาแนวโน้มเมื่อ $x$ เพิ่มขึ้นไม่สิ้นสุด หากลู่เข้าหาค่าคงที่ $L$ เส้นตรง $y = L$ จะเป็นเส้นกำกับแนวนอน
+- **ลิมิตที่อนันต์ ($x \\to \\pm\\infty$):** ศึกษาแนวโน้มเมื่อ $x$ เพิ่มขึ้นหรือลดลงโดยไม่มีขอบเขต หากลู่เข้าหาค่าคงที่ $L$ เส้นตรง $y = L$ จะเป็นเส้นกำกับแนวนอน
         """
     )
 
 # ---------------------------------------------------------------------------
-# 2) Interactive exploration
-# ---------------------------------------------------------------------------
-st.markdown("### ลองสำรวจการลู่เข้าของลิมิต")
+st.header("02 · ลองคิดและทดลอง", anchor="practice")
+render_practice("limit_approach")
+
+st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
+st.caption("เลือกตัวอย่างหรือกรอกโจทย์ของคุณเองได้ โดยไม่ต้องตอบกิจกรรมด้านบน")
 st.caption("ตัวอย่างโจทย์")
 col_pre1, col_pre2, col_pre3, col_pre4, col_pre5, col_pre6 = st.columns(6)
 with col_pre1:
@@ -298,15 +284,34 @@ else:
         if res.get("restriction"):
             st.info("งดแสดงกราฟ เพราะรูปที่จัดแล้วอาจแสดงจุดที่อยู่นอกโดเมนเดิม")
         else:
+            window = None
+            if res.get("is_infinite"):
+                positive = res["a_sp"] == sp.oo
+                ranges = [(5, 50), (50, 200), (200, 500)]
+                window = st.radio(
+                    "ช่วงที่แสดงบนแกน $x$", ranges, horizontal=True,
+                    format_func=lambda pair: f"${pair[0]}$ ถึง ${pair[1]}$" if positive
+                    else f"$-{pair[1]}$ ถึง $-{pair[0]}$",
+                    key="limit_tail_window",
+                )
+                direction = r"ขวาเมื่อ $x\to+\infty$" if positive else r"ซ้ายเมื่อ $x\to-\infty$"
+                st.caption(f"อ่านกราฟไปทาง{direction} ลูกศรบอกทิศของ $x$ ไม่ใช่การเพิ่มหรือลดของ $f(x)$")
+            verdict_kwargs = {
+                "status": res.get("status"),
+                "result": res.get("result"),
+                "left_limit": res.get("left_limit"),
+                "right_limit": res.get("right_limit"),
+                "defined_at_point": res.get("defined_at_point"),
+            }
             render_plotly_or_static(
-                lambda: plot_limit_plotly(res["expr"], a_input, delta=delta_val),
-                lambda: plot_limit_near(res["expr"], a_input, delta=delta_val),
+                lambda: plot_limit_plotly(res["expr"], res["a_sp"], delta=delta_val, window=window, **verdict_kwargs),
+                lambda: plot_limit_near(res["expr"], res["a_sp"], delta=delta_val, window=window, **verdict_kwargs),
             )
 
         # -------------------------------------------------------------
-        # Worked solution: display steps immediately without collapsing
+        # Worked solution: open on demand
         # -------------------------------------------------------------
-        render_steps(res["steps"])
+        with st.expander("ดูวิธีทำทีละขั้นตอน"):
+            render_steps(res["steps"], title=None)
     else:
         st.error(res["error"])
-
