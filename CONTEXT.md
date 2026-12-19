@@ -12,7 +12,8 @@ plotter ใน `utils/plotter.py`, หน้า UI ใน `pages/<topic>.py` แ
 
 ทุกโมดูล (tangent, limit, riemann, substitution, by_parts, area_between, improper, volume)
 ได้รับการพัฒนาเสร็จสมบูรณ์แบบ interactive พร้อม solver, plotter, dynamic keypad
-และผ่านชุดทดสอบทั้งหมด 544 ข้อเรียบร้อยแล้ว (100% test passing)
+โดย 6 บทเรียนหลักใช้โครงสร้าง 3 ส่วน (แนวคิด, ลองคิดและทดลอง 34 สถานการณ์, คำนวณและตรวจคำตอบ)
+พร้อมคลังข้อสอบแนวคิด 60 ข้อ และผ่านชุดทดสอบทั้งหมด 717 ข้อเรียบร้อยแล้ว (100% test passing)
 
 ## Reference content
 

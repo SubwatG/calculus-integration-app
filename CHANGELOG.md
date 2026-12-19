@@ -1,6 +1,24 @@
-# Changelog — Calculus Learning Sandbox
+# Changelog - Calculus Learning Sandbox
 
 บันทึกประวัติการปรับปรุงและพัฒนาโครงการ Calculus Learning Sandbox (`SubwatG/calculus-integration-app`)
+
+---
+
+## [2026-12-19] - PR #5 Three-Part Lesson Flow, Concept Bank & Bauhaus Practice UX
+
+* **โครงสร้างบทเรียน 3 ส่วนและกิจกรรมสองทาง (`utils/lesson_flow.py`, `utils/practice_cases.py`, `utils/decision_cases.py`, `data/practice/*.json`, `pages/*.py`):**
+  * จัดเรียงหน้าบทเรียนหลักทั้ง 6 บทเป็นลำดับเดียวกัน (`01 แนวคิด`, `02 ลองคิดและทดลอง`, `03 คำนวณและตรวจคำตอบ`) พร้อมแถบนำทางข้ามส่วนในหน้า
+  * ขยายกิจกรรมฝึกตัดสินใจสองทางเป็น 34 สถานการณ์ (ลิมิต 6, เส้นสัมผัส 5, แทนตัวแปร 7, ทีละส่วน 6, พื้นที่ระหว่างเส้นโค้ง 5, ปริพันธ์ไม่ตรงแบบ 5) โหลดสถานการณ์เสริมจาก `data/practice/*.json`
+  * รวมรูปแบบ dropdown เลือกสถานการณ์ ป้ายระบุข้อ และการ์ดสไตล์ Bauhaus ให้สม่ำเสมอทั้ง 6 บท พร้อมปรับโทนสีและลำดับขั้นการมองเห็น (solid-card, concept/caution callout, color-coded worked steps) โดยไม่แก้ไข `utils/theme.py`
+  * เปิดแสดงตารางสรุปและขั้นตอนวิธีทำในหน้าบทเรียนทั้ง 6 บทโดยตรง
+* **คลังข้อสอบแนวคิด 60 ข้อ (`data/quizzes/concept/*.json`, `utils/quiz_engine.py`, `pages/quiz.py`):**
+  * เพิ่มคลังข้อสอบแนวคิด 60 ข้อ (บทละ 10 ข้อ ครบทั้ง 6 บท) พร้อมคำใบ้ 3 ระดับ ข้อเสนอแนะแยกตามตัวเลือก และวิธีทำทีละขั้นที่เปิดเมื่อผู้เรียนกดขอ
+* **ความถูกต้องของกราฟ การรับอินพุตคณิตศาสตร์ และศัพท์ไทย (`utils/plotter.py`, `utils/sympy_solver.py`, `utils/limit_solver.py`, `utils/substitution_solver.py`, `utils/by_parts_solver.py`, `utils/improper_solver.py`, `utils/math_render.py`):**
+  * แก้กราฟลิมิตให้ไม่วาดเส้นเป้าหมาย $L$ ในกรณี `dne` และหยุดลากเส้นข้ามจุดไม่ต่อเนื่อง พร้อมปรับสเกลกรณีอินทิเกรตทีละส่วน ขั้นตอนการแทนตัวแปร โจทย์ติดเงื่อนไขโดเมน และป้ายภาษาไทยบน Matplotlib
+  * รองรับการพิมพ์นิพจน์แบบคนเขียนจริง (`|x|`, `sin^2(x)`, เลขยกกำลังตัวยก, สัญลักษณ์อนันต์ Unicode) และข้อความแจ้งเตือนภาษาไทยเมื่อกรอกจุดเป้าหมายไม่ถูกต้อง
+  * ปรับคำศัพท์คณิตศาสตร์ภาษาไทยให้สอดคล้องกับพจนานุกรมศัพท์คณิตศาสตร์ ราชบัณฑิตยสภา ทั่วคลังข้อสอบ สถานการณ์ฝึก และตัวคำนวณ
+* **ชุดทดสอบอัตโนมัติ (`tests/`):**
+  * เพิ่มชุดทดสอบ `test_concept_bank.py`, `test_lesson_activity.py`, `test_limit_tail.py`, `test_parts_scale.py`, `test_plot_limits_consistency.py`, `test_sub_steps.py` และขยาย AppTest/sanitization ครอบคลุม PR #5 ผ่านครบ 717/717 เคส
 
 ---
 
