@@ -5,6 +5,7 @@ Uses matplotlib (Agg) returning (fig, ax) for st.pyplot.
 Uses Plotly for interactive figures when available.
 """
 
+import re
 import sys
 from typing import Any, Callable
 import matplotlib
@@ -73,20 +74,53 @@ def _apply_default_layout(
     **kwargs: Any,
 ) -> Any:
     """Apply unified clean layout configuration to Plotly figure."""
+    if isinstance(title, str):
+        title_cfg: dict[str, Any] = dict(
+            text=title,
+            x=0.02,
+            xanchor="left",
+            y=1.0,
+            yref="paper",
+            yanchor="bottom",
+            pad=dict(b=12),
+            font=dict(size=14),
+        )
+    else:
+        title_cfg = dict(title)
+        title_cfg.setdefault("font", dict(size=14))
+
+    has_multiline_title = "<br>" in str(title_cfg.get("text", ""))
+    top_margin = 92 if has_multiline_title else 76
+
     layout_params: dict[str, Any] = {
-        "title": title,
+        "title": title_cfg,
         "xaxis_title": xaxis_title,
         "yaxis_title": yaxis_title,
         "template": "plotly_white",
         "hovermode": "closest",
-        "margin": dict(l=40, r=40, t=50, b=40),
-        "legend": dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        "margin": dict(l=40, r=20, t=top_margin, b=110),
+        "legend": dict(
+            orientation="h",
+            yanchor="top",
+            y=-0.22,
+            xanchor="center",
+            x=0.5,
+            font=dict(size=12),
+        ),
     }
     if height is not None:
         layout_params["height"] = height
     layout_params.update(kwargs)
     fig.update_layout(**layout_params)
     return fig
+
+
+def _format_point_label(target: Any) -> str:
+    """Format a SymPy limit target point into clean display text."""
+    text = str(target)
+    text = re.sub(r"\bE\b", "e", text)
+    text = re.sub(r"\bpi\b", "π", text)
+    return text
 
 
 def _create_figure(figsize: tuple[float, float] = (8, 4.5)) -> tuple[Figure, Any]:
@@ -1491,14 +1525,15 @@ def plot_riemann_plotly(
         hoverinfo="skip",
     ))
 
-    method_label = {"left": "ซ้าย (Left)", "right": "ขวา (Right)", "midpoint": "กึ่งกลาง (Midpoint)"}.get(method, method)
-    title_str = f"ผลรวมรีมันน์ ({method_label}, n={n}, Δ{var_name}={dx:.4f})"
+    method_label = {"left": "ซ้าย", "right": "ขวา", "midpoint": "กึ่งกลาง"}.get(method, method)
+    detail = f"Δ{var_name} = {dx:.4f}"
     if exact is not None:
-        title_str += f" | ค่าจริง = {exact:.4f}"
+        detail += f" | ค่าจริง = {exact:.4f}"
+    title_str = f"ผลรวมรีมันน์ ({method_label}, n={n})<br>{detail}"
 
     return _apply_default_layout(
         fig,
-        title=f"{title_str} (Interactive)",
+        title=title_str,
         xaxis_title=var_name,
         yaxis_title="y",
     )
@@ -1577,7 +1612,7 @@ def plot_tangent_plotly(
             line=dict(color="#D96B27", width=2.2, dash="dash"),
             annotation_text=f"เส้นสัมผัสแนวดิ่ง {var_name}={a_num:.2f}",
         )
-        title_str = f"เส้นสัมผัสแนวดิ่งที่ {var_name} = {a_num:.2f} (สมการ {var_name} = {a_num:.2f})"
+        title_str = f"เส้นสัมผัสแนวดิ่งที่ {var_name} = {a_num:.2f}"
     elif status == "non_differentiable":
         title_str = f"หาอนุพันธ์ไม่ได้ที่ {var_name} = {a_num:.2f}"
     elif status == "finite" and slope is not None:
@@ -1590,7 +1625,7 @@ def plot_tangent_plotly(
             name=f"เส้นสัมผัส (m={slope:.2f})",
             hovertemplate=f"เส้นสัมผัส: y = %{{y:.4f}}<extra></extra>",
         ))
-        title_str = f"เส้นสัมผัสที่ {var_name} = {a_num:.2f} (ความชัน m = {slope:.4f})"
+        title_str = f"เส้นสัมผัสที่ {var_name} = {a_num:.2f} | m = {slope:.4f}"
     else:
         title_str = f"จุดบนเส้นโค้งที่ {var_name} = {a_num:.2f}"
 
@@ -1611,7 +1646,7 @@ def plot_tangent_plotly(
 
     return _apply_default_layout(
         fig,
-        title=f"{title_str} (Interactive)",
+        title=title_str,
         xaxis_title=var_name,
         yaxis_title="y",
     )
@@ -1679,16 +1714,30 @@ def plot_limit_plotly(
                 annotation_text=f"เส้นกำกับแนวนอน y = {lim_val:.6g}",
             )
 
-        title_tail = f"{var_name} → {title_dir}"
+        title_tail = f"{var_name} -> {title_dir}"
         if inf_status == "dne":
-            title_tail += "  |  ไม่มีลิมิต (DNE)"
+            title_tail += " | ไม่มีลิมิต (DNE)"
         elif inf_status == "infinite":
-            title_tail += "  |  ลู่ออกสู่อนันต์"
+            title_tail += " | ลู่ออกสู่อนันต์"
         elif inf_status not in ("finite",):
-            title_tail += "  |  ระบบยังสรุปค่าไม่ได้"
-        _apply_default_layout(fig, title=title_tail,
-                              xaxis_title=var_name, yaxis_title="y")
-        fig.update_layout(showlegend=False, title_x=0.5, margin_t=70)
+            title_tail += " | ระบบยังสรุปค่าไม่ได้"
+        _apply_default_layout(
+            fig,
+            title=dict(
+                text=title_tail,
+                x=0.02,
+                xanchor="left",
+                y=1.0,
+                yref="paper",
+                yanchor="bottom",
+                pad=dict(b=26),
+                font=dict(size=14),
+            ),
+            xaxis_title=var_name,
+            yaxis_title="y",
+            showlegend=False,
+            margin=dict(l=40, r=20, t=92, b=50),
+        )
         fig.update_xaxes(range=[xs[0], xs[-1]])
         start, end = (0.67, 0.97) if is_pos_inf else (0.33, 0.03)
         fig.add_annotation(x=end, y=1.05, xref="paper", yref="paper",
@@ -1706,7 +1755,7 @@ def plot_limit_plotly(
             from utils.limit_solver import _parse_target_a
             a_target = _parse_target_a(a)
             a_num = float(a_target.evalf())
-            a_disp = str(a_target)
+            a_disp = _format_point_label(a_target)
         if not np.isfinite(a_num):
             raise ValueError(f"จุดเข้าใกล้ a ต้องเป็นจำนวนจริงจำกัด (ได้รับ {a})")
     except Exception as e:
@@ -1809,7 +1858,7 @@ def plot_limit_plotly(
             y=[y_l],
             mode="markers",
             marker=dict(color="#2563EB", size=8),
-            name=f"ซ้าย x = a - d ({x_l:.3f})",
+            name=f"ซ้าย {var_name} = {x_l:.3f}",
             hovertemplate=f"ซ้าย: ({var_name}={x_l:.3f}, y={y_l:.4f})<extra></extra>",
         ))
     if y_r is not None:
@@ -1818,7 +1867,7 @@ def plot_limit_plotly(
             y=[y_r],
             mode="markers",
             marker=dict(color="#059669", size=8),
-            name=f"ขวา x = a + d ({x_r:.3f})",
+            name=f"ขวา {var_name} = {x_r:.3f}",
             hovertemplate=f"ขวา: ({var_name}={x_r:.3f}, y={y_r:.4f})<extra></extra>",
         ))
 
@@ -1832,13 +1881,13 @@ def plot_limit_plotly(
     elif status_val == "dne":
         l_str = "ไม่มีลิมิต (DNE)"
     elif status_val == "infinite":
-        l_str = "ลู่ออกสู่อนันต์ (ไม่มีค่าจำกัด)"
+        l_str = "ลู่ออกสู่อนันต์"
     else:
         l_str = "ระบบยังสรุปค่าไม่ได้"
 
     _apply_default_layout(
         fig,
-        title=f"การเข้าใกล้ลิมิตเมื่อ {var_name} -> {a_disp} | {l_str} (Interactive)",
+        title=f"ลิมิตเมื่อ {var_name} -> {a_disp} | {l_str}",
         xaxis_title=var_name,
         yaxis_title="y",
     )
@@ -2015,7 +2064,7 @@ def plot_volume_plotly(
     method_label = "Washer Method" if is_washer else "Disk Method"
     return _apply_default_layout(
         fig,
-        title=f"ภาพตัดขวางและการหมุนทรงตันรอบแกน ({method_label}) บนช่วง [{a:g}, {b:g}] (Interactive)",
+        title=f"ทรงตันจากการหมุน ({method_label})<br>ช่วง [{a:g}, {b:g}]",
         xaxis_title=var_name,
         yaxis_title="y",
     )

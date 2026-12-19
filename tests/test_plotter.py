@@ -327,6 +327,49 @@ def test_plot_area_and_improper_title_clears_mobile_modebar():
     assert fig_imp.layout.legend.y < 0
 
 
+def test_all_interactive_plotly_charts_clear_mobile_modebar_and_avoid_legend_overlap():
+    """All Plotly charts place titles below the modebar, legends at bottom, and format e/pi cleanly."""
+    from utils.plotter import (
+        plot_limit_plotly,
+        plot_riemann_plotly,
+        plot_tangent_plotly,
+        plot_volume_plotly,
+    )
+
+    x = sp.Symbol("x")
+    figs_with_legend = [
+        plot_limit_plotly(sp.exp(x), sp.E, delta=0.4),
+        plot_riemann_plotly(x**2, 0.0, 2.0, n=5, method="midpoint", exact=8 / 3),
+        plot_tangent_plotly(x**2, 1.0, slope=2.0),
+        plot_volume_plotly(sp.sqrt(x), 0.0, 1.0, method="washer", inner_expr=x**2),
+    ]
+    for fig in figs_with_legend:
+        assert fig.layout.margin.t >= 76
+        assert fig.layout.title.yref == "paper"
+        assert fig.layout.title.yanchor == "bottom"
+        assert fig.layout.legend.y < 0
+        assert "(Interactive)" not in (fig.layout.title.text or "")
+
+    # Limit at e should display lowercase e rather than SymPy's internal E
+    fig_e = figs_with_legend[0]
+    assert "x -> e" in (fig_e.layout.title.text or "")
+    assert "x -> E" not in (fig_e.layout.title.text or "")
+    vline_texts = [ann.text for ann in (fig_e.layout.annotations or []) if getattr(ann, "text", None)]
+    assert any("x = e" in t for t in vline_texts)
+
+    # Limit at pi/2 should display π/2
+    fig_pi = plot_limit_plotly(sp.sin(x), sp.pi / 2, delta=0.4)
+    assert "π/2" in (fig_pi.layout.title.text or "")
+
+    # Limit at infinity clears both top modebar and direction arrow
+    fig_inf = plot_limit_plotly(1 / x, sp.oo)
+    assert fig_inf.layout.margin.t >= 90
+    assert fig_inf.layout.title.yref == "paper"
+    assert fig_inf.layout.title.yanchor == "bottom"
+    assert "→" not in (fig_inf.layout.title.text or "")
+
+
+
 
 
 
