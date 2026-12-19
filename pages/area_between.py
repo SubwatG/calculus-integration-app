@@ -6,7 +6,7 @@
 import streamlit as st
 
 from utils.decision_cases import render_practice
-from utils.lesson_flow import render_lesson_nav
+from utils.lesson_flow import render_callout, render_lesson_nav
 from utils.area_solver import compute_area_between, find_curve_intersections
 from utils.keypad import render_math_keypad
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
@@ -62,10 +62,25 @@ with st.container(border=True):
         """
     )
 
+col_area_hi1, col_area_hi2 = st.columns(2)
+with col_area_hi1:
+    render_callout(
+        "tip",
+        "เช็กตำแหน่งเส้นบนและเส้นล่างก่อนตั้งสูตร",
+        r"ลองแทนจุดทดสอบภายในแต่ละช่วงย่อยเพื่อยืนยันว่าเส้นใดอยู่ด้านบน ความสูงของแถบแนวตั้งเท่ากับค่าฟังก์ชันเส้นบนลบค่าฟังก์ชันเส้นล่าง ($f(x) - g(x) \ge 0$) จึงไม่ติดลบเสมอ",
+    )
+with col_area_hi2:
+    render_callout(
+        "caution",
+        "ระวังกราฟตัดกันกลางช่วง",
+        r"หากเส้นโค้งทั้งสองตัดกันภายในช่วง $[a, b]$ และสลับตำแหน่งบน-ล่าง ต้องแบ่งช่วงการหาปริพันธ์ที่จุดตัด มิฉะนั้นพื้นที่บวกและลบจะหักล้างกัน",
+    )
+
 st.divider()
 st.header("02 · ลองคิดและทดลอง", anchor="practice")
 render_practice("area_between")
 
+st.divider()
 st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
 
 st.markdown("**ตัวอย่างโจทย์:**")
@@ -240,6 +255,7 @@ else:
             lambda: plot_area_between(res["f_expr"], res["g_expr"], a_val, b_val),
         )
 
-        render_steps(res["steps"], title="### ขั้นตอนการคำนวณอย่างละเอียด")
+        with st.container(border=True):
+            render_steps(res["steps"], title="### ขั้นตอนการคำนวณอย่างละเอียด")
     else:
         st.error(res["error"])

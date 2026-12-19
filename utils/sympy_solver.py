@@ -81,6 +81,59 @@ def _clean_calculus_input(expr_str: str) -> tuple[str, str | None]:
     return clean, detected_diff_var
 
 
+_SUPERSCRIPT_MAP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+_TRIG_POWER_RE = re.compile(
+    r"\b(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh)\s*(?:\*\*|\^)\s*(\d+)\s*\("
+)
+
+
+def _rewrite_trig_powers(text: str) -> str:
+    """Rewrite standard trig power notation like sin^2(x) to (sin(x))**2."""
+    pos = 0
+    out: list[str] = []
+    while True:
+        match = _TRIG_POWER_RE.search(text, pos)
+        if not match:
+            out.append(text[pos:])
+            break
+        func_name, exp_digits = match.group(1), match.group(2)
+        open_idx = match.end() - 1
+        depth = 0
+        close_idx = -1
+        for i in range(open_idx, len(text)):
+            ch = text[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    close_idx = i
+                    break
+        if close_idx == -1:
+            out.append(text[pos:])
+            break
+        out.append(text[pos : match.start()])
+        inner = _rewrite_trig_powers(text[open_idx + 1 : close_idx])
+        out.append(f"({func_name}({inner}))**{exp_digits}")
+        pos = close_idx + 1
+    return "".join(out)
+
+
+def normalize_math_notation(expr_str: str) -> str:
+    """Normalize common human-typed math notation into SymPy-compatible syntax."""
+    text = expr_str.replace("\u2212", "-").replace("\u2013", "-")
+    text = text.replace("\u00d7", "*").replace("\u00b7", "*").replace("\u00f7", "/")
+    text = re.sub(
+        r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)",
+        lambda m: "**" + m.group(1).translate(_SUPERSCRIPT_MAP),
+        text,
+    )
+    text = _rewrite_trig_powers(text)
+    if "|" in text and "||" not in text and text.count("|") % 2 == 0:
+        text = re.sub(r"\|([^|]+)\|", r"Abs(\1)", text)
+    return text
+
+
 def sanitize_math_input(expr_str: str, max_length: int = 500) -> str:
     """Validate mathematical input string to protect against RCE and Denial-of-Service."""
     clean = (expr_str or "").strip()
@@ -108,7 +161,7 @@ def sanitize_math_input(expr_str: str, max_length: int = 500) -> str:
         if re.search(r"\b" + word + r"\b", clean):
             raise ValueError(f"ตรวจพบตัวระบุที่ไม่ได้รับอนุญาต: '{word}'")
 
-    return clean
+    return normalize_math_notation(clean)
 
 
 def _parse_input(expr_str: str) -> sp.Expr:

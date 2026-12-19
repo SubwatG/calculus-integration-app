@@ -55,6 +55,11 @@ def test_improper_page_convergent_banner():
     assert "ปริพันธ์ลู่เข้า" in success_text
     md_text = " ".join(m.value for m in at.markdown)
     assert "(จากรายงาน)" not in md_text
+    expander_labels = {e.label for e in at.expander}
+    assert "ตารางสรุปหลักเกณฑ์การลู่เข้า" in md_text
+    assert "ตารางสรุปหลักเกณฑ์การลู่เข้า" not in expander_labels
+    assert "วิธีทำทีละขั้นตอน" in md_text
+    assert "ดูวิธีทำทีละขั้นตอน" not in expander_labels
 
 
 def test_u4_improper_page_reversed_bounds_not_unsupported_or_divergent():

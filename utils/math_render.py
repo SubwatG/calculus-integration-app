@@ -12,10 +12,22 @@ Pattern referenced from stat-distribution-solver/modules/math_render.py
 
 from __future__ import annotations
 
+import html
 import re
 from typing import Optional
 
 import streamlit as st
+
+STEP_BADGE_PALETTE: tuple[tuple[str, str, str, str], ...] = (
+    ("#FDA4AF", "#881337", "#FB7185", "#FFF1F2"),  # Coral Pink
+    ("#7DD3FC", "#0C4A6E", "#0284C7", "#F0F9FF"),  # Electric Sky
+    ("#FDE047", "#713F12", "#CA8A04", "#FEFCE8"),  # Sunny Gold
+    ("#D8B4FE", "#581C87", "#9333EA", "#FAF5FF"),  # Vivid Lavender
+    ("#FDBA74", "#7C2D12", "#EA580C", "#FFF7ED"),  # Tangerine Peach
+)
+STEP_SUMMARY_STYLE: tuple[str, str, str, str] = (
+    "#6EE7B7", "#064E3B", "#059669", "#ECFDF5",  # Vibrant Emerald for final/summary step
+)
 
 _THAI_RE = re.compile(r"[\u0e00-\u0e7f]")
 _WRAPPED_DISPLAY = re.compile(r"^\s*\$\$(.*)\$\$\s*$", re.DOTALL)
@@ -181,6 +193,15 @@ _MATH_SCROLL_CSS = """
         display: block;
     }
 }
+[data-testid="stVerticalBlockBorderWrapper"]:has(.worked-solution-banner),
+[data-testid="stVerticalBlock"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .worked-solution-banner) {
+    background-color: #FFFFFF !important;
+    border: 2.5px solid #18181B !important;
+    border-top: 8px solid #06B6D4 !important;
+    border-radius: 16px !important;
+    box-shadow: 5px 5px 0px #18181B !important;
+    padding: 1.25rem !important;
+}
 </style>
 """
 
@@ -226,14 +247,64 @@ def render_latex(expr: str, *, label: Optional[str] = None) -> None:
     _render_display_latex(core)
 
 
-def _render_single_step(i: int, step) -> None:
+def _step_badge_colors(step_index: int, total_steps: int, title_text: str) -> tuple[str, str, str, str]:
+    """Return (pill_bg, pill_ink, bar_color, tint_bg) for a worked-solution step."""
+    if total_steps > 1 and (step_index == total_steps or "สรุป" in title_text):
+        return STEP_SUMMARY_STYLE
+    return STEP_BADGE_PALETTE[(step_index - 1) % len(STEP_BADGE_PALETTE)]
+
+
+def _render_steps_header(title: str) -> None:
+    """Render a vibrant Bauhaus header ribbon for worked solutions."""
+    clean_heading = re.sub(r"^#+\s*", "", title).strip() or "วิธีทำทีละขั้นตอน"
+    safe_heading = html.escape(clean_heading)
+    st.markdown(
+        f"""
+        <div class="worked-solution-banner" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(90deg,#CFFAFE 0%,#ECFEFF 55%,#FFFFFF 100%);border:2px solid #18181B;border-left:8px solid #0891B2;border-radius:12px;padding:9px 14px;margin-bottom:14px;box-shadow:3px 3px 0px #18181B;">
+            <span style="background-color:#22D3EE;color:#083344;border:1.5px solid #18181B;border-radius:8px;padding:2px 10px;font-size:12.5px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">วิธีทำ</span>
+            <span style="font-size:18px;font-weight:800;color:#18181B;">{safe_heading}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_step_heading(i: int, total_steps: int, title_text: str = "") -> None:
+    """Render a vibrant color-coded Bauhaus pill header for an individual step."""
+    pill_bg, pill_ink, bar_color, tint_bg = _step_badge_colors(i, total_steps, title_text)
+    has_math_markup = "$" in title_text or "\\" in title_text
+    if title_text and not has_math_markup:
+        safe_title = html.escape(format_math_spacing(title_text))
+        st.markdown(
+            f"""
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background-color:{tint_bg};border-left:5px solid {bar_color};border-radius:0 10px 10px 0;padding:6px 12px;margin:12px 0 6px 0;">
+                <span style="background-color:{pill_bg};color:{pill_ink};border:1.5px solid #18181B;border-radius:7px;padding:2px 9px;font-size:12.5px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">ขั้นที่ {i}</span>
+                <span style="font-size:15.5px;font-weight:700;color:#18181B;">{safe_title}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f"""
+            <div style="display:flex;align-items:center;gap:8px;background-color:{tint_bg};border-left:5px solid {bar_color};border-radius:0 10px 10px 0;padding:5px 12px;margin:12px 0 4px 0;">
+                <span style="background-color:{pill_bg};color:{pill_ink};border:1.5px solid #18181B;border-radius:7px;padding:2px 9px;font-size:12.5px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">ขั้นที่ {i}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if title_text:
+            st.markdown(f"**{format_math_spacing(title_text)}**")
+
+
+def _render_single_step(i: int, step, total_steps: int = 1) -> None:
     """Render an individual step item."""
     if isinstance(step, dict):
         raw_title = step.get("title", f"ขั้นตอนที่ {i}")
         clean_title = re.sub(r"^(?:ขั้น(?:ตอน)?ที่\s*\d+\s*[:.]?\s*)", "", raw_title).strip() or raw_title
         latex_expr = step.get("latex", "")
         desc = step.get("desc", "")
-        st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(clean_title)}**")
+        _render_step_heading(i, total_steps, clean_title)
         if desc:
             st.markdown(format_math_spacing(desc))
         if latex_expr:
@@ -257,7 +328,7 @@ def _render_single_step(i: int, step) -> None:
         title_text = parts[0].strip()
         math_part = parts[1].strip()
 
-        st.markdown(f"**ขั้นที่ {i}: {format_math_spacing(title_text)}**")
+        _render_step_heading(i, total_steps, title_text)
 
         # If multi-line, separate markdown explanations from LaTeX equations
         if "\n" in math_part:
@@ -279,13 +350,13 @@ def _render_single_step(i: int, step) -> None:
     else:
         # Case without colon (:)
         if "$" in clean_s:
-            st.markdown(f"**ขั้นที่ {i}**")
+            _render_step_heading(i, total_steps)
             st.markdown(format_math_spacing(clean_s))
         elif is_pure_latex(clean_s) or ("\\" in clean_s) or ("=" in clean_s):
-            st.markdown(f"**ขั้นที่ {i}**")
+            _render_step_heading(i, total_steps)
             _render_display_latex(strip_math_delimiters(clean_s))
         else:
-            st.markdown(f"**ขั้นที่ {i}:** {format_math_spacing(clean_s)}")
+            _render_step_heading(i, total_steps, clean_s)
 
 
 def render_steps(steps, title: Optional[str] = "### วิธีทำทีละขั้นตอน") -> None:
@@ -295,11 +366,12 @@ def render_steps(steps, title: Optional[str] = "### วิธีทำทีล�
 
     _ensure_math_scroll_css()
     if title:
-        st.markdown(title)
+        _render_steps_header(title)
 
     valid_steps = [s for s in steps if s]
+    total_steps = len(valid_steps)
     for i, step in enumerate(valid_steps, 1):
-        _render_single_step(i, step)
+        _render_single_step(i, step, total_steps=total_steps)
 
 
 def preview_math_expr(expr_str: str, label: str = "สมการที่ระบบเข้าใจ", var_name: Optional[str] = None) -> bool:

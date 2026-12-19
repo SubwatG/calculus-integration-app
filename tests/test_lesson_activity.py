@@ -122,3 +122,81 @@ def test_lesson_flow(name):
         assert first < second < activity < third < calculator
         app.run()
         assert not app.exception
+
+
+def test_format_practice_option_matches_chapter_3_and_4_style():
+    from utils.decision_cases import format_practice_option
+
+    assert format_practice_option(0, "เปลี่ยนค่าที่จุด ลิมิตจะเปลี่ยนไหม") == "กรณีที่ 1: เปลี่ยนค่าที่จุด ลิมิตจะเปลี่ยนไหม"
+    assert format_practice_option(4, "ทดสอบ") == "กรณีที่ 5: ทดสอบ"
+
+
+def test_load_practice_cases_reads_builtin_and_extra_json(tmp_path):
+    import json
+    from utils.decision_cases import load_practice_cases
+
+    assert len(load_practice_cases("limit_approach")) == 6
+    assert len(load_practice_cases("tangent")) == 5
+    assert len(load_practice_cases("area_between")) == 5
+    assert len(load_practice_cases("improper_integrals")) == 5
+
+    extra_file = tmp_path / "area_between.json"
+    extra_file.write_text(
+        json.dumps([{"title": "โจทย์เสริมจาก JSON", "prompt": "p", "steps": [], "hints": [], "solution": "s"}]),
+        encoding="utf-8",
+    )
+    loaded = load_practice_cases("area_between", practice_dir=tmp_path)
+    assert len(loaded) == 2
+    assert loaded[1]["title"] == "โจทย์เสริมจาก JSON"
+
+
+@pytest.mark.parametrize(
+    "name,expected_total",
+    [
+        ("limit_approach", 6),
+        ("tangent", 5),
+        ("substitution", 7),
+        ("by_parts", 6),
+        ("area_between", 5),
+        ("improper_integrals", 5),
+    ],
+)
+def test_all_six_lessons_share_chapter_3_4_practice_dropdown_and_card_style(name, expected_total):
+    from utils.decision_cases import PRACTICE_DROPDOWN_LABEL, PRACTICE_PROMPT_INFO
+
+    app = page(name)
+    assert len(app.selectbox) >= 1
+    selector = app.selectbox[0]
+    assert selector.label == PRACTICE_DROPDOWN_LABEL
+    assert len(selector.options) == expected_total
+
+    md_text = "\n".join(m.value for m in app.markdown)
+    assert f"กรณีศึกษาที่ 1 / {expected_total}" in md_text
+    assert 'div[data-testid="stRadio"]' in md_text
+    assert any(PRACTICE_PROMPT_INFO in info.value for info in app.info)
+
+    selector.select_index(1).run()
+    assert not app.exception
+    md_after = "\n".join(m.value for m in app.markdown)
+    assert f"กรณีศึกษาที่ 2 / {expected_total}" in md_after
+
+
+def test_callout_styles_provide_distinct_semantic_colors():
+    from utils.lesson_flow import CALLOUT_STYLES, get_callout_style
+
+    assert set(CALLOUT_STYLES) == {"concept", "caution", "tip", "alert"}
+    accents = {style["accent"] for style in CALLOUT_STYLES.values()}
+    assert len(accents) == 4
+    assert get_callout_style("unknown") == CALLOUT_STYLES["concept"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["limit_approach", "tangent", "substitution", "by_parts", "area_between", "improper_integrals"],
+)
+def test_all_six_lessons_render_semantic_callout_highlights(name):
+    app = page(name)
+    md_text = "\n".join(m.value for m in app.markdown)
+    assert "calc-callout-" in md_text
+
+

@@ -12,7 +12,7 @@ def test_concept_scope_and_support():
     seen = set()
     for topic in expected:
         raw = (root / f'{topic}.json').read_text(encoding='utf-8')
-        assert not re.search('รีมันน์|ริมันน์|ปริมาตร|พื้นที่ผิว|riemann|volume|มโนทัศน์|จุดเอกฐาน', raw, re.I)
+        assert not re.search('รีมันน์|ริมันน์|ปริมาตร|พื้นที่ผิว|riemann|volume|มโนทัศน์|จุดเอกฐาน|อินทิกรัล|อินทิเกรต|ดิฟเฟอเรนเชียล', raw, re.I)
         rows = json.loads(raw)
         assert len(rows) == 10
         for i, q in enumerate(rows, 1):

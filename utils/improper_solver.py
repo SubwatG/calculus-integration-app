@@ -369,10 +369,10 @@ def _parse_bound(val: float | int | str | sp.Expr | None, is_upper: bool = False
         s = str(val).strip()
         if not s:
             raise ValueError("กรุณากรอกขอบเขตการหาปริพันธ์ให้ครบถ้วน (เช่น ตัวเลข, pi หรือ -inf / inf)")
-        s_low = s.lower().replace(" ", "")
-        if s_low in ("inf", "+inf", "oo", "+oo", "infinity", "+infinity"):
+        s_low = s.replace("\u2212", "-").replace("\u2013", "-").lower().replace(" ", "")
+        if s_low in ("inf", "+inf", "oo", "+oo", "infinity", "+infinity", "∞", "+∞"):
             return sp.oo
-        if s_low in ("-inf", "-oo", "-infinity"):
+        if s_low in ("-inf", "-oo", "-infinity", "-∞"):
             return -sp.oo
         s = sanitize_math_input(s)
         try:
@@ -1133,7 +1133,7 @@ def compute_improper(expr_str: str, a: float | int | str | sp.Expr = 0.0, b: flo
                     lp_str = f"{lp_num:.6g}" if lp_num is not None else ""
                     rp_str = f"{rp_num:.6g}" if rp_num is not None else ""
                     steps.append(
-                        f"คำนวณลิมิตสองฝั่ง:\n"
+                        f"คำนวณลิมิตทั้งสองด้าน:\n"
                         f"- ฝั่งซ้าย $[{lower_latex}, 0]$: ลู่เข้าสู่ค่าจริงจำกัด ประมาณ **${lp_str}$**\n"
                         f"- ฝั่งขวา $[0, {bound_latex}]$: ลู่เข้าสู่ค่าจริงจำกัด ประมาณ **${rp_str}$**"
                     )

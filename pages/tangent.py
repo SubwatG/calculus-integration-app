@@ -16,7 +16,7 @@ import streamlit as st
 
 from utils.decision_cases import render_practice
 from utils.keypad import render_math_keypad
-from utils.lesson_flow import render_lesson_nav
+from utils.lesson_flow import render_callout, render_lesson_nav
 from utils.math_render import (
     preview_math_expr,
     render_latex,
@@ -118,7 +118,22 @@ with st.container(border=True):
 
     st.latex(r"m = f'(a) = \lim_{h \to 0} \frac{f(a+h) - f(a)}{h} \implies y - f(a) = f'(a)(x - a)")
 
-with st.expander("ตารางสรุปลักษณะเส้นสัมผัสตามเครื่องหมายของความชัน", expanded=False):
+col_tan_hi1, col_tan_hi2 = st.columns(2)
+with col_tan_hi1:
+    render_callout(
+        "concept",
+        "อนุพันธ์คือความชัน ณ จุดสัมผัส",
+        "ค่าของ $f'(a)$ บอกความชันของเส้นตรงที่แนบสนิทกับเส้นโค้งที่ $x = a$ โดยพิจารณาจากลิมิตของความชันเส้นตัดเมื่อ $h \\to 0$ และ $h \\neq 0$",
+    )
+with col_tan_hi2:
+    render_callout(
+        "caution",
+        "ความชันเป็นศูนย์และจุดหักมุม",
+        "ที่จุดนิ่งซึ่ง $f'(a) = 0$ เส้นสัมผัสเป็นแนวนอน แต่ต้องตรวจค่าฟังก์ชันสองข้างของ $a$ เพิ่มเสมอ ส่วนจุดหักมุมอย่าง $|x|$ ที่ $x = 0$ หาอนุพันธ์ไม่ได้",
+    )
+
+with st.container(border=True):
+    st.markdown("#### ตารางสรุปลักษณะเส้นสัมผัสตามเครื่องหมายของความชัน")
     st.markdown(
         """
 | ความชัน $f'(a)$ | ลักษณะเส้นสัมผัส | พฤติกรรมกราฟ ณ จุดสัมผัส |
@@ -149,6 +164,7 @@ st.divider()
 st.header("02 · ลองคิดและทดลอง", anchor="practice")
 render_practice("tangent")
 
+st.divider()
 # ---------------------------------------------------------------------------
 # 3) Free calculation and checked answer
 # ---------------------------------------------------------------------------
@@ -247,8 +263,8 @@ else:
             ),
         )
 
-        # Worked solution: open on demand
-        with st.expander("ดูวิธีทำทีละขั้นตอน", expanded=False):
+        # Worked solution: displayed openly
+        with st.container(border=True):
             render_steps(res["steps"])
     else:
         st.error(res["error"])

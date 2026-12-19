@@ -178,13 +178,15 @@ class TestPageLayout:
         labels = {e.label for e in at.expander}
         assert NAMED_EXPANDERS.issubset(labels), f"Missing expanders: {NAMED_EXPANDERS - labels}"
         texts = " ".join(_visible_texts(at))
-        assert "ดูวิธีทำทีละขั้นตอน" in labels
+        assert "วิธีทำทีละขั้นตอน" in texts
+        assert "ดูวิธีทำทีละขั้นตอน" not in labels
         visible_topics = set(THEORY_CONTENT.keys()) - HIDDEN_LESSON_KEYS
         assert {"limit", "tangent", "substitution", "by_parts", "area_between", "improper"}.issubset(visible_topics)
 
     def test_core_formula_visible_before_optional_details(self):
         at = _render("(x**2 - 4)/(x - 2)", "2")
-        assert any(e.label == "ลำดับการพิจารณาหาลิมิต 3 ขั้น" for e in at.expander)
+        assert all(e.label != "ลำดับการพิจารณาหาลิมิต 3 ขั้น" for e in at.expander)
+        assert "ลำดับการพิจารณาหาลิมิต 3 ขั้น" in " ".join(_visible_texts(at))
         assert any(r"\lim" in e.value for e in list(at.main)[:list(at.main).index(at.expander[0])] if e.type == "latex")
 
     def test_parsed_equation_preview_retained(self):
@@ -217,7 +219,7 @@ class TestRequiredCases:
         assert [m.value for m in at.metric] == ["4.0000"]
         fb = _feedback(at)
         assert "4.0000" in fb
-        assert any(e.label == "ดูวิธีทำทีละขั้นตอน" for e in at.expander)
+        assert "วิธีทำทีละขั้นตอน" in " ".join(_visible_texts(at))
         assert _raw_latex_leaks(at) == []
 
     def test_one_over_x_needs_two_sided_analysis(self):

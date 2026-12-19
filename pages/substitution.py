@@ -1,14 +1,20 @@
 """pages/substitution.py : การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)
 
-ออกแบบเพื่อสร้างแนวคิดการตัดสินใจเลือกตัวแปร u และ du พร้อมระบบปลดล็อควิธีทำ (Active Scaffolding)
+ออกแบบเพื่อสร้างแนวคิดการตัดสินใจเลือกตัวแปร u และ du พร้อมระบบปลดล็อกวิธีทำ (Active Scaffolding)
 ครอบคลุมทั้งรูปแบบฟังก์ชันยกกำลัง ตัวส่วน ตรีโกณมิติ และการจัดรูปพีชคณิต
 """
 
 import streamlit as st
 import sympy as sp
 
-from utils.lesson_flow import render_lesson_nav
-from utils.decision_cases import SUBSTITUTION_CASES, render_decision_case, render_practice
+from utils.lesson_flow import render_callout, render_lesson_nav
+from utils.decision_cases import (
+    PRACTICE_DROPDOWN_LABEL,
+    SUBSTITUTION_CASES,
+    format_practice_option,
+    render_decision_case,
+    render_practice,
+)
 from utils.keypad import render_math_keypad
 from utils.math_render import format_inverse_trig, preview_math_expr, render_latex, render_steps, render_syntax_guide
 from utils.special_functions import describe_special_functions, special_functions_in
@@ -23,50 +29,10 @@ render_hero(
     "การหาปริพันธ์โดยการแทนตัวแปร (Integration by Substitution)",
     "หลักการและขั้นตอนการเลือกตัวแปร u และ du เพื่อลดรูปปริพันธ์ให้อยู่ในรูปพื้นฐาน",
 )
-# Custom Tactile Bauhaus styling & responsive table protection (matching Quiz UX)
+# Responsive table protection for mobile
 st.markdown(
     r"""
     <style>
-    /* Radio options styled as tactile Bauhaus cards (matching Quiz UX) */
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) {
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 10px !important;
-        margin-top: 8px !important;
-        margin-bottom: 14px !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label {
-        background-color: #FFFFFF !important;
-        border: 2px solid #18181B !important;
-        border-radius: 12px !important;
-        box-shadow: 3px 3px 0px #18181B !important;
-        padding: 12px 16px !important;
-        margin: 0 !important;
-        cursor: pointer !important;
-        transition: all 0.12s ease-out !important;
-        width: 100% !important;
-        display: flex !important;
-        align-items: center !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label:hover {
-        background-color: #FEF08A !important;
-        transform: translate(-1.5px, -1.5px) !important;
-        box-shadow: 4px 4px 0px #18181B !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label:has(input:checked) {
-        background-color: #FEF9C3 !important;
-        border: 2px solid #18181B !important;
-        box-shadow: 3.5px 3.5px 0px #18181B !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label p {
-        font-family: "Mali", "Outfit", sans-serif !important;
-        font-size: 1rem !important;
-        font-weight: 600 !important;
-        line-height: 1.4 !important;
-        margin: 0 !important;
-        color: #18181B !important;
-    }
-
     /* Responsive Table Styling: Prevent horizontal squishing on mobile */
     div[data-testid="stMarkdownContainer"]:has(table) {
         overflow-x: auto !important;
@@ -146,6 +112,20 @@ with st.container(border=True):
         """
     )
 
+col_sub_hi1, col_sub_hi2 = st.columns(2)
+with col_sub_hi1:
+    render_callout(
+        "concept",
+        "เกณฑ์สำคัญของการเลือก u",
+        r"หลังแทน $u = g(x)$ และ $dx = \frac{du}{g'(x)}$ แล้ว ตัวแปรเดิม $x$ ทั้งหมดต้องถูกตัดทอนหรือจัดรูปในเทอมของ $u$ ได้ครบทุกพจน์",
+    )
+with col_sub_hi2:
+    render_callout(
+        "caution",
+        "อย่าลืมแทนตัวแปรกลับ",
+        r"สำหรับปริพันธ์ไม่จำกัดเขต เมื่อหาปริพันธ์ในรูปตัวแปร $u$ เสร็จแล้ว ต้องแทน $u = g(x)$ กลับคืนและใส่ค่าคงที่ $+ C$ เสมอ",
+    )
+
 with st.expander("อ่านเป้าหมายและหลักการเปลี่ยนตัวแปร u เพิ่มเติม", expanded=False):
     st.markdown(
         r"""
@@ -163,16 +143,21 @@ st.divider()
 st.header("02 · ลองคิดและทดลอง", anchor="practice")
 
 case_options = [c["selector_title"] for c in SUBSTITUTION_CASES]
+total_sub_cases = len(SUBSTITUTION_CASES) + 1
+extra_option = format_practice_option(len(SUBSTITUTION_CASES), "ฝึกเปลี่ยนตัวแปรให้ครบทุกพจน์")
 case_sub = st.selectbox(
-    "เลือกกรณีศึกษาที่ต้องการเรียนรู้:",
-    options=case_options + ["ฝึกเปลี่ยนตัวแปรให้ครบทุกพจน์"],
+    PRACTICE_DROPDOWN_LABEL,
+    options=case_options + [extra_option],
     index=0,
     key="practice_substitution_case",
 )
 if case_sub in case_options:
-    render_decision_case(SUBSTITUTION_CASES[case_options.index(case_sub)])
+    render_decision_case(
+        SUBSTITUTION_CASES[case_options.index(case_sub)],
+        total_override=total_sub_cases,
+    )
 else:
-    render_practice("substitution")
+    render_practice("substitution", case_number=total_sub_cases, total=total_sub_cases)
 
 
 st.divider()
@@ -324,6 +309,7 @@ with tab_auto:
                     st.info(f"แนะนำตัวแปรที่เหมาะสม: กำหนดให้ $u = {u_c}$ ซึ่งจะได้ $du = {du_c} \\, d{v_name}$")
 
                 st.divider()
-                render_steps(res["steps"])
+                with st.container(border=True):
+                    render_steps(res["steps"])
             else:
                 st.error(res["error"])

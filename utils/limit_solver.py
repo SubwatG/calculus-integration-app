@@ -84,13 +84,37 @@ def _parse_target_a(a_val: float | int | str | sp.Expr) -> sp.Expr:
     s = str(a_val).strip()
     if not s:
         return sp.Integer(0)
-    s_clean = s.lower().replace(" ", "")
-    if s_clean in ("inf", "+inf", "oo", "+oo", "infinity", "+infinity"):
+    s_clean = s.replace("\u2212", "-").replace("\u2013", "-").lower().replace(" ", "")
+    if s_clean in ("inf", "+inf", "oo", "+oo", "infinity", "+infinity", "∞", "+∞"):
         return sp.oo
-    if s_clean in ("-inf", "-oo", "-infinity"):
+    if s_clean in ("-inf", "-oo", "-infinity", "-∞"):
         return -sp.oo
     s = sanitize_math_input(s)
-    return parse_expr(s, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    try:
+        parsed = parse_expr(s, transformations=TRANSFORMATIONS, local_dict=LOCAL_MATH_DICT)
+    except Exception as exc:
+        raise ValueError(
+            f"รูปแบบจุดเป้าหมาย '{a_val}' ไม่ถูกต้อง กรุณากรอกจำนวนจริง ค่าคงที่ (เช่น pi, e) หรือ -inf / inf"
+        ) from exc
+    if parsed in (sp.oo, -sp.oo):
+        return parsed
+    if not isinstance(parsed, sp.Basic) or getattr(parsed, "free_symbols", set()):
+        raise ValueError(
+            f"รูปแบบจุดเป้าหมาย '{a_val}' ไม่ถูกต้อง กรุณากรอกจำนวนจริง ค่าคงที่ (เช่น pi, e) หรือ -inf / inf"
+        )
+    try:
+        c = complex(parsed.evalf())
+        if abs(c.imag) > 1e-12 or not math.isfinite(c.real):
+            raise ValueError(
+                f"จุดเป้าหมาย '{a_val}' ต้องเป็นจำนวนจริง หรือ -inf / inf"
+            )
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(
+            f"รูปแบบจุดเป้าหมาย '{a_val}' ไม่ถูกต้อง กรุณากรอกจำนวนจริง ค่าคงที่ (เช่น pi, e) หรือ -inf / inf"
+        ) from exc
+    return parsed
 
 
 def _format_point_str(a_sp: sp.Expr) -> str:

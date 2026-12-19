@@ -130,13 +130,14 @@ class TestPageLayout:
         # Content preserved inside the container.
         assert "จุดที่ควรสังเกต" in " ".join(_visible_texts(at))
 
-    def test_full_worked_solution_is_collapsed_in_named_expander(self):
+    def test_full_worked_solution_and_table_displayed_openly(self):
         at = _render("x^2", 1.0)
-        assert "วิธีทำทีละขั้นตอน" in " ".join(_visible_texts(at))
-        assert "render_steps(res" in PAGE_SRC
-        i_expander = PAGE_SRC.index("วิธีทำทีละขั้นตอน")
-        i_render_steps = PAGE_SRC.index("render_steps(res")
-        assert i_expander < i_render_steps
+        labels = {e.label for e in at.expander}
+        texts = " ".join(_visible_texts(at))
+        assert "ตารางสรุปลักษณะเส้นสัมผัสตามเครื่องหมายของความชัน" in texts
+        assert "ตารางสรุปลักษณะเส้นสัมผัสตามเครื่องหมายของความชัน" not in labels
+        assert "วิธีทำทีละขั้นตอน" in texts
+        assert "ดูวิธีทำทีละขั้นตอน" not in labels
         assert PAGE_SRC.count("render_steps(res") == 1  # single call site
 
     def test_parsed_equation_preview_retained(self):

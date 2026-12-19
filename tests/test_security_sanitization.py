@@ -131,3 +131,50 @@ def test_inverse_trig_aliases_work_across_all_solvers():
     imp = compute_improper("arctan(x)", 0, 1)
     assert imp["ok"] is True and imp["status"] == "finite"
     assert imp["result"] == pytest.approx(math.pi / 4 - math.log(2) / 2)
+
+
+def test_normalize_human_math_notation_across_solvers():
+    import math
+    from utils.by_parts_solver import solve_by_parts
+    from utils.improper_solver import compute_improper
+    from utils.limit_solver import compute_limit_near
+    from utils.substitution_solver import solve_substitution
+    from utils.sympy_solver import normalize_math_notation
+    from utils.tangent_solver import compute_tangent
+
+    assert normalize_math_notation("|x|/x") == "Abs(x)/x"
+    assert normalize_math_notation("sin^2(x)/x^2") == "(sin(x))**2/x^2"
+    assert normalize_math_notation("2x² + 1") == "2x**2 + 1"
+
+    lim_abs = compute_limit_near("|x|/x", "0")
+    assert lim_abs["ok"] is True and lim_abs["status"] == "dne"
+
+    lim_trig = compute_limit_near("sin^2(x)/x^2", "0")
+    assert lim_trig["ok"] is True and lim_trig["result"] == pytest.approx(1.0)
+
+    lim_sup = compute_limit_near("2x² + 1", "2")
+    assert lim_sup["ok"] is True and lim_sup["result"] == pytest.approx(9.0)
+
+    lim_uinf = compute_limit_near("1/x", "∞")
+    assert lim_uinf["ok"] is True and lim_uinf["result"] == pytest.approx(0.0)
+
+    lim_bad_a = compute_limit_near("sin(x)/x", "abc")
+    assert lim_bad_a["ok"] is False
+    assert "รูปแบบจุดเป้าหมาย" in lim_bad_a["error"]
+    assert "Cannot convert" not in lim_bad_a["error"]
+
+    tan_abs = compute_tangent("|x|", 0.0)
+    assert tan_abs["ok"] is True and tan_abs["status"] == "non_differentiable"
+
+    tan_trig = compute_tangent("sin^2(x)", math.pi / 4)
+    assert tan_trig["ok"] is True and tan_trig["result"] == pytest.approx(1.0)
+
+    sub_trig = solve_substitution("sin^2(x)*cos(x)")
+    assert sub_trig["ok"] is True
+
+    bp_trig = solve_by_parts("sin^2(x)")
+    assert bp_trig["ok"] is True
+
+    imp_uinf = compute_improper("1/x**2", "1", "∞")
+    assert imp_uinf["ok"] is True and imp_uinf["result"] == pytest.approx(1.0)
+

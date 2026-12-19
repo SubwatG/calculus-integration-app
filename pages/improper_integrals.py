@@ -8,7 +8,7 @@ import streamlit as st
 from utils.decision_cases import render_practice
 from utils.improper_solver import compute_improper
 from utils.keypad import render_math_keypad
-from utils.lesson_flow import render_lesson_nav
+from utils.lesson_flow import render_callout, render_lesson_nav
 from utils.math_render import preview_math_expr, render_latex, render_syntax_guide, render_steps
 from utils.plotter import plot_improper, plot_improper_plotly, render_plotly_or_static
 from utils.special_functions import special_functions_in
@@ -68,7 +68,22 @@ render_lesson_nav()
 st.header("01 · เข้าใจแนวคิด", anchor="concept")
 st.latex(r"\int_a^\infty f(x)\,dx = \lim_{t \to \infty} \int_a^t f(x)\,dx \quad \left(\text{ถ้าลิมิตมีค่าจริง } \implies \text{ลู่เข้า}\right)")
 
-with st.expander("ตารางสรุปหลักเกณฑ์การลู่เข้า", expanded=False):
+col_imp_hi1, col_imp_hi2 = st.columns(2)
+with col_imp_hi1:
+    render_callout(
+        "concept",
+        "เปลี่ยนขอบไม่ปกติเป็นลิมิตก่อนเสมอ",
+        r"แทนขอบเขตที่เป็นอนันต์หรือจุดที่ฟังก์ชันไม่มีขอบเขตด้วยตัวแปร $t$ คำนวณปริพันธ์จำกัดเขตให้เรียบร้อย แล้วจึงหาลิมิตเพื่อตัดสินการลู่เข้า",
+    )
+with col_imp_hi2:
+    render_callout(
+        "caution",
+        "กราฟเข้าใกล้ศูนย์ไม่ได้แปลว่าลู่เข้าเสมอ",
+        r"แม้ $\lim_{x \to \infty} f(x) = 0$ พื้นที่สะสมอาจเพิ่มโดยไม่มีขอบเขตได้ เช่น $\int_1^\infty \frac{1}{x}\,dx$ ลู่ออก แต่ $\int_1^\infty \frac{1}{x^2}\,dx$ ลู่เข้า",
+    )
+
+with st.container(border=True):
+    st.markdown("#### ตารางสรุปหลักเกณฑ์การลู่เข้า")
     st.markdown(
         """
 | ประเภทการพิจารณา | เงื่อนไขทางคณิตศาสตร์ | พฤติกรรมการลู่เข้า / ลู่ออก |
@@ -86,6 +101,7 @@ st.divider()
 st.header("02 · ลองคิดและทดลอง", anchor="practice")
 render_practice("improper_integrals")
 
+st.divider()
 # ---------------------------------------------------------------------------
 # 3) Free calculation and checked answer
 # ---------------------------------------------------------------------------
@@ -175,8 +191,8 @@ else:
         else:
             st.info("ไม่สามารถแสดงพื้นที่ใต้กราฟได้ เนื่องจากฟังก์ชันไม่เป็นจำนวนจริงบนช่วงที่กำหนด")
 
-        with st.expander("ดูวิธีทำทีละขั้นตอน", expanded=False):
-            render_steps(res["steps"], title=None)
+        with st.container(border=True):
+            render_steps(res["steps"])
     else:
         err_msg = res.get("error") or "รูปแบบข้อมูลนำเข้าไม่ถูกต้อง กรุณาตรวจสอบสมการและขอบเขตอีกครั้ง"
         if res.get("error_type") == "invalid_bounds":

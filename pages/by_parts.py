@@ -1,14 +1,14 @@
 """pages/by_parts.py : การหาปริพันธ์ทีละส่วน (Integration by Parts)
 
 ออกแบบเพื่อสร้างแนวคิดการตัดสินใจเลือก u และ dv ตามแนวทาง LIATE
-ครอบคลุมทั้งรูปแบบพหุนามคูณเอกซ์โพเนนเชียล ลอการิทึม การทำซ้ำหลายชั้น และการวนลูป
+ครอบคลุมทั้งรูปแบบพหุนามคูณเอกซ์โพเนนเชียล ลอการิทึม การทำซ้ำหลายชั้น และการวนซ้ำ
 """
 
 import streamlit as st
 import sympy as sp
 
-from utils.lesson_flow import render_lesson_nav
-from utils.decision_cases import BY_PARTS_CASES, render_decision_case
+from utils.lesson_flow import render_callout, render_lesson_nav
+from utils.decision_cases import BY_PARTS_CASES, PRACTICE_DROPDOWN_LABEL, render_decision_case
 from utils.by_parts_solver import solve_by_parts
 from utils.keypad import render_math_keypad
 from utils.math_render import format_inverse_trig, preview_math_expr, render_latex, render_steps, render_syntax_guide
@@ -19,50 +19,10 @@ render_hero(
     "การหาปริพันธ์ทีละส่วน (Integration by Parts)",
     "หลักการเลือก u และ dv ตามแนวทาง LIATE พร้อมกรณีที่ปริพันธ์กลับมาอยู่ในรูปเดิม",
 )
-# Custom Tactile Bauhaus styling & responsive table protection (matching Quiz UX)
+# Responsive table protection for mobile
 st.markdown(
     r"""
     <style>
-    /* Radio options styled as tactile Bauhaus cards (matching Quiz UX) */
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) {
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 10px !important;
-        margin-top: 8px !important;
-        margin-bottom: 14px !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label {
-        background-color: #FFFFFF !important;
-        border: 2px solid #18181B !important;
-        border-radius: 12px !important;
-        box-shadow: 3px 3px 0px #18181B !important;
-        padding: 12px 16px !important;
-        margin: 0 !important;
-        cursor: pointer !important;
-        transition: all 0.12s ease-out !important;
-        width: 100% !important;
-        display: flex !important;
-        align-items: center !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label:hover {
-        background-color: #FEF08A !important;
-        transform: translate(-1.5px, -1.5px) !important;
-        box-shadow: 4px 4px 0px #18181B !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label:has(input:checked) {
-        background-color: #FEF9C3 !important;
-        border: 2px solid #18181B !important;
-        box-shadow: 3.5px 3.5px 0px #18181B !important;
-    }
-    div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label p {
-        font-family: "Mali", "Outfit", sans-serif !important;
-        font-size: 1rem !important;
-        font-weight: 600 !important;
-        line-height: 1.4 !important;
-        margin: 0 !important;
-        color: #18181B !important;
-    }
-
     /* Responsive Table Styling: Prevent horizontal squishing on mobile */
     div[data-testid="stMarkdownContainer"]:has(table) {
         overflow-x: auto !important;
@@ -143,6 +103,20 @@ with st.container(border=True):
         """
     )
 
+col_bp_hi1, col_bp_hi2 = st.columns(2)
+with col_bp_hi1:
+    render_callout(
+        "concept",
+        "หลักการแยก u และ dv",
+        r"เลือก $u$ ที่หาอนุพันธ์แล้วรูปง่ายลงหรือดีกรีลดลง และเลือก $dv$ ที่หาปริพันธ์เป็น $v$ ได้โดยไม่ซับซ้อนขึ้น เพื่อให้ง่ายกว่าปริพันธ์เดิม",
+    )
+with col_bp_hi2:
+    render_callout(
+        "tip",
+        "กรณีทำซ้ำแล้ววนกลับรูปเดิม",
+        r"ถ้าปริพันธ์ใหม่ยังติดผลคูณของ $e^x$ กับ $\sin x$ หรือ $\cos x$ ให้ทำทีละส่วนซ้ำอีกรอบแล้วย้ายพจน์ปริพันธ์เดิมไปรวมอีกข้างของสมการ",
+    )
+
 with st.expander("อ่านหลักการตัดสินใจและเทคนิคการหาปริพันธ์ทีละส่วน", expanded=False):
     st.markdown(
         r"""
@@ -170,7 +144,7 @@ def _reset_case():
 
 
 case_parts = st.selectbox(
-    "เลือกกรณีศึกษาที่ต้องการเรียนรู้:",
+    PRACTICE_DROPDOWN_LABEL,
     on_change=_reset_case,
     options=case_options,
     index=0,
@@ -256,6 +230,7 @@ if st.session_state.get("parts_requested") == expr_input:
                 st.info(f"การหาปริพันธ์ทีละส่วน (By Parts): กำหนด $u = {u_lat}$ และ $dv = {dv_lat} \\, d{v_name}$")
 
             st.divider()
-            render_steps(res["steps"])
+            with st.container(border=True):
+                render_steps(res["steps"])
         else:
             st.error(res["error"])

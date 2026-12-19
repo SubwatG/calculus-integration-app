@@ -11,7 +11,7 @@
 import streamlit as st
 import sympy as sp
 
-from utils.lesson_flow import render_lesson_nav
+from utils.lesson_flow import render_callout, render_lesson_nav
 from utils.decision_cases import render_practice
 from utils.keypad import render_math_keypad
 from utils.limit_solver import compute_limit_near, format_limit_case_feedback
@@ -95,7 +95,22 @@ st.header("01 · เข้าใจแนวคิด", anchor="concept")
 st.markdown("เมื่อ $x$ เข้าใกล้ $a$ จากทั้งสองด้าน ค่าของ $f(x)$ เข้าใกล้จำนวนเดียวกันหรือไม่")
 st.latex(r"\lim_{x \to a} f(x) = L \iff \lim_{x \to a^-} f(x) = \lim_{x \to a^+} f(x) = L")
 
-with st.expander("ลำดับการพิจารณาหาลิมิต 3 ขั้น"):
+col_lim_hi1, col_lim_hi2 = st.columns(2)
+with col_lim_hi1:
+    render_callout(
+        "concept",
+        "ดูค่าใกล้จุด ไม่ใช่ค่าที่จุด",
+        "ลิมิตพิจารณาแนวโน้มของ $f(x)$ เมื่อ $x$ เข้าใกล้ $a$ จากทั้งสองฝั่ง แม้ $f(a)$ จะไม่นิยามหรือถูกกำหนดค่าต่างออกไป ลิมิตก็ยังอาจมีค่าได้",
+    )
+with col_lim_hi2:
+    render_callout(
+        "caution",
+        "อย่ารีบสรุปเมื่อได้รูป 0/0",
+        "รูปแบบยังไม่กำหนด $\\frac{0}{0}$ ยังไม่ได้แปลว่าลิมิตหาค่าไม่ได้ ต้องจัดรูปก่อน แต่หากลิมิตซ้ายไม่เท่ากับลิมิตขวา หรือฟังก์ชันแกว่งกวัด ลิมิตสองด้านจึงจะหาค่าไม่ได้",
+    )
+
+with st.container(border=True):
+    st.markdown("#### ลำดับการพิจารณาหาลิมิต 3 ขั้น")
     st.markdown(
         """
 | ขั้นตอน | รูปแบบฟังก์ชัน | แนวทางการพิจารณาและคำนวณ |
@@ -117,15 +132,17 @@ with st.expander("อ่านรายละเอียดทฤษฎี ข�
     st.markdown(
         """
 - **นิยามการมีลิมิต:** $\\lim_{x \\to a} f(x) = L$ มีค่าได้ ก็ต่อเมื่อ ลิมิตซ้ายเท่ากับลิมิตขวา
-- **พฤติกรรมรอบจุด ไม่ใช่ที่จุด:** ลิมิตพิจารณาค่าที่ฟังก์ชัน **วิ่งเข้าหา** เมื่อ $x$ เข้าใกล้ $a$ ไม่ได้ขึ้นกับว่าที่จุด $x = a$ ฟังก์ชันมีค่าหรือไม่ (ตรงจุดนั้นฟังก์ชันอาจไม่นิยาม แต่ลิมิตอาจหาค่าได้)
+- **พฤติกรรมรอบจุด ไม่ใช่ที่จุด:** ลิมิตพิจารณาค่าที่ฟังก์ชัน **เข้าใกล้** เมื่อ $x$ เข้าใกล้ $a$ ไม่ได้ขึ้นกับว่าที่จุด $x = a$ ฟังก์ชันมีค่าหรือไม่ (ตรงจุดนั้นฟังก์ชันอาจไม่นิยาม แต่ลิมิตอาจหาค่าได้)
 - **ลิมิตที่อนันต์ ($x \\to \\pm\\infty$):** ศึกษาแนวโน้มเมื่อ $x$ เพิ่มขึ้นหรือลดลงโดยไม่มีขอบเขต หากลู่เข้าหาค่าคงที่ $L$ เส้นตรง $y = L$ จะเป็นเส้นกำกับแนวนอน
         """
     )
 
+st.divider()
 # ---------------------------------------------------------------------------
 st.header("02 · ลองคิดและทดลอง", anchor="practice")
 render_practice("limit_approach")
 
+st.divider()
 st.header("03 · คำนวณและตรวจคำตอบ", anchor="calculate")
 st.caption("เลือกตัวอย่างหรือกรอกโจทย์ของคุณเองได้ โดยไม่ต้องตอบกิจกรรมด้านบน")
 st.caption("ตัวอย่างโจทย์")
@@ -309,9 +326,9 @@ else:
             )
 
         # -------------------------------------------------------------
-        # Worked solution: open on demand
+        # Worked solution: displayed openly
         # -------------------------------------------------------------
-        with st.expander("ดูวิธีทำทีละขั้นตอน"):
-            render_steps(res["steps"], title=None)
+        with st.container(border=True):
+            render_steps(res["steps"])
     else:
         st.error(res["error"])

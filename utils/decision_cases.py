@@ -11,6 +11,94 @@ import streamlit as st
 
 from utils.practice_cases import CASES
 
+PRACTICE_DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "practice"
+PRACTICE_DROPDOWN_LABEL = "เลือกกรณีศึกษาที่ต้องการเรียนรู้:"
+PRACTICE_PROMPT_INFO = "โปรดเลือกแนวทางด้านบนเพื่อตรวจสอบความเข้าใจและรับผลป้อนกลับ"
+TANGENT_FIRST_TITLE = "เส้นสัมผัสแนวนอนบอกอะไรได้บ้าง"
+
+HINT_LEVEL_STYLES: tuple[tuple[str, str, str, str], ...] = (
+    ("คำใบ้ที่ 1 · สังเกต", "#DBEAFE", "#1E3A8A", "#1D4ED8"),
+    ("คำใบ้ที่ 2 · หลักการ", "#FEF08A", "#78350F", "#B45309"),
+    ("คำใบ้ที่ 3 · เริ่มทำ", "#D1FAE5", "#065F46", "#047857"),
+)
+
+_PRACTICE_CARD_CSS = r"""
+<style>
+/* Solid opaque white card for the outer practice case container (Streamlit 1.67+) */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.practice-case-header),
+[data-testid="stVerticalBlock"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .practice-case-header) {
+    background-color: #FFFFFF !important;
+    border: 2.5px solid #18181B !important;
+    border-radius: 16px !important;
+    box-shadow: 5px 5px 0px #18181B !important;
+    padding: 1.25rem !important;
+}
+
+/* Problem prompt spotlight card inside practice activities */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.practice-problem-spotlight),
+[data-testid="stVerticalBlock"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .practice-problem-spotlight) {
+    background: linear-gradient(135deg, #E0F2FE 0%, #EEF2FF 100%) !important;
+    border: 2.5px solid #18181B !important;
+    border-left: 9px solid #2563EB !important;
+    border-radius: 14px !important;
+    box-shadow: 4px 4px 0px #18181B !important;
+    padding: 1rem 1.15rem !important;
+}
+
+/* Worked solution reveal card inside practice activities */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.practice-solution-spotlight),
+[data-testid="stVerticalBlock"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .practice-solution-spotlight) {
+    background: linear-gradient(135deg, #D1FAE5 0%, #ECFDF5 100%) !important;
+    border: 2.5px solid #18181B !important;
+    border-left: 9px solid #059669 !important;
+    border-radius: 14px !important;
+    box-shadow: 4px 4px 0px #18181B !important;
+    padding: 1rem 1.15rem !important;
+}
+
+/* Radio options styled as vibrant tactile Bauhaus cards */
+div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 11px !important;
+    margin-top: 8px !important;
+    margin-bottom: 14px !important;
+}
+div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label {
+    background-color: #FFFFFF !important;
+    border: 2.5px solid #18181B !important;
+    border-radius: 12px !important;
+    box-shadow: 3.5px 3.5px 0px #18181B !important;
+    padding: 13px 16px !important;
+    margin: 0 !important;
+    cursor: pointer !important;
+    transition: all 0.12s ease-out !important;
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+}
+div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label:hover {
+    background-color: #FDE047 !important;
+    transform: translate(-2px, -2px) !important;
+    box-shadow: 5px 5px 0px #18181B !important;
+}
+div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label:has(input:checked) {
+    background-color: #BBF7D0 !important;
+    border: 2.5px solid #18181B !important;
+    border-left: 8px solid #059669 !important;
+    box-shadow: 4px 4px 0px #18181B !important;
+}
+div[data-testid="stRadio"] div[role="radiogroup"]:not([aria-orientation="horizontal"]) > label p {
+    font-family: "Mali", "Outfit", sans-serif !important;
+    font-size: 1.02rem !important;
+    font-weight: 600 !important;
+    line-height: 1.45 !important;
+    margin: 0 !important;
+    color: #18181B !important;
+}
+</style>
+"""
+
 
 # =============================================================================
 # 1. Integration by Substitution Cases (6 Cases)
@@ -156,7 +244,7 @@ SUBSTITUTION_CASES: list[dict[str, Any]] = [
         "feedbacks": {
             "แนวทาง B": {
                 "type": "error",
-                "message": r"**ข้อควรระวัง:** ห้ามดึงตัวแปรที่กำลังอินทิเกรต ($x$) ออกนอกเครื่องหมาย $\int$ ดึงได้เฉพาะค่าคงที่เท่านั้น",
+                "message": r"**ข้อควรระวัง:** ห้ามดึงตัวแปรที่กำลังหาปริพันธ์ ($x$) ออกนอกเครื่องหมาย $\int$ ดึงได้เฉพาะค่าคงที่เท่านั้น",
             },
             "แนวทาง A": {
                 "type": "success",
@@ -167,7 +255,7 @@ SUBSTITUTION_CASES: list[dict[str, Any]] = [
    $$u = x + 1 \implies x = u - 1 \quad \text{และ} \quad dx = du$$
 2. **แทนค่าลงในปริพันธ์:**
    $$\int x\sqrt{x+1}\,dx = \int (u - 1)\sqrt{u}\,du = \int (u - 1)u^{1/2}\,du$$
-3. **คูณกระจายและอินทิเกรตทีละพจน์:**
+3. **คูณกระจายและหาปริพันธ์ทีละพจน์:**
    $$= \int (u^{3/2} - u^{1/2})\,du = \frac{2}{5}u^{5/2} - \frac{2}{3}u^{3/2} + C$$
 4. **แทนค่า $u$ กลับคืน:**
    $$= \frac{2}{5}(x+1)^{5/2} - \frac{2}{3}(x+1)^{3/2} + C$$
@@ -529,6 +617,73 @@ $$xe^x-e^x+C=e^x(x-1)+C$$
 # 3. Decision Case Renderer
 # =============================================================================
 
+def inject_practice_card_css() -> None:
+    """Inject tactile Bauhaus option-card styling for vertical practice radios."""
+    st.markdown(_PRACTICE_CARD_CSS, unsafe_allow_html=True)
+
+
+def format_practice_option(index: int, title: str) -> str:
+    """Format a practice dropdown label consistently across all six chapters."""
+    return f"กรณีที่ {index + 1}: {title}"
+
+
+def load_practice_cases(topic: str, practice_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Return all practice cases for a topic (built-in case plus JSON cases)."""
+    base_dir = practice_dir if practice_dir is not None else PRACTICE_DATA_DIR
+    path = base_dir / f"{topic}.json"
+    extra: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    if topic == "tangent":
+        return [{"title": TANGENT_FIRST_TITLE, "builtin_tangent": True}, *extra]
+    if topic in CASES:
+        return [CASES[topic], *extra]
+    return extra
+
+
+def _render_case_header(case_number: int, total: int, subtitle: str) -> None:
+    """Render the vibrant tactile Bauhaus case-study badge header."""
+    badge_text = f"กรณีศึกษาที่ {case_number} / {total}"
+    st.markdown(
+        f"""
+        <div class="practice-case-header" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px dashed #18181B33;">
+            <span style="background-color: #FDE047; border: 2px solid #18181B; border-radius: 8px; padding: 3px 12px; font-size: 13.5px; font-weight: 800; color: #18181B; box-shadow: 2.5px 2.5px 0px #18181B;">{badge_text}</span>
+            <span style="background-color: #FCE7F3; border: 1.5px solid #18181B; border-radius: 8px; padding: 3px 11px; font-size: 13px; font-weight: 700; color: #831843;">{subtitle}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_problem_spotlight(prompt_md: str | None = None, *, latex_expr: str | None = None) -> None:
+    """Highlight the problem statement inside a vibrant Sky-Indigo Bauhaus box."""
+    with st.container(border=True):
+        st.markdown(
+            """
+            <div class="practice-problem-spotlight" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                <span style="background-color:#93C5FD;color:#1E3A8A;border:1.5px solid #18181B;border-radius:7px;padding:2px 10px;font-size:12.5px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">โจทย์สถานการณ์</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if latex_expr:
+            st.latex(latex_expr)
+        if prompt_md:
+            st.markdown(prompt_md)
+
+
+def _render_question_banner(question_md: str, step_number: int | None = None) -> None:
+    """Highlight an interactive question prompt with a vivid Coral-Peach badge."""
+    tag = f"คำถามที่ {step_number}" if step_number is not None else "คำถามชวนคิด"
+    st.markdown(
+        f"""
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px;margin-bottom:4px;">
+            <span style="background-color:#FDBA74;color:#7C2D12;border:1.5px solid #18181B;border-radius:7px;padding:2px 10px;font-size:12.5px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">{tag}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(question_md)
+
+
 def _help(key, hints, solution):
     level = key + '_level'
     if key + '_show' not in st.session_state:
@@ -537,10 +692,27 @@ def _help(key, hints, solution):
     if count < len(hints):
         st.button('ขอคำใบ้ถัดไป' if count else 'ขอคำใบ้', key=key + '_hint',
                   on_click=st.session_state.update, args=({level: count + 1},))
-    for title, hint in zip(('สังเกต', 'หลักการ', 'เริ่มทำ'), hints[:count]):
-        st.markdown(f'**{title}:** {hint}')
+    for (label, bg, ink, bar), hint in zip(HINT_LEVEL_STYLES, hints[:count]):
+        st.markdown(
+            f"""
+            <div style="display:flex;align-items:center;gap:8px;margin-top:8px;margin-bottom:3px;border-left:5px solid {bar};background-color:{bg}55;border-radius:0 8px 8px 0;padding:4px 10px;">
+                <span style="background-color:{bg};color:{ink};border:1.5px solid #18181B;border-radius:6px;padding:1px 9px;font-size:12px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">{label}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.markdown(hint)
     if st.toggle('ดูเฉลยและวิธีทำ', key=key + '_show'):
-        st.markdown(solution)
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div class="practice-solution-spotlight" style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    <span style="background-color:#6EE7B7;color:#064E3B;border:1.5px solid #18181B;border-radius:7px;padding:2px 10px;font-size:12.5px;font-weight:800;box-shadow:1.5px 1.5px 0px #18181B;">เฉลยและวิธีทำ</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.markdown(solution)
 
 
 def _clear_help(key):
@@ -548,33 +720,53 @@ def _clear_help(key):
     st.session_state[key + '_show'] = False
 
 
-def render_practice(topic: str) -> None:
+def render_practice(
+    topic: str,
+    *,
+    case_number: int | None = None,
+    total: int | None = None,
+) -> None:
+    inject_practice_card_css()
     key = f'practice_{topic}'
     if topic == 'substitution':
         case = CASES[topic]
+        display_num = case_number if case_number is not None else len(SUBSTITUTION_CASES) + 1
+        display_total = total if total is not None else len(SUBSTITUTION_CASES) + 1
     else:
-        path = Path(__file__).resolve().parents[1] / 'data' / 'practice' / f'{topic}.json'
-        extra = json.loads(path.read_text(encoding='utf-8'))
-        first = 'เส้นสัมผัสแนวนอนบอกอะไรได้บ้าง' if topic == 'tangent' else CASES[topic]['title']
-        titles = [first, *(item['title'] for item in extra)]
-        index = st.selectbox('เลือกสถานการณ์', range(len(titles)), key=key + '_case',
-                             format_func=lambda i: f'{i + 1}/{len(titles)} · {titles[i]}')
+        cases = load_practice_cases(topic)
+        index = st.selectbox(
+            PRACTICE_DROPDOWN_LABEL,
+            range(len(cases)),
+            key=key + '_case',
+            format_func=lambda i: format_practice_option(i, cases[i]['title']),
+        )
+        display_num = index + 1
+        display_total = len(cases)
         if index == 0 and topic == 'tangent':
             with st.container(border=True):
-                render_tangent_activity()
+                render_tangent_activity(case_number=display_num, total=display_total)
             return
-        case = extra[index - 1] if index else CASES[topic]
+        case = cases[index]
         if index:
             key += f'_case{index}'
     with st.container(border=True):
-        if topic == 'substitution':
-            st.markdown(f"### {case['title']}")
-        st.markdown(case['prompt'])
+        _render_case_header(display_num, display_total, case['title'])
+        _render_problem_spotlight(case['prompt'])
         for i, (question, correct, feedback) in enumerate(case['steps']):
             options = list(feedback)
-            answer = st.radio(question, options, index=None, key=f'{key}_{i}',
-                              on_change=_clear_help, args=(key,))
+            _render_question_banner(f"**{question}**", step_number=i + 1)
+            answer = st.radio(
+                question,
+                options,
+                index=None,
+                key=f'{key}_{i}',
+                on_change=_clear_help,
+                args=(key,),
+                label_visibility="collapsed",
+            )
             if answer is None:
+                if i == 0:
+                    st.info(PRACTICE_PROMPT_INFO)
                 break
             if answer != options[correct]:
                 st.warning(feedback[answer])
@@ -583,19 +775,42 @@ def render_practice(topic: str) -> None:
         _help(key, case['hints'], case['solution'])
 
 
-def render_tangent_activity():
-    st.markdown('### เส้นสัมผัสแนวนอนบอกอะไรได้บ้าง')
-    st.markdown(r'เปรียบเทียบ $f(x)=(x-1)^2$ กับ $g(x)=(x-1)^3$ ลองเลือกตำแหน่งบนแกน $x$ แล้วพิจารณากราฟทั้งสอง')
+def render_tangent_activity(case_number: int = 1, total: int = 5):
+    _render_case_header(case_number, total, TANGENT_FIRST_TITLE)
+    _render_problem_spotlight(
+        r'เปรียบเทียบ $f(x)=(x-1)^2$ กับ $g(x)=(x-1)^3$ ลองเลือกตำแหน่งบนแกน $x$ แล้วพิจารณากราฟทั้งสอง'
+    )
     key = 'tangent_pair'
-    a = st.radio('เส้นสัมผัสของทั้งสองกราฟขนานกับแกน $x$ ที่ตำแหน่งใด', [0, 1, 2],
-                 index=None, format_func=lambda x: f"$x={x}$", key=key, on_change=_clear_help, args=(key,))
-    if a is not None and a != 1:
+    q1 = 'เส้นสัมผัสของทั้งสองกราฟขนานกับแกน $x$ ที่ตำแหน่งใด'
+    _render_question_banner(f"**{q1}**", step_number=1)
+    a = st.radio(
+        q1,
+        [0, 1, 2],
+        index=None,
+        format_func=lambda x: f"$x={x}$",
+        key=key,
+        on_change=_clear_help,
+        args=(key,),
+        label_visibility="collapsed",
+    )
+    if a is None:
+        st.info(PRACTICE_PROMPT_INFO)
+    elif a != 1:
         st.warning(f"ที่ $x={a}$ ความชันของกราฟแรกเท่ากับ ${2*(a-1)}$ ลองหาตำแหน่งที่ความชันเป็นศูนย์")
     if a == 1:
         st.success('ที่ $x=1$ อนุพันธ์ทั้งสองเป็นศูนย์ ลองเปรียบเทียบค่าใกล้จุดนี้ทั้งสองด้าน')
-        answer = st.radio('กราฟใดมีจุดต่ำสุดสัมพัทธ์ที่ตำแหน่งนี้', ['ทั้งสองกราฟ', 'เฉพาะ f', 'เฉพาะ g', 'ไม่มีทั้งคู่'],
-                          index=None, format_func=lambda label: label.replace(' f', ' $f$').replace(' g', ' $g$'),
-                          key='tangent_kind', on_change=_clear_help, args=(key,))
+        q2 = 'กราฟใดมีจุดต่ำสุดสัมพัทธ์ที่ตำแหน่งนี้'
+        _render_question_banner(f"**{q2}**", step_number=2)
+        answer = st.radio(
+            q2,
+            ['ทั้งสองกราฟ', 'เฉพาะ f', 'เฉพาะ g', 'ไม่มีทั้งคู่'],
+            index=None,
+            format_func=lambda label: label.replace(' f', ' $f$').replace(' g', ' $g$'),
+            key='tangent_kind',
+            on_change=_clear_help,
+            args=(key,),
+            label_visibility="collapsed",
+        )
         if answer == 'เฉพาะ f':
             st.success('ถูกต้อง $f$ มีค่าไม่ต่ำกว่าศูนย์ ส่วน $g$ มีค่าติดลบทางซ้ายและเป็นบวกทางขวาของ $1$')
         elif answer is not None:
@@ -629,29 +844,19 @@ $$g(1-h)=-h^3<g(1)=0<h^3=g(1+h)$$
 """)
 
 
-def render_decision_case(case: dict[str, Any]) -> None:
+def render_decision_case(case: dict[str, Any], *, total_override: int | None = None) -> None:
     """Render a single tactile Bauhaus decision challenge card."""
-    badge_text = f"กรณีศึกษาที่ {case['id']} / {case.get('total', 6)}"
+    inject_practice_card_css()
+    total = total_override if total_override is not None else case.get("total", 6)
     subtitle = case.get("title", "")
 
     with st.container(border=True):
-        st.markdown(
-            f"""
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                <span style="background-color: #FEF08A; border: 1.5px solid #18181B; border-radius: 6px; padding: 2px 10px; font-size: 13px; font-weight: 700; box-shadow: 1.5px 1.5px 0px #18181B;">{badge_text}</span>
-                <span style="font-size: 13px; font-weight: 700; color: #4B5563;">{subtitle}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        _render_case_header(case["id"], total, subtitle)
 
-        if case.get("latex"):
-            st.latex(case["latex"])
+        if case.get("latex") or case.get("description"):
+            _render_problem_spotlight(case.get("description"), latex_expr=case.get("latex"))
 
-        if case.get("description"):
-            st.markdown(case["description"])
-
-        st.markdown(case.get("question", "**โปรดเลือกแนวทาง:**"))
+        _render_question_banner(case.get("question", "**โปรดเลือกแนวทาง:**"))
 
         choice = st.radio(
             case.get("radio_label", "ตัวเลือก"),
@@ -669,7 +874,7 @@ def render_decision_case(case: dict[str, Any]) -> None:
 
         p_choice = choice or ""
         if not p_choice:
-            st.info("โปรดเลือกแนวทางด้านบนเพื่อตรวจสอบความเข้าใจและรับผลป้อนกลับ")
+            st.info(PRACTICE_PROMPT_INFO)
             return
 
         # Find matching feedback by option trigger
